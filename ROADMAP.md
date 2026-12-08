@@ -57,3 +57,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Steel tools: last coin goal after the 3 house levels (150 coins), hoe/axe work 0.5x -> 0.4x time; saved in the save extension
 - [x] Night fishing by lantern light (wander 14% -> ~10%)
 - [ ] Second field as a long goal; wander still ~10%
+- [x] Skill levels go to 8 (was 5) so progression lasts the run; analyzer threshold follows

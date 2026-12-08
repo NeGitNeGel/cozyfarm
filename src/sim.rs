@@ -196,8 +196,11 @@ impl Agent {
     pub fn upgrades(&self) -> u32 { self.house_lvl + self.steel as u32 }
 }
 
-/// Skill level 1..=5 from accumulated practice.
-pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(5) }
+/// Highest skill level; the climb past 5 is slow so progression lasts the whole run.
+pub const MAX_LEVEL: u32 = 8;
+
+/// Skill level 1..=MAX_LEVEL from accumulated practice.
+pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(MAX_LEVEL) }
 
 /// Work-time multiplier for a skill level: 10% faster per level above 1.
 pub fn skill_speed(lvl: u32) -> f32 { 1.0 / (1.0 + 0.1 * (lvl - 1) as f32) }
@@ -1004,7 +1007,7 @@ mod tests {
     fn skills_level_up_and_speed_up_work() {
         assert_eq!(level(0.0), 1);
         assert_eq!(level(10.0), 2);
-        assert_eq!(level(1000.0), 5);
+        assert_eq!(level(1000.0), MAX_LEVEL);
         assert!(skill_speed(5) < skill_speed(1));
         let mut w = World::new(7);
         run_days(&mut w, 10.0);
@@ -1368,6 +1371,15 @@ mod tests {
             w.agent.food
         };
         assert!(eat(true) > eat(false));
+    }
+
+    #[test]
+    fn skills_keep_levelling_past_five() {
+        assert_eq!(level(0.0), 1);
+        assert_eq!(level(160.0), 5);
+        assert_eq!(level(250.0), 6);
+        assert_eq!(level(1.0e6), MAX_LEVEL);
+        assert!(skill_speed(MAX_LEVEL) < skill_speed(5));
     }
 
     #[test]

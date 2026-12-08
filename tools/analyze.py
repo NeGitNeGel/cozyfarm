@@ -79,7 +79,7 @@ def main():
     done_day = next((r["day"] for r in rows if r["buildings"] >= 8 and r.get("house", 3) >= 3), None)
     if done_day:
         findings.append(f"All buildings finished by day {done_day:.0f}; after that there are no long-term goals.")
-    if last["farm_lvl"] >= 5 and rows[len(rows) // 3]["farm_lvl"] >= 5:
+    if last["farm_lvl"] >= 8 and rows[len(rows) // 3]["farm_lvl"] >= 8:
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
