@@ -46,8 +46,9 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (from run on 2026-12-08, 60-day headless, 3 seeds)
 - [x] Fishing pond: spare time goes to fishing (wander 34% -> ~12%; fish spoil overnight, saved in the save extension)
-- [ ] Market stall: sell surplus food for coins
-- [ ] Coins buy a house upgrade (faster sleep) as a long goal
-- [ ] House upgrade and second field as further long goals
+- [x] Market stall (day 6+): sells surplus food for coins, but only while a coin goal is pending (otherwise it just overproduced)
+- [x] Coins buy 3 house upgrades (bed +30% energy regen each, visible overlays); sleep 38.6% -> ~28%
+- [x] Rocks respawn daily (stone ran out for good by day ~30 and blocked the windmill)
+- [ ] Second field as a further long goal (house upgrade done)
 - [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
 - [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)

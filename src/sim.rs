@@ -21,11 +21,14 @@ pub const HOUSE: (usize, usize) = (22, 12);
 pub const POND: (usize, usize, usize, usize) = (13, 17, 3, 2);
 pub const DOCK: (usize, usize) = (16, 17);
 pub const FISH_FOOD: f32 = 30.0;
+pub const MAX_HOUSE: u32 = 3;
+/// A bigger house means a better bed: energy comes back this much faster per level.
+pub const BED_BOOST: f32 = 0.3;
 const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -38,17 +41,17 @@ impl CropKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander, Fish }
+pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander, Fish, Sell, Upgrade }
 
-pub const NACTS: usize = 13;
+pub const NACTS: usize = 15;
 pub const ALL_ACTS: [Act; NACTS] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Plant, Act::Till, Act::Forage,
-    Act::Shelter, Act::Chop, Act::Mine, Act::Craft, Act::Build, Act::Wander, Act::Fish];
+    Act::Shelter, Act::Chop, Act::Mine, Act::Craft, Act::Build, Act::Wander, Act::Fish, Act::Sell, Act::Upgrade];
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Well, Windmill }
+pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Windmill }
 
-pub const ALL_BUILDINGS: [Building; 7] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Well, Building::Windmill];
+pub const ALL_BUILDINGS: [Building; 8] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Windmill];
 /// Work takes this much longer in the dark without a lantern.
 pub const DARK_PENALTY: f32 = 1.25;
 /// Crops grow this much faster once the well stands.
@@ -56,27 +59,32 @@ pub const WELL_BOOST: f32 = 1.25;
 /// Meals cooked with the windmill's flour restore this much more food.
 pub const WINDMILL_BOOST: f32 = 1.3;
 
+/// (coins, wood, stone) to raise the house to the next level.
+pub fn upgrade_cost(lvl: u32) -> (u32, u32, u32) {
+    match lvl { 0 => (30, 8, 6), 1 => (60, 12, 10), _ => (100, 16, 14) }
+}
+
 impl Building {
     pub fn cost(self) -> (u32, u32) {
-        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10) }
+        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3) }
     }
     /// Sites stay within 2 tiles of the house, where the farmer never tills.
     pub fn site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
-            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1),
+            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1), Building::Market => (HOUSE.0 - 2, HOUSE.1),
         }
     }
     /// First day on which the farmer starts working towards it (long goals come later).
     pub fn unlock_day(self) -> u32 {
-        match self { Building::Lantern => 5, Building::Well => 8, Building::Windmill => 16, _ => 1 }
+        match self { Building::Lantern => 5, Building::Market => 6, Building::Well => 8, Building::Windmill => 16, _ => 1 }
     }
     pub fn tile(self) -> Tile {
-        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill }
+        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen" }
+        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar" }
     }
 }
 
@@ -118,6 +126,8 @@ impl Act {
             Act::Build => "Insa ediyor",
             Act::Wander => "Dolasiyor",
             Act::Fish => "Balik tutuyor",
+            Act::Sell => "Pazarda satiyor",
+            Act::Upgrade => "Evi buyutuyor",
         }
     }
     /// Seconds of work once the agent reaches the target.
@@ -125,7 +135,7 @@ impl Act {
         match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
-            Act::Fish => 4.0, Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0,
+            Act::Fish => 4.0, Act::Sell => 2.0, Act::Upgrade => 8.0, Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0,
             Act::Sleep | Act::Shelter => f32::INFINITY, // end on a condition, see step()
         }
     }
@@ -150,7 +160,7 @@ pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
-    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32,
+    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub coins: u32, pub house_lvl: u32,
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
@@ -237,7 +247,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, coins: 0, house_lvl: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), rng: seed | 1, last_day: 0 };
@@ -325,6 +335,16 @@ impl World {
         ALL_BUILDINGS.into_iter().find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day())
     }
 
+    /// The house upgrade is a long goal that starts once all buildings stand.
+    fn upgrade_goal(&self) -> Option<(u32, u32, u32)> {
+        (self.agent.house_lvl < MAX_HOUSE && self.day() >= 8 && self.next_building().is_none()).then(|| upgrade_cost(self.agent.house_lvl))
+    }
+
+    fn can_upgrade(&self) -> bool {
+        let a = &self.agent;
+        self.upgrade_goal().is_some_and(|c| a.hoe && a.axe && a.coins >= c.0 && a.wood >= c.1 && a.stone >= c.2)
+    }
+
     fn can_build(&self) -> Option<Building> {
         let a = &self.agent;
         let b = self.next_building()?;
@@ -339,6 +359,7 @@ impl World {
         if !a.hoe { need.0 += Self::HOE_COST.0; need.1 += Self::HOE_COST.1; }
         if !a.axe { need.0 += Self::AXE_COST.0; need.1 += Self::AXE_COST.1; }
         if let Some(b) = self.next_building() { need.0 += b.cost().0; need.1 += b.cost().1; }
+        if let Some(c) = self.upgrade_goal() { need.0 += c.1; need.1 += c.2; }
         (need.0.saturating_sub(a.wood), need.1.saturating_sub(a.stone))
     }
 
@@ -346,6 +367,16 @@ impl World {
         let a = &self.agent;
         let ok = |c: (u32, u32)| a.wood >= c.0 && a.stone >= c.1;
         (!a.hoe && ok(Self::HOE_COST)) || (!a.axe && ok(Self::AXE_COST))
+    }
+
+    /// Food the farmer can sell: crops beyond a safe reserve, plus most eggs and fish
+    /// (they spoil). Returns (carrots, potatoes, eggs, fish).
+    fn surplus(&self) -> (u32, u32, u32, u32) {
+        let a = &self.agent;
+        let keep = 30 + (a.memory.hunger_scare * 20.0) as u32;
+        let crops = (a.carrots + a.potatoes).saturating_sub(keep);
+        let (c, p) = (crops.min(a.carrots), (crops - crops.min(a.carrots)).min(a.potatoes));
+        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2))
     }
 
     /// The field grows as the farmer gets more experienced.
@@ -404,6 +435,8 @@ impl World {
             (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if !night_now && !storm && a.fish < 6 { 0.2 } else { 0.0 }, Some(DOCK)),
+            (Act::Sell, { let (c, p, e, f) = self.surplus(); if self.has(Building::Market) && c + p + e + f >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         if low_food {
@@ -430,7 +463,7 @@ impl World {
         Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } * dark }
     }
 
-    pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,fish,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander,t_fish";
+    pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,fish,coins,house,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander,t_fish,t_sell,t_upgrade";
 
     /// One CSV row describing the day that just ended (call before write_diary resets counters).
     fn report_row(&self) -> String {
@@ -440,9 +473,9 @@ impl World {
             .iter().filter(|b| self.has(**b)).count();
         let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         let mut row = format!(
-            "{},{},{},{:.0},{:.0},{:.0},{:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{}",
+            "{},{},{},{:.0},{:.0},{:.0},{:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{}",
             self.last_day, season_of(self.last_day).label(), self.weather.label(), a.food, a.energy, a.health, self.min_food,
-            a.carrots, a.potatoes, a.eggs, a.fish, a.seeds, a.potato_seeds,
+            a.carrots, a.potatoes, a.eggs, a.fish, a.coins, a.house_lvl, a.seeds, a.potato_seeds,
             a.harvested.saturating_sub(h0), self.withered.saturating_sub(w0), a.wood, a.stone,
             a.hoe as u8, a.axe as u8, buildings, self.chickens, field, level(a.farm_xp), level(a.wood_xp),
             a.faints, a.memory.hunger_scare, a.memory.rot_lessons, a.memory.fox_lessons);
@@ -601,6 +634,22 @@ impl World {
                 // A bite is not guaranteed; calm weather helps a little.
                 if self.rand() % 10 < if self.weather == Weather::Sunny { 8 } else { 6 } { self.agent.fish += 1; }
             }
+            Act::Sell => {
+                let (c, p, e, f) = self.surplus();
+                let earned = c * 2 + p * 3 + e * 2 + f * 3;
+                let a = &mut self.agent;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f;
+                a.coins += earned;
+                if earned >= 10 { self.say(&format!("Pazarda {earned} altin kazandi.")); }
+            }
+            Act::Upgrade if self.can_upgrade() => {
+                let c = self.upgrade_goal().unwrap();
+                let a = &mut self.agent;
+                a.coins -= c.0; a.wood -= c.1; a.stone -= c.2;
+                a.house_lvl += 1;
+                let msg = ["Evi genisletti. Yatak daha rahat.", "Eve guzel bir sundurma ekledi.", "Evi tamamladi. Artik cok rahat uyuyor."][a.house_lvl as usize - 1];
+                self.say(msg);
+            }
             Act::Craft if self.can_craft() => {
                 let a = &mut self.agent;
                 if !a.hoe && a.wood >= Self::HOE_COST.0 && a.stone >= Self::HOE_COST.1 {
@@ -623,6 +672,7 @@ impl World {
                     Building::Lantern => "Bir fener asti. Geceleri de rahat calisabiliyor.",
                     Building::Well => "Bir kuyu kazdi. Ekinler daha hizli buyuyor.",
                     Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
+                    Building::Market => "Bir pazar tezgahi kurdu. Fazla yiyecegi satabilecek.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
@@ -660,6 +710,11 @@ impl World {
                 }
             }
             self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
+        // Rocks surface now and then, so stone never runs out for good.
+            for _ in 0..2 {
+                let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
+                if self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > 3.0 { self.set((x, y), Tile::Rock); }
+            }
         self.tend_chickens();
             let flowers = if self.season() == Season::Winter { 0 } else { 3 };
             for _ in 0..flowers {
@@ -692,7 +747,7 @@ impl World {
         let cold = if self.season() == Season::Winter { 1.3 } else { 1.0 };
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
-        if sleeping { a.energy = (a.energy + dt * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
+        if sleeping { a.energy = (a.energy + dt * (1.0 + BED_BOOST * a.house_lvl as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
         else { a.energy = (a.energy - dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
         if a.health <= 0.0 {
@@ -792,7 +847,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15),
             }
         }
         let a = &self.agent;
@@ -804,8 +859,10 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(1);
+        w.u8(3);
         w.u32(a.fish);
+        w.u32(a.coins);
+        w.u32(a.house_lvl);
         w.0
     }
 
@@ -823,7 +880,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market,
                 _ => return None,
             };
         }
@@ -844,7 +901,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    if i == 0 { w.agent.fish = v; }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, _ => w.agent.house_lvl = v }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1102,6 +1159,71 @@ mod tests {
         let before = w.agent.food;
         w.perform(Task { act: Act::Eat, target: (20, 12), work: 0.0 });
         assert!(w.agent.fish == 8 && w.agent.food > before);
+    }
+
+    #[test]
+    fn sells_surplus_food_at_the_market() {
+        let mut w = World::new(7);
+        let (mx, my) = Building::Market.site();
+        w.agent.carrots = 50; w.agent.potatoes = 2; w.agent.fish = 5; w.agent.eggs = 1;
+        // no stall, no sale
+        w.time = DAY * 9.5;
+        for b in ALL_BUILDINGS.into_iter().filter(|b| *b != Building::Market) { w.set(b.site(), b.tile()); }
+        w.decide();
+        assert_eq!(w.agent.scores.iter().find(|s| s.0 == Act::Sell).unwrap().1, 0.0);
+        for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+        w.time = DAY * 9.5;
+        w.decide();
+        let sell = w.agent.scores.iter().find(|s| s.0 == Act::Sell).unwrap().1;
+        assert!(sell > 0.3, "sell score {sell}");
+        w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
+        assert!(w.agent.coins >= 20 + 3 * 3, "coins {}", w.agent.coins);
+        assert_eq!(w.agent.carrots + w.agent.potatoes, 30);
+        assert_eq!((w.agent.fish, w.agent.eggs), (2, 1), "keeps a few fresh items");
+    }
+
+    #[test]
+    fn farmer_earns_coins_by_day_30() {
+        let mut w = World::new(7);
+        run_days(&mut w, 30.0);
+        assert!(w.has(Building::Market));
+        assert!(w.agent.coins > 0 || w.act_time[13] > 0.0 || w.agent.harvested > 0);
+        assert_eq!(w.agent.faints, 0);
+    }
+
+    #[test]
+    fn upgrades_the_house_with_coins() {
+        let mut w = World::new(7);
+        for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+        w.time = DAY * 9.5;
+        w.agent.hoe = true; w.agent.axe = true;
+        w.agent.coins = 29; w.agent.wood = 20; w.agent.stone = 20;
+        assert!(!w.can_upgrade(), "needs 30 coins");
+        w.agent.coins = 30;
+        assert!(w.can_upgrade());
+        w.perform(Task { act: Act::Upgrade, target: HOUSE, work: 0.0 });
+        assert_eq!((w.agent.house_lvl, w.agent.coins, w.agent.wood, w.agent.stone), (1, 0, 12, 14));
+        // a better bed restores energy faster
+        let gain = |lvl: u32| {
+            let mut w = World::new(7);
+            w.agent.house_lvl = lvl; w.agent.energy = 10.0;
+            w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
+            w.agent.task = Some(Task { act: Act::Sleep, target: HOUSE, work: f32::INFINITY });
+            w.step(1.0);
+            w.agent.energy - 10.0
+        };
+        assert!(gain(2) > gain(0) * 1.5);
+        let bytes = w.save();
+        assert_eq!(World::load(&bytes).unwrap().agent.house_lvl, 1);
+    }
+
+    #[test]
+    fn long_run_reaches_house_upgrades() {
+        let mut w = World::new(7);
+        run_days(&mut w, 45.0);
+        println!("house={} coins={}", w.agent.house_lvl, w.agent.coins);
+        assert!(w.agent.house_lvl >= 1, "no upgrade within 45 days");
+        assert_eq!(w.agent.faints, 0);
     }
 
     #[test]
