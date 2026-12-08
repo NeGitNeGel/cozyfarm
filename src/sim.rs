@@ -153,6 +153,9 @@ pub struct World {
     pub weather: Weather,
     pub withered: u32, // crops lost to rot, for tests and HUD
     pub chickens: u32,
+    /// One template-written entry per finished day, newest last (not saved).
+    pub diary: Vec<String>,
+    day_start: (u32, u32, u32, u32), // harvested, withered, wood, stone at dawn
     rng: u32,
     last_day: u32,
 }
@@ -187,7 +190,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -356,6 +359,32 @@ impl World {
         Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } }
     }
 
+    /// Write yesterday's diary entry from what changed during the day. Template-based, no network.
+    fn write_diary(&mut self) {
+        let a = &self.agent;
+        let (h0, w0, wood0, stone0) = self.day_start;
+        let harvested = a.harvested.saturating_sub(h0);
+        let rotted = self.withered.saturating_sub(w0);
+        let gathered = (a.wood + a.stone) as i64 - (wood0 + stone0) as i64;
+        let mut parts = vec![format!("Gun {} ({}, {}):", self.last_day, self.season().label(), self.weather.label().to_lowercase())];
+        parts.push(match harvested {
+            0 => "Bugun hic hasat yapamadim.".into(),
+            1..=9 => format!("{harvested} ekin topladim."),
+            _ => format!("Bereketli bir gundu, {harvested} ekin topladim!"),
+        });
+        if rotted > 0 { parts.push(format!("{rotted} ekin curudu, daha erken toplamaliyim.")); }
+        if gathered > 0 { parts.push("Odun ve tas da biriktirdim.".into()); }
+        let mood = if a.food < 30.0 { "Karnim cok ac." }
+            else if self.weather == Weather::Storm { "Firtina beni korkuttu." }
+            else if a.health > 90.0 && a.food > 60.0 { ["Kendimi harika hissediyorum.", "Huzurlu bir gun.", "Ciftlik guzellesiyor."][(self.rand() % 3) as usize] }
+            else { "Biraz yorgunum." };
+        parts.push(mood.into());
+        self.diary.push(parts.join(" "));
+        if self.diary.len() > 60 { self.diary.remove(0); }
+        let a = &self.agent;
+        self.day_start = (a.harvested, self.withered, a.wood, a.stone);
+    }
+
     /// Daily: chickens eat a seed each and lay an egg; well-fed flocks grow;
     /// without a fence a fox may take one at night.
     fn tend_chickens(&mut self) {
@@ -501,6 +530,7 @@ impl World {
         // New day: weather, food spoilage, flowers spread a little.
         if self.day() != self.last_day {
             let first = self.last_day == 0;
+            if !first { self.write_diary(); }
             self.last_day = self.day();
             if !first && (self.day() - 1) % SEASON_DAYS == 0 {
                 let msg = format!("{} basladi.", self.season().label());
@@ -872,6 +902,15 @@ mod tests {
         run_days(&mut l, 1.0);
         assert!(World::load(b"nope").is_none());
         assert!(World::load(&bytes[..bytes.len() - 1]).is_none(), "truncated save must be rejected");
+    }
+
+    #[test]
+    fn writes_a_diary_entry_each_day() {
+        let mut w = World::new(7);
+        run_days(&mut w, 3.0);
+        for d in &w.diary { println!("{d}"); }
+        assert!(w.diary.len() >= 2, "one entry per finished day");
+        assert!(w.diary.iter().all(|d| d.starts_with("Gun ") && d.is_ascii()), "ASCII-only for the HUD font");
     }
 
     #[test]

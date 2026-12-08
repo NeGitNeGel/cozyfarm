@@ -30,4 +30,4 @@ finish it fully (code + tests), then check it off here.
   - Not yet: remembering good spots (e.g. dense tree areas)
 - [x] Camera: 48x28 map with a follow camera snapped to whole pixels
 - [x] Save/load world to a small binary file (~1.5 KB, autosave daily, S to save)
-- [ ] Optional: daily diary text written from the event log (template-based, no network)
+- [x] Daily diary written from the day's stats (template-based, D to open; not saved yet)

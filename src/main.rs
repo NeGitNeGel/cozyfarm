@@ -82,6 +82,7 @@ async fn main() {
     let mut world = std::fs::read(SAVE_FILE).ok().and_then(|b| World::load(&b))
         .unwrap_or_else(|| World::new(macroquad::miniquad::date::now() as u32));
     let mut saved_day = world.day();
+    let mut show_diary = false;
     let mut speed = 1.0f32;
     let mut paused = false;
     let mut acc = 0.0f32;
@@ -92,6 +93,7 @@ async fn main() {
             if is_key_pressed(k) { speed = s; paused = false; }
         }
         if is_key_pressed(KeyCode::P) { paused = !paused; }
+        if is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
 
         if !paused {
             acc += get_frame_time().min(0.1) * speed;
@@ -197,7 +199,7 @@ async fn main() {
         let hours = (world.phase() * 24.0) as u32;
         let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
         let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet",
+        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk",
             world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
 
         bar(10., 34., "Tokluk", a.food, ORANGE);
@@ -233,6 +235,19 @@ async fn main() {
         draw_text("Gunluk:", 560., 48., 18., GRAY);
         for (i, l) in world.log.iter().take(5).enumerate() {
             draw_text(l, 560., 68. + i as f32 * 18., 18., if i == 0 { WHITE } else { LIGHTGRAY });
+        }
+
+        if show_diary {
+            let (x, y, w, h) = (40., HUD_H + 20., screen_width() - 80., screen_height() - HUD_H - 40.);
+            draw_rectangle(x, y, w, h, Color::from_rgba(245, 232, 200, 240));
+            draw_rectangle_lines(x, y, w, h, 3., Color::from_rgba(120, 80, 50, 255));
+            draw_text("Ciftcinin Gunlugu", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
+            let lines = ((h - 60.) / 22.) as usize;
+            let start = world.diary.len().saturating_sub(lines);
+            if world.diary.is_empty() { draw_text("Henuz bir sey yazmadi. Ilk gunun sonunu bekle.", x + 16., y + 64., 18., DARKGRAY); }
+            for (i, d) in world.diary[start..].iter().enumerate() {
+                draw_text(d, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
+            }
         }
 
         next_frame().await
