@@ -11,6 +11,8 @@ use sprites::*;
 const SCALE: f32 = 3.0; // integer upscale keeps pixels crisp
 const HUD_H: f32 = 170.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
+const VIEW_W: usize = 24; // visible tiles; the map is larger and the camera follows
+const VIEW_H: usize = 14;
 
 /// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
 fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
@@ -47,8 +49,8 @@ const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
 fn window_conf() -> Conf {
     Conf {
         window_title: "Cozy Farm".into(),
-        window_width: (MAP_W * TILE) as i32 * SCALE as i32,
-        window_height: (MAP_H * TILE) as i32 * SCALE as i32 + HUD_H as i32,
+        window_width: (VIEW_W * TILE) as i32 * SCALE as i32,
+        window_height: (VIEW_H * TILE) as i32 * SCALE as i32 + HUD_H as i32,
         window_resizable: false,
         ..Default::default()
     }
@@ -93,6 +95,12 @@ async fn main() {
         }
 
         clear_background(BLACK);
+
+        // Follow camera, clamped to the map and snapped to whole screen pixels so art stays crisp.
+        let (view_w, view_h) = (VIEW_W as f32 * ts, VIEW_H as f32 * ts);
+        let cam_x = (world.agent.x * ts - view_w / 2.0).clamp(0.0, MAP_W as f32 * ts - view_w).round();
+        let cam_y = (world.agent.y * ts - view_h / 2.0).clamp(0.0, MAP_H as f32 * ts - view_h).round();
+        let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
             let r = rects[idx];
             draw_texture_ex(&atlas, x, y, WHITE, DrawTextureParams {
@@ -100,9 +108,9 @@ async fn main() {
             });
         };
 
-        for y in 0..MAP_H {
-            for x in 0..MAP_W {
-                let (px, py) = (x as f32 * ts, y as f32 * ts + HUD_H);
+        for y in ty0..(ty0 + VIEW_H + 1).min(MAP_H) {
+            for x in tx0..(tx0 + VIEW_W + 1).min(MAP_W) {
+                let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + HUD_H - cam_y);
                 match world.tile(x, y) {
                     Tile::Grass => draw(S_GRASS, px, py, false),
                     Tile::Flower => draw(S_FLOWER, px, py, false),
@@ -129,12 +137,12 @@ async fn main() {
             let t = world.time as f32 * 0.4 + i as f32 * 2.1;
             let ox = (t.sin() * 0.9 + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
             let oy = ((t * 0.7).cos() * 0.6 + 0.9) * ts;
-            draw(S_CHICKEN, cx as f32 * ts + ox, cy as f32 * ts + HUD_H + oy, t.cos() < 0.0);
+            draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + HUD_H + oy - cam_y, t.cos() < 0.0);
         }
 
         let a = &world.agent;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
-        let (fx, fy) = (a.x * ts - ts * 0.5, a.y * ts - 20.0 * SCALE + HUD_H);
+        let (fx, fy) = (a.x * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * SCALE + HUD_H - cam_y);
         if !sleeping_inside {
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
@@ -169,7 +177,7 @@ async fn main() {
         let intent = a.task.map(|t| t.act.label()).unwrap_or("Dusunuyor");
         let label = if sleeping_inside { "Zzz..." } else { intent };
         let (bx, by) = if sleeping_inside {
-            ((HOUSE.0 as f32 + 0.5) * ts, HOUSE.1 as f32 * ts + HUD_H + 8.)
+            ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H + 8. - cam_y)
         } else { (fx + ts * 0.5, fy) };
         let tw = measure_text(label, None, 18, 1.0).width;
         draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));

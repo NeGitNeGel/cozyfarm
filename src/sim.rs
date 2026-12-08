@@ -7,8 +7,8 @@
 
 use std::collections::VecDeque;
 
-pub const MAP_W: usize = 24;
-pub const MAP_H: usize = 14;
+pub const MAP_W: usize = 48;
+pub const MAP_H: usize = 28;
 pub const DAY: f64 = 120.0; // sim seconds per in-game day
 pub const GROW_SECS: f32 = 8.0; // per growth stage at normal speed; ripe after 2 stages
 pub const RIPE: f32 = 2.0; // growth value when a crop is ripe
@@ -16,8 +16,8 @@ pub const WITHER: f32 = 5.0; // ripe crops left this long (in stages) rot away
 pub const SEASON_DAYS: u32 = 7;
 pub const EGG_FOOD: f32 = 25.0;
 pub const MAX_CHICKENS: u32 = 6;
-pub const HOUSE: (usize, usize) = (3, 3);
-const FIELD_ANCHOR: (f32, f32) = (9.5, 7.5);
+pub const HOUSE: (usize, usize) = (22, 12);
+const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -322,7 +322,10 @@ impl World {
             // Nothing grows in winter, so seeds are kept for spring.
             (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
-            (Act::Forage, if flower.is_some() { if a.seeds == 0 { 0.55 } else { 0.15 } } else { 0.0 }, flower),
+            // Curiosity: a comfortable farmer who has never found potatoes searches wild flowers for them.
+            (Act::Forage, if flower.is_some() {
+                if a.seeds == 0 { 0.55 } else if a.potato_seeds + a.potatoes == 0 && stock >= 10 { 0.56 } else { 0.15 }
+            } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
             (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.wood < 8 { 0.12 } else { 0.0 } } else { 0.0 }, tree),

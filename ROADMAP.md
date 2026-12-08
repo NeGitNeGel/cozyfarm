@@ -28,6 +28,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Animals: chicken coop, eggs as food (chickens eat seeds, breed every 3 days when fed, max 6)
 - [x] Memory: bad outcomes (near-starvation, rotted crops, fox attacks) shift action weights
   - Not yet: remembering good spots (e.g. dense tree areas)
-- [ ] Camera: larger map with smooth follow camera, still pixel-perfect
+- [x] Camera: 48x28 map with a follow camera snapped to whole pixels
 - [ ] Save/load world to a small binary file
 - [ ] Optional: daily diary text written from the event log (template-based, no network)
