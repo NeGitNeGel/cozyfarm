@@ -21,7 +21,7 @@ const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -41,24 +41,35 @@ pub const ALL_ACTS: [Act; 12] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Plant,
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Building { Chest, Greenhouse, Coop, Fence }
+pub enum Building { Chest, Greenhouse, Coop, Fence, Well, Windmill }
+
+pub const ALL_BUILDINGS: [Building; 6] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Well, Building::Windmill];
+/// Crops grow this much faster once the well stands.
+pub const WELL_BOOST: f32 = 1.25;
+/// Meals cooked with the windmill's flour restore this much more food.
+pub const WINDMILL_BOOST: f32 = 1.3;
 
 impl Building {
     pub fn cost(self) -> (u32, u32) {
-        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0) }
+        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Well => (8, 10), Building::Windmill => (14, 10) }
     }
     /// Sites stay within 2 tiles of the house, where the farmer never tills.
     pub fn site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
+            Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1),
         }
     }
+    /// First day on which the farmer starts working towards it (long goals come later).
+    pub fn unlock_day(self) -> u32 {
+        match self { Building::Well => 8, Building::Windmill => 16, _ => 1 }
+    }
     pub fn tile(self) -> Tile {
-        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence }
+        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit" }
+        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Well => "kuyu", Building::Windmill => "degirmen" }
     }
 }
 
@@ -270,7 +281,7 @@ impl World {
 
     /// Goal planning: the next building to work towards (tools come first).
     pub fn next_building(&self) -> Option<Building> {
-        [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence].into_iter().find(|b| !self.has(*b))
+        ALL_BUILDINGS.into_iter().find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day())
     }
 
     fn can_build(&self) -> Option<Building> {
@@ -354,8 +365,8 @@ impl World {
             } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
-            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.wood < 8 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
-            (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 8 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.wood < 12 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 12 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
@@ -388,7 +399,7 @@ impl World {
     fn report_row(&self) -> String {
         let a = &self.agent;
         let (h0, w0, _, _) = self.day_start;
-        let buildings = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence]
+        let buildings = ALL_BUILDINGS
             .iter().filter(|b| self.has(**b)).count();
         let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         let mut row = format!(
@@ -476,6 +487,7 @@ impl World {
         match task.act {
             Act::Eat if self.agent.carrots + self.agent.potatoes + self.agent.eggs > 0 => {
                 // Eggs don't keep, so they go first; potatoes are saved for big hunger.
+                let boost = if self.has(Building::Windmill) { WINDMILL_BOOST } else { 1.0 };
                 let a = &mut self.agent;
                 if a.eggs > 0 && a.food >= 40.0 {
                     a.eggs -= 1;
@@ -483,7 +495,7 @@ impl World {
                 } else if a.carrots + a.potatoes > 0 {
                     let kind = if a.carrots == 0 || (a.potatoes > 0 && a.food < 40.0) { CropKind::Potato } else { CropKind::Carrot };
                     match kind { CropKind::Carrot => a.carrots -= 1, CropKind::Potato => a.potatoes -= 1 }
-                    a.food = (a.food + kind.food()).min(100.0);
+                    a.food = (a.food + kind.food() * boost).min(100.0);
                 } else {
                     a.eggs -= 1;
                     a.food = (a.food + EGG_FOOD).min(100.0);
@@ -561,6 +573,8 @@ impl World {
                     Building::Greenhouse => "Bir sera insa etti. Kisin da ekin buyuyor.",
                     Building::Coop => "Bir kumes insa etti. Iki tavuk geldi!",
                     Building::Fence => "Kumesin etrafina cit cekti. Tilkiler giremez.",
+                    Building::Well => "Bir kuyu kazdi. Ekinler daha hizli buyuyor.",
+                    Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
@@ -607,7 +621,7 @@ impl World {
 
         // Crops grow with season and rain; ripe crops left too long rot.
         let season = if self.season() == Season::Winter && self.has(Building::Greenhouse) { 0.5 } else { self.season().growth() };
-        let rate = dt / GROW_SECS * season * if self.raining_now() { 1.5 } else { 1.0 };
+        let rate = dt / GROW_SECS * season * if self.raining_now() { 1.5 } else { 1.0 } * if self.has(Building::Well) { WELL_BOOST } else { 1.0 };
         let mut rotted = 0;
         for t in self.map.iter_mut() {
             if let Tile::Crop { growth, kind } = t {
@@ -729,7 +743,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12),
             }
         }
         let a = &self.agent;
@@ -754,7 +768,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill,
                 _ => return None,
             };
         }
@@ -1044,5 +1058,49 @@ mod tests {
         w.agent.energy = 90.0;
         assert_eq!(w.decide().act, Act::Shelter);
     }
-}
 
+    #[test]
+    fn builds_well_and_windmill_as_long_term_goals() {
+        let mut w = World::new(7);
+        run_days(&mut w, 30.0);
+        println!("well={} windmill={} buildings={}", w.has(Building::Well), w.has(Building::Windmill),
+            ALL_BUILDINGS.iter().filter(|b| w.has(**b)).count());
+        assert!(w.has(Building::Well) && w.has(Building::Windmill), "long goals should be reached within a month");
+        assert_eq!(w.agent.faints, 0);
+    }
+
+    #[test]
+    fn well_speeds_growth() {
+        let grow = |well: bool| {
+            let mut w = World::new(1);
+            w.last_day = w.day();
+            if well { w.set(Building::Well.site(), Tile::Well); }
+            w.map[0] = Tile::Crop { growth: 0.0, kind: CropKind::Carrot };
+            w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+            for _ in 0..40 { w.step(0.05); }
+            match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
+        };
+        assert!(grow(true) > grow(false) * 1.2);
+    }
+
+    #[test]
+    fn windmill_makes_meals_more_filling() {
+        let eat = |mill: bool| {
+            let mut w = World::new(1);
+            if mill { w.set(Building::Windmill.site(), Tile::Windmill); }
+            w.agent.food = 10.0; w.agent.carrots = 3; w.agent.eggs = 0; w.agent.potatoes = 0;
+            w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
+            w.agent.food
+        };
+        assert!(eat(true) > eat(false));
+    }
+
+    #[test]
+    fn sprites_are_16x16_grids() {
+        use crate::sprites::*;
+        for (name, g) in [("well", &WELL), ("windmill", &WINDMILL), ("chest", &CHEST), ("fence", &FENCE)] {
+            assert_eq!(g.len(), 16, "{name} rows");
+            assert!(g.iter().all(|r| r.len() == 16), "{name} row width");
+        }
+    }
+}

@@ -45,6 +45,7 @@ const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
 const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
+const S_WELL: usize = 18; const S_WINDMILL: usize = 19;
 
 fn window_conf() -> Conf {
     Conf {
@@ -82,7 +83,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -156,6 +157,8 @@ async fn main() {
                     Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
                     Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
                     Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
+                    Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
+                    Tile::Windmill => { draw(S_GRASS, px, py, false); draw(S_WINDMILL, px, py, false); }
                     Tile::Crop { growth, kind } => {
                         draw(S_SOIL, px, py, false);
                         let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };

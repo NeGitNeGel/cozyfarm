@@ -151,3 +151,17 @@ pub const FENCE: [&str; 16] = [
     "o6o..o6o..o6o...", "o6oooo6oooo6oooo", "o66666666666666o", "o6oooo6oooo6oooo",
     "o66666666666666o", "o4oooo4oooo4oooo", "ooo..ooo..ooo...", "................",
 ];
+
+pub const WELL: [&str; 16] = [
+    "................", "................", "...oooooooooo...", "..okkkkkkkkkko..",
+    ".okkkkkkkkkkkko.", "..o6o......o6o..", "..o6o..oo..o6o..", "..o6o.o66o.o6o..",
+    "..o6oooooooo6o..", "..oxxxxxxxxxxo..", ".oxXxXxXxXxXxXo.", ".oXxXxXxXxXxXxo.",
+    ".oxXxXBBBBXxXxo.", ".oXxXxBBBBxXxXo.", "..oooooooooooo..", "................",
+];
+
+pub const WINDMILL: [&str; 16] = [
+    "....o........o..", "...oWo......oWo.", "....oWo....oWo..", ".....oWo..oWo...",
+    "......oWooWo....", ".......oyyo.....", "......oWooWo....", ".....oWo..oWo...",
+    "....oWo.oWWo....", "...oWo.oWWWWo...", "......oWWVWWo...", "......oWWWWWo...",
+    ".....oWWWWWWWo..", ".....oWWnnWWWo..", ".....oWWnnWWWo..", ".....oooooooooo.",
+];
