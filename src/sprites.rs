@@ -107,3 +107,17 @@ pub const ROCK: [&str; 16] = [
     "..oxxxXxxXXXzo..", "..oxxXXXXXXzzo..", ".oXxXXXXXXzzzzo.", ".oXXXXXzzzzzzzo.",
     "..oozzzzzzzzoo..", "....oooooooo....", "................", "................",
 ];
+
+pub const CHEST: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "................", "...oooooooooo...", "..o6666666666o..",
+    "..o4444444444o..", "..oooooyyooooo..", "..o4444yy4444o..", "..o5555555555o..",
+    "..o4444444444o..", "..oooooooooooo..", "................", "................",
+];
+
+pub const GREENHOUSE: [&str; 16] = [
+    "................", "................", "................", ".......oo.......",
+    ".....ooVVoo.....", "...ooVVVVVVoo...", ".ooVVVVVVVVVVoo.", "oVVVVVVooVVVVVVo",
+    "oVVVVVVooVVVVVVo", "oVgVgVVooVgVgVVo", "ogggggVooVgggggo", "ogGgGgVooVgGgGgo",
+    "oGGGGGGooGGGGGGo", "oooooooooooooooo", "................", "................",
+];

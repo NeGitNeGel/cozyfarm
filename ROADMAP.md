@@ -20,7 +20,9 @@ finish it fully (code + tests), then check it off here.
 - [x] Weather: rain waters crops (faster growth), storms keep the farmer inside
 - [x] Trees and rocks on the map; new actions: chop wood, mine stone (new sprites)
 - [x] Crafting: hoe / axe upgrades that speed up work (AI decides when to craft)
-- [ ] Buildings: storage chest, fence, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
+- [x] Buildings: storage chest, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
+  - Note: greenhouse is abstracted as covering the whole field (winter growth at 0.5x).
+- [ ] Fence (deferred until animals exist; it has no purpose before then)
 - [ ] Skills: farming / woodcutting XP that improves speed and yield
 - [ ] Second crop type (wheat or potato) with different growth time and value
 - [ ] Animals: chicken coop, eggs as food

@@ -19,10 +19,21 @@ const FIELD_ANCHOR: (f32, f32) = (9.5, 7.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House, Tree, Rock }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House, Tree, Rock, Chest, Greenhouse }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Wander }
+pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander }
+
+/// Buildings the farmer works towards, in order.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Building { Chest, Greenhouse }
+
+impl Building {
+    pub fn cost(self) -> (u32, u32) { match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4) } }
+    pub fn site(self) -> (usize, usize) { match self { Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1) } }
+    pub fn tile(self) -> Tile { match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse } }
+    pub fn label(self) -> &'static str { match self { Building::Chest => "sandik", Building::Greenhouse => "sera" } }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Season { Spring, Summer, Autumn, Winter }
@@ -59,6 +70,7 @@ impl Act {
             Act::Chop => "Agac kesiyor",
             Act::Mine => "Tas kiriyor",
             Act::Craft => "Alet yapiyor",
+            Act::Build => "Insa ediyor",
             Act::Wander => "Dolasiyor",
         }
     }
@@ -67,7 +79,7 @@ impl Act {
         match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
-            Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0,
+            Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0,
             Act::Sleep | Act::Shelter => f32::INFINITY, // end on a condition, see step()
         }
     }
@@ -191,12 +203,27 @@ impl World {
     pub const HOE_COST: (u32, u32) = (3, 2); // (wood, stone)
     pub const AXE_COST: (u32, u32) = (2, 3);
 
-    /// Wood and stone the farmer still wants: enough for missing tools, plus a small reserve.
+    pub fn has(&self, b: Building) -> bool { self.tile(b.site().0, b.site().1) == b.tile() }
+
+    /// Goal planning: the next building to work towards (tools come first).
+    pub fn next_building(&self) -> Option<Building> {
+        [Building::Chest, Building::Greenhouse].into_iter().find(|b| !self.has(*b))
+    }
+
+    fn can_build(&self) -> Option<Building> {
+        let a = &self.agent;
+        let b = self.next_building()?;
+        let c = b.cost();
+        (a.hoe && a.axe && a.wood >= c.0 && a.stone >= c.1).then_some(b)
+    }
+
+    /// Wood and stone the farmer still lacks for missing tools plus its next building.
     fn material_need(&self) -> (u32, u32) {
         let a = &self.agent;
         let mut need = (0u32, 0u32);
         if !a.hoe { need.0 += Self::HOE_COST.0; need.1 += Self::HOE_COST.1; }
         if !a.axe { need.0 += Self::AXE_COST.0; need.1 += Self::AXE_COST.1; }
+        if let Some(b) = self.next_building() { need.0 += b.cost().0; need.1 += b.cost().1; }
         (need.0.saturating_sub(a.wood), need.1.saturating_sub(a.stone))
     }
 
@@ -236,13 +263,14 @@ impl World {
             (Act::Sleep, tired * tired * 1.2 + night * 0.7, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { 0.65 } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
-            (Act::Plant, if a.seeds > 0 && empty_soil.is_some() && !winter { 0.5 } else { 0.0 }, empty_soil),
+            (Act::Plant, if a.seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             (Act::Forage, if flower.is_some() { if a.seeds == 0 { 0.55 } else { 0.15 } } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             (Act::Chop, if tree.is_some() { if need_wood > 0 { 0.6 } else if a.wood < 8 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
             (Act::Mine, if rock.is_some() { if need_stone > 0 { 0.6 } else if a.stone < 8 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
+            (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         // Low energy slows everything except rest.
@@ -313,6 +341,16 @@ impl World {
                     self.say("Bir balta yapti. Odun ve tas isi hizlandi.");
                 }
             }
+            Act::Build => if let Some(b) = self.can_build() {
+                let a = &mut self.agent;
+                a.wood -= b.cost().0; a.stone -= b.cost().1;
+                self.set(b.site(), b.tile());
+                let msg = match b {
+                    Building::Chest => "Bir sandik insa etti. Havuclar artik bozulmuyor.",
+                    Building::Greenhouse => "Bir sera insa etti. Kisin da ekin buyuyor.",
+                };
+                self.say(msg);
+            }
             _ => {} // target changed meanwhile; just re-decide
         }
     }
@@ -331,7 +369,7 @@ impl World {
             self.weather = self.roll_weather();
             if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
             // Stored carrots spoil slowly; the cold of winter preserves them.
-            if self.season() != Season::Winter {
+            if self.season() != Season::Winter && !self.has(Building::Chest) {
                 let lost = self.agent.carrots / 20;
                 self.agent.carrots -= lost;
             }
@@ -349,7 +387,8 @@ impl World {
         }
 
         // Crops grow with season and rain; ripe crops left too long rot.
-        let rate = dt / GROW_SECS * self.season().growth() * if self.raining_now() { 1.5 } else { 1.0 };
+        let season = if self.season() == Season::Winter && self.has(Building::Greenhouse) { 0.5 } else { self.season().growth() };
+        let rate = dt / GROW_SECS * season * if self.raining_now() { 1.5 } else { 1.0 };
         let mut rotted = 0;
         for t in self.map.iter_mut() {
             if let Tile::Crop { growth } = t {
@@ -476,6 +515,27 @@ mod tests {
         let t = w.decide();
         assert!(matches!(t.act, Act::Plant | Act::Till | Act::Harvest), "picked {:?}", t.act);
         assert_eq!(t.work, t.act.work_time() * 0.5);
+    }
+
+    #[test]
+    fn plans_and_builds_chest_then_greenhouse() {
+        let mut w = World::new(7);
+        run_days(&mut w, 14.0);
+        println!("chest={} greenhouse={} wood={} stone={}",
+            w.has(Building::Chest), w.has(Building::Greenhouse), w.agent.wood, w.agent.stone);
+        assert!(w.has(Building::Chest) && w.has(Building::Greenhouse), "should build both within 2 weeks");
+    }
+
+    #[test]
+    fn greenhouse_allows_winter_growth() {
+        let mut w = World::new(1);
+        w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3;
+        w.last_day = w.day();
+        w.set(Building::Greenhouse.site(), Tile::Greenhouse);
+        w.map[0] = Tile::Crop { growth: 0.5 };
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        for _ in 0..20 { w.step(0.05); }
+        assert!(matches!(w.map[0], Tile::Crop { growth } if growth > 0.5));
     }
 
     #[test]
