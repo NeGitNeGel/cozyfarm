@@ -104,10 +104,9 @@ async fn main() {
                     Tile::Flower => draw(S_FLOWER, px, py, false),
                     Tile::Soil => draw(S_SOIL, px, py, false),
                     Tile::House => { draw(S_GRASS, px, py, false); draw(S_HOUSE, px, py, false); }
-                    Tile::Crop { planted } => {
+                    Tile::Crop { growth } => {
                         draw(S_SOIL, px, py, false);
-                        let stage = ((world.time - planted) / GROW_SECS) as usize;
-                        draw([S_SPROUT, S_LEAFY, S_CARROT][stage.min(2)], px, py, false);
+                        draw([S_SPROUT, S_LEAFY, S_CARROT][(growth as usize).min(2)], px, py, false);
                     }
                 }
             }
@@ -121,8 +120,29 @@ async fn main() {
             draw(S_FARMER + frame, fx, fy, a.flip);
         }
 
+        // season tint and weather over the world
+        let (wy, wh) = (HUD_H, screen_height() - HUD_H);
+        let tint = match world.season() {
+            Season::Spring => Color::new(1.0, 0.85, 0.9, 0.06),
+            Season::Summer => Color::new(1.0, 0.95, 0.6, 0.06),
+            Season::Autumn => Color::new(0.9, 0.5, 0.15, 0.16),
+            Season::Winter => Color::new(0.92, 0.95, 1.0, 0.38),
+        };
+        draw_rectangle(0., wy, screen_width(), wh, tint);
+        if world.raining_now() || world.weather == Weather::Snow {
+            let snow = world.weather == Weather::Snow;
+            let n = if world.storm_now() { 260 } else { 120 };
+            for i in 0..n {
+                let h = hash(i, 17) as f32;
+                let fall = (world.time as f32 * if snow { 40. } else { 380. } + h) % wh;
+                let x = (h * 0.37 + world.time as f32 * if snow { 12. } else { 60. }) % screen_width();
+                if snow { draw_rectangle(x, wy + fall, 3., 3., WHITE); }
+                else { draw_line(x, wy + fall, x - 3., wy + fall + 9., 1.5, Color::new(0.7, 0.8, 1.0, 0.6)); }
+            }
+        }
+
         // night overlay over the world only
-        let dark = darkness(world.phase());
+        let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
 
         // intent bubble
@@ -140,14 +160,14 @@ async fn main() {
         let hours = (world.phase() * 24.0) as u32;
         let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
         let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-        draw_text(&format!("Gun {}  {:02}:{:02}   Hiz: {}   [1-4] hiz  [P] durdur",
-            world.day(), hours, mins, spd), 10., 22., 22., WHITE);
+        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur",
+            world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
 
         bar(10., 34., "Tokluk", a.food, ORANGE);
         bar(10., 56., "Enerji", a.energy, SKYBLUE);
         bar(10., 78., "Saglik", a.health, RED);
-        draw_text(&format!("Tohum: {}  Havuc: {}  Hasat: {}  Tarla: {}/{}",
-            a.seeds, a.carrots, a.harvested,
+        draw_text(&format!("Tohum: {}  Havuc: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+            a.seeds, a.carrots, a.harvested, world.withered,
             world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
             world.field_goal()), 10., 120., 20., WHITE);
 

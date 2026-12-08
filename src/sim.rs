@@ -10,16 +10,41 @@ use std::collections::VecDeque;
 pub const MAP_W: usize = 24;
 pub const MAP_H: usize = 14;
 pub const DAY: f64 = 120.0; // sim seconds per in-game day
-pub const GROW_SECS: f64 = 8.0; // per growth stage; ripe after 2 stages
+pub const GROW_SECS: f32 = 8.0; // per growth stage at normal speed; ripe after 2 stages
+pub const RIPE: f32 = 2.0; // growth value when a crop is ripe
+pub const WITHER: f32 = 5.0; // ripe crops left this long (in stages) rot away
+pub const SEASON_DAYS: u32 = 7;
 pub const HOUSE: (usize, usize) = (3, 3);
 const FIELD_ANCHOR: (f32, f32) = (9.5, 7.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { planted: f64 }, House }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Wander }
+pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Wander }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Season { Spring, Summer, Autumn, Winter }
+
+impl Season {
+    pub fn label(self) -> &'static str {
+        match self { Season::Spring => "Ilkbahar", Season::Summer => "Yaz", Season::Autumn => "Sonbahar", Season::Winter => "Kis" }
+    }
+    /// Crop growth multiplier.
+    pub fn growth(self) -> f32 {
+        match self { Season::Spring => 1.2, Season::Summer => 1.0, Season::Autumn => 0.8, Season::Winter => 0.0 }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Weather { Sunny, Rain, Storm, Snow }
+
+impl Weather {
+    pub fn label(self) -> &'static str {
+        match self { Weather::Sunny => "Gunesli", Weather::Rain => "Yagmurlu", Weather::Storm => "Firtina", Weather::Snow => "Karli" }
+    }
+}
 
 impl Act {
     pub fn label(self) -> &'static str {
@@ -30,6 +55,7 @@ impl Act {
             Act::Plant => "Tohum ekiyor",
             Act::Till => "Toprak kaziyor",
             Act::Forage => "Tohum topluyor",
+            Act::Shelter => "Firtinadan saklaniyor",
             Act::Wander => "Dolasiyor",
         }
     }
@@ -38,7 +64,7 @@ impl Act {
         match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
-            Act::Sleep => f32::INFINITY, // ends when rested and it is day
+            Act::Sleep | Act::Shelter => f32::INFINITY, // end on a condition, see step()
         }
     }
 }
@@ -60,6 +86,8 @@ pub struct World {
     pub time: f64,
     pub agent: Agent,
     pub log: VecDeque<String>,
+    pub weather: Weather,
+    pub withered: u32, // crops lost to rot, for tests and HUD
     rng: u32,
     last_day: u32,
 }
@@ -90,7 +118,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0,
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -100,11 +128,27 @@ impl World {
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
     pub fn is_night(&self) -> bool { let p = self.phase(); p > 0.8 || p < 0.2 }
 
+    pub fn season(&self) -> Season {
+        [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((self.day() - 1) / SEASON_DAYS % 4) as usize]
+    }
+    /// Storms only rage for part of the day (midday to afternoon).
+    pub fn storm_now(&self) -> bool {
+        let p = self.phase();
+        self.weather == Weather::Storm && (0.4..0.65).contains(&p)
+    }
+    pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
+
+    fn roll_weather(&mut self) -> Weather {
+        let r = self.rand() % 100;
+        if self.season() == Season::Winter { return if r < 50 { Weather::Snow } else { Weather::Sunny }; }
+        match r { 0..=59 => Weather::Sunny, 60..=89 => Weather::Rain, _ => Weather::Storm }
+    }
+
     pub fn tile(&self, x: usize, y: usize) -> Tile { self.map[y * MAP_W + x] }
     fn set(&mut self, (x, y): (usize, usize), t: Tile) { self.map[y * MAP_W + x] = t; }
 
     pub fn is_ripe(&self, t: Tile) -> bool {
-        matches!(t, Tile::Crop { planted } if self.time - planted >= GROW_SECS * 2.0)
+        matches!(t, Tile::Crop { growth } if growth >= RIPE)
     }
 
     fn rand(&mut self) -> u32 {
@@ -144,6 +188,8 @@ impl World {
         let hunger = 1.0 - a.food / 100.0;
         let tired = 1.0 - a.energy / 100.0;
         let night = if self.is_night() { 1.0 } else { 0.0 };
+        let winter = self.season() == Season::Winter;
+        let storm = self.storm_now();
         let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
 
         let ripe = self.nearest(ax, ay, |w, t, _, _| w.is_ripe(t));
@@ -157,13 +203,17 @@ impl World {
             (Act::Eat, if a.carrots > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             (Act::Sleep, tired * tired * 1.2 + night * 0.7, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { 0.65 } else { 0.0 }, ripe),
-            (Act::Plant, if a.seeds > 0 && empty_soil.is_some() { 0.5 } else { 0.0 }, empty_soil),
+            // Nothing grows in winter, so seeds are kept for spring.
+            (Act::Plant, if a.seeds > 0 && empty_soil.is_some() && !winter { 0.5 } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             (Act::Forage, if flower.is_some() { if a.seeds == 0 { 0.55 } else { 0.15 } } else { 0.0 }, flower),
+            (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         // Low energy slows everything except rest.
-        for o in opts.iter_mut().filter(|o| o.0 != Act::Sleep && o.0 != Act::Eat) { o.1 *= 1.0 - tired * 0.5; }
+        for o in opts.iter_mut().filter(|o| !matches!(o.0, Act::Sleep | Act::Eat | Act::Shelter)) { o.1 *= 1.0 - tired * 0.5; }
+        // Winter: no new fields.
+        if winter { for o in opts.iter_mut().filter(|o| o.0 == Act::Till) { o.1 = 0.0; } }
 
         self.agent.scores = opts.iter().map(|o| (o.0, o.1)).collect();
         let (act, _, target) = opts.into_iter()
@@ -193,7 +243,7 @@ impl World {
             }
             Act::Plant if t == Tile::Soil && self.agent.seeds > 0 => {
                 self.agent.seeds -= 1;
-                self.set(task.target, Tile::Crop { planted: self.time });
+                self.set(task.target, Tile::Crop { growth: 0.0 });
             }
             Act::Till if t == Tile::Grass => {
                 self.set(task.target, Tile::Soil);
@@ -211,21 +261,50 @@ impl World {
     pub fn step(&mut self, dt: f32) {
         self.time += dt as f64;
 
-        // New day: flowers spread a little.
+        // New day: weather, food spoilage, flowers spread a little.
         if self.day() != self.last_day {
+            let first = self.last_day == 0;
             self.last_day = self.day();
-            for _ in 0..3 {
+            if !first && (self.day() - 1) % SEASON_DAYS == 0 {
+                let msg = format!("{} basladi.", self.season().label());
+                self.say(&msg);
+            }
+            self.weather = self.roll_weather();
+            if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
+            // Stored carrots spoil slowly; the cold of winter preserves them.
+            if self.season() != Season::Winter {
+                let lost = self.agent.carrots / 20;
+                self.agent.carrots -= lost;
+            }
+            let flowers = if self.season() == Season::Winter { 0 } else { 3 };
+            for _ in 0..flowers {
                 let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
                 if self.tile(x, y) == Tile::Grass { self.set((x, y), Tile::Flower); }
             }
+        }
+
+        // Crops grow with season and rain; ripe crops left too long rot.
+        let rate = dt / GROW_SECS * self.season().growth() * if self.raining_now() { 1.5 } else { 1.0 };
+        let mut rotted = 0;
+        for t in self.map.iter_mut() {
+            if let Tile::Crop { growth } = t {
+                // ripe crops keep ageing even in winter
+                *growth += if *growth >= RIPE { dt / GROW_SECS } else { rate };
+                if *growth >= RIPE + WITHER { *t = Tile::Soil; rotted += 1; }
+            }
+        }
+        if rotted > 0 {
+            self.withered += rotted;
+            self.say(&format!("{rotted} havuc tarlada curudu."));
         }
 
         let sleeping = matches!(self.agent.task, Some(Task { act: Act::Sleep, .. }))
             && dist(self.agent.x, self.agent.y, HOUSE) < 0.2;
 
         // Needs
+        let cold = if self.season() == Season::Winter { 1.3 } else { 1.0 };
         let a = &mut self.agent;
-        a.food = (a.food - dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
+        a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
         if sleeping { a.energy = (a.energy + dt * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
         else { a.energy = (a.energy - dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
@@ -256,6 +335,11 @@ impl World {
             return;
         }
 
+        if task.act == Act::Shelter {
+            let storm = self.storm_now();
+            self.agent.task = if storm { Some(task) } else { None };
+            return;
+        }
         if task.act == Act::Sleep {
             let done = a.energy >= 99.0 && !self.is_night();
             self.agent.task = if done { None } else { Some(task) };
@@ -275,20 +359,84 @@ impl World {
 mod tests {
     use super::*;
 
+    fn run_days(w: &mut World, days: f64) {
+        let dt = 0.05;
+        for _ in 0..(DAY * days / dt as f64) as usize { w.step(dt); }
+    }
+
+    fn field(w: &World) -> usize { w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. })) }
+
     /// Run 10 in-game days with no input; the farmer must survive and grow the farm.
     #[test]
     fn survives_and_grows_alone() {
         let mut w = World::new(7);
-        let dt = 0.05;
-        for _ in 0..(DAY * 10.0 / dt as f64) as usize {
-            w.step(dt);
-        }
-        let field = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
-        println!("day={} harvested={} field={} seeds={} carrots={} faints={}",
-            w.day(), w.agent.harvested, field, w.agent.seeds, w.agent.carrots, w.agent.faints);
+        run_days(&mut w, 10.0);
+        println!("day={} harvested={} field={} seeds={} carrots={} withered={} faints={}",
+            w.day(), w.agent.harvested, field(&w), w.agent.seeds, w.agent.carrots, w.withered, w.agent.faints);
         for l in w.log.iter() { println!("  {l}"); }
         assert!(w.agent.harvested >= 10, "should keep harvesting");
-        assert!(field > 4, "field should grow");
+        assert!(field(&w) > 4, "field should grow");
         assert_eq!(w.agent.faints, 0, "should never collapse");
+    }
+
+    /// A full year including winter: the farmer must stockpile enough to get through it.
+    #[test]
+    fn survives_a_full_year() {
+        for seed in [1, 7, 42] {
+            let mut w = World::new(seed);
+            run_days(&mut w, (SEASON_DAYS * 4) as f64 + 1.0);
+            println!("seed={seed} day={} season={:?} harvested={} carrots={} withered={} faints={}",
+                w.day(), w.season(), w.agent.harvested, w.agent.carrots, w.withered, w.agent.faints);
+            assert_eq!(w.agent.faints, 0, "seed {seed}: fainted during the year");
+        }
+    }
+
+    #[test]
+    fn seasons_cycle() {
+        let mut w = World::new(1);
+        assert_eq!(w.season(), Season::Spring);
+        w.time = DAY * (SEASON_DAYS * 3) as f64 + 1.0;
+        assert_eq!(w.season(), Season::Winter);
+        w.time = DAY * (SEASON_DAYS * 4) as f64 + 1.0;
+        assert_eq!(w.season(), Season::Spring);
+    }
+
+    #[test]
+    fn crops_do_not_grow_in_winter_and_ripe_ones_rot() {
+        let mut w = World::new(1);
+        w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3; // winter
+        w.last_day = w.day();
+        w.map[0] = Tile::Crop { growth: 0.5 };
+        w.map[1] = Tile::Crop { growth: RIPE + WITHER - 0.01 };
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        for _ in 0..20 { w.step(0.05); }
+        assert_eq!(w.map[0], Tile::Crop { growth: 0.5 }, "winter must freeze growth");
+        assert_eq!(w.map[1], Tile::Soil, "over-ripe crop must rot");
+        assert_eq!(w.withered, 1);
+    }
+
+    #[test]
+    fn rain_speeds_growth() {
+        let grow = |weather| {
+            let mut w = World::new(1);
+            w.last_day = w.day();
+            w.weather = weather;
+            w.map[0] = Tile::Crop { growth: 0.0 };
+            w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+            for _ in 0..40 { w.step(0.05); }
+            match w.map[0] { Tile::Crop { growth } => growth, _ => panic!() }
+        };
+        assert!(grow(Weather::Rain) > grow(Weather::Sunny) * 1.4);
+    }
+
+    #[test]
+    fn hides_from_storm() {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.weather = Weather::Storm;
+        w.time = DAY * 0.45; // inside the storm window
+        w.agent.food = 90.0;
+        w.agent.energy = 90.0;
+        assert_eq!(w.decide().act, Act::Shelter);
     }
 }
