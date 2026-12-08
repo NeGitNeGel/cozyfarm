@@ -1227,6 +1227,27 @@ mod tests {
     }
 
     #[test]
+    fn old_saves_without_the_extension_still_load() {
+        let mut w = World::new(7);
+        run_days(&mut w, 3.0);
+        w.agent.fish = 3;
+        let bytes = w.save();
+        let old = &bytes[..bytes.len() - (1 + 4 * 3)]; // drop the extension block
+        let l = World::load(old).expect("pre-extension save must load");
+        assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
+        assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
+    }
+
+    #[test]
+    fn rocks_surface_again() {
+        let mut w = World::new(7);
+        for t in w.map.iter_mut().filter(|t| **t == Tile::Rock) { *t = Tile::Grass; }
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 1e9 });
+        run_days(&mut w, 3.0);
+        assert!(w.count(|t| t == Tile::Rock) > 0, "no rock respawned in 3 days");
+    }
+
+    #[test]
     fn seasons_cycle() {
         let mut w = World::new(1);
         assert_eq!(w.season(), Season::Spring);
