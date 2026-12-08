@@ -9,7 +9,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander"]
+ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish"]
 
 
 def load(path):
@@ -40,7 +40,7 @@ def main():
     tot = Counter()
     for r in rows:
         for a in ACTS:
-            tot[a] += r[f"t_{a}"]
+            tot[a] += r.get(f"t_{a}", 0)
     total = sum(tot.values()) or 1
     for a, t in tot.most_common():
         print(f"  {a:<8} {100 * t / total:5.1f}%")
@@ -54,7 +54,7 @@ def main():
         harvest = sum(r["harvested_today"] for r in rs) / n
         rot = sum(r["rotted_today"] for r in rs) / n
         minf = min(r["min_food"] for r in rs)
-        stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"]
+        stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"] + rs[-1].get("fish", 0)
         print(f"  {season:<9} days={n:<3} harvest/day={harvest:5.1f} rot/day={rot:4.1f} min_food={minf:3.0f} end_stock={stock:.0f}")
 
     print("\n## Findings")
@@ -65,7 +65,7 @@ def main():
     if rot_total / harv_total > 0.1:
         findings.append(f"Rot is high: {rot_total:.0f} rotted vs {harv_total:.0f} harvested "
                         f"({100 * rot_total / harv_total:.0f}%). Field grows faster than the farmer can harvest.")
-    stock = last["carrots"] + last["potatoes"] + last["eggs"]
+    stock = last["carrots"] + last["potatoes"] + last["eggs"] + last.get("fish", 0)
     if stock > 100:
         findings.append(f"Economy too easy: {stock:.0f} food items stored at the end. Survival pressure is gone.")
     if min(r["min_food"] for r in rows) < 10:

@@ -22,6 +22,8 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'W', [236, 214, 170, 255]), (b'V', [150, 200, 230, 255]),
     // rock
     (b'x', [170, 170, 175, 255]), (b'X', [130, 130, 138, 255]), (b'z', [95, 95, 105, 255]),
+    // water
+    (b'a', [96, 160, 214, 255]), (b'A', [176, 218, 242, 255]),
     // chicken
     (b'q', [248, 246, 240, 255]),
 ];
@@ -179,4 +181,19 @@ pub const WINDMILL_B: [&str; 16] = [
     ".......oWo......", "oWWWWWWWyyWWWWWo", ".......oWo......", ".......oWo......",
     "........oWWo....", ".......oWWWWo...", "......oWWVWWo...", "......oWWWWWo...",
     ".....oWWWWWWWo..", ".....oWWnnWWWo..", ".....oWWnnWWWo..", ".....oooooooooo.",
+];
+
+/// Pond water, two frames so the ripples drift.
+pub const WATER: [&str; 16] = [
+    "BBBBBBBBBBBBBBBB", "BBBaBBBBBBBBBaBB", "BBaAaBBBBBBBaAaB", "BBBaBBBBBBBBBaBB",
+    "BBBBBBBBBaBBBBBB", "BBBBBBBBaAaBBBBB", "BaBBBBBBBaBBBBBB", "aAaBBBBBBBBBBBaB",
+    "BaBBBBBBBBBBBaAa", "BBBBBBaBBBBBBBaB", "BBBBBaAaBBBBBBBB", "BBBBBBaBBBBBBBBB",
+    "BBaBBBBBBBBBaBBB", "BaAaBBBBBBBaAaBB", "BBaBBBBBBBBBaBBB", "BBBBBBBBBBBBBBBB",
+];
+
+pub const WATER_B: [&str; 16] = [
+    "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB", "BBBBaBBBBBBBBBaB", "BBBaAaBBBBBBBaAa",
+    "BBBBaBBBBaBBBBaB", "BBBBBBBBaAaBBBBB", "BBBBBBBBBaBBBBBB", "BaBBBBBBBBBBBBBB",
+    "aAaBBBBBBBBBBBaB", "BaBBBBBaBBBBBaAa", "BBBBBBaAaBBBBBaB", "BBBBBBBaBBBBBBBB",
+    "BBBaBBBBBBBBBBBB", "BBaAaBBBBBBBaBBB", "BBBaBBBBBBBaAaBB", "BBBBBBBBBBBBBBBB",
 ];

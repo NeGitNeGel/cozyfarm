@@ -46,6 +46,7 @@ const S_POTATO: usize = 11;
 const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
 const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20; const S_WINDMILL_B: usize = 21;
+const S_WATER: usize = 22; // 22, 23 = two ripple frames
 
 fn window_conf() -> Conf {
     Conf {
@@ -83,7 +84,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -158,6 +159,7 @@ async fn main() {
                     Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
                     Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
                     Tile::Lantern => { draw(S_GRASS, px, py, false); draw(S_LANTERN, px, py, false); }
+                    Tile::Pond => draw(S_WATER + (get_time() * 1.5) as usize % 2, px, py, false),
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
                     Tile::Windmill => {
                         // Blades turn on real time so they stay smooth at any game speed.
@@ -261,8 +263,8 @@ async fn main() {
         bar(10., 34., "Tokluk", a.food, ORANGE);
         bar(10., 56., "Enerji", a.energy, SKYBLUE);
         bar(10., 78., "Saglik", a.health, RED);
-        draw_text(&format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
-            a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.harvested, world.withered,
+        draw_text(&format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+            a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.harvested, world.withered,
             world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
             world.field_goal()), 10., 120., 20., WHITE);
         let tools = match (a.hoe, a.axe) {
