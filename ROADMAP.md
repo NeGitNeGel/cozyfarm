@@ -18,8 +18,8 @@ finish it fully (code + tests), then check it off here.
 - [x] Economy pressure: crops can wither if left ripe too long; food decays faster in winter
 - [x] Seasons (spring/summer/autumn/winter, 7 days each) with tint and growth modifiers
 - [x] Weather: rain waters crops (faster growth), storms keep the farmer inside
-- [ ] Trees and rocks on the map; new actions: chop wood, mine stone (new sprites)
-- [ ] Crafting: hoe / axe upgrades that speed up work (AI decides when to craft)
+- [x] Trees and rocks on the map; new actions: chop wood, mine stone (new sprites)
+- [x] Crafting: hoe / axe upgrades that speed up work (AI decides when to craft)
 - [ ] Buildings: storage chest, fence, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
 - [ ] Skills: farming / woodcutting XP that improves speed and yield
 - [ ] Second crop type (wheat or potato) with different growth time and value

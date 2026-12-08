@@ -38,7 +38,8 @@ fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
 const S_GRASS: usize = 0; const S_FLOWER: usize = 1; const S_SOIL: usize = 2;
 const S_SPROUT: usize = 3; const S_LEAFY: usize = 4; const S_CARROT: usize = 5;
 const S_HOUSE: usize = 6;
-const S_FARMER: usize = 7; // 7, 8, 9 = idle, walk A, walk B
+const S_TREE: usize = 7; const S_ROCK: usize = 8;
+const S_FARMER: usize = 9; // 9, 10, 11 = idle, walk A, walk B
 
 fn window_conf() -> Conf {
     Conf {
@@ -67,7 +68,7 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
 async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
-        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(),
         farmer(0), farmer(1), farmer(2),
     ];
     let (atlas, rects) = build_atlas(&sheet);
@@ -104,6 +105,8 @@ async fn main() {
                     Tile::Flower => draw(S_FLOWER, px, py, false),
                     Tile::Soil => draw(S_SOIL, px, py, false),
                     Tile::House => { draw(S_GRASS, px, py, false); draw(S_HOUSE, px, py, false); }
+                    Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px, py, false); }
+                    Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }
                     Tile::Crop { growth } => {
                         draw(S_SOIL, px, py, false);
                         draw([S_SPROUT, S_LEAFY, S_CARROT][(growth as usize).min(2)], px, py, false);
@@ -170,6 +173,10 @@ async fn main() {
             a.seeds, a.carrots, a.harvested, world.withered,
             world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
             world.field_goal()), 10., 120., 20., WHITE);
+        let tools = match (a.hoe, a.axe) {
+            (true, true) => "capa, balta", (true, false) => "capa", (false, true) => "balta", _ => "yok",
+        };
+        draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}", a.wood, a.stone, tools), 10., 140., 20., WHITE);
 
         // decision scores: why it chose what it chose
         let mut scores = a.scores.clone();

@@ -19,10 +19,10 @@ const FIELD_ANCHOR: (f32, f32) = (9.5, 7.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House, Tree, Rock }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Wander }
+pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Wander }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Season { Spring, Summer, Autumn, Winter }
@@ -56,6 +56,9 @@ impl Act {
             Act::Till => "Toprak kaziyor",
             Act::Forage => "Tohum topluyor",
             Act::Shelter => "Firtinadan saklaniyor",
+            Act::Chop => "Agac kesiyor",
+            Act::Mine => "Tas kiriyor",
+            Act::Craft => "Alet yapiyor",
             Act::Wander => "Dolasiyor",
         }
     }
@@ -64,6 +67,7 @@ impl Act {
         match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
+            Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0,
             Act::Sleep | Act::Shelter => f32::INFINITY, // end on a condition, see step()
         }
     }
@@ -76,6 +80,9 @@ pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
+    pub wood: u32, pub stone: u32,
+    pub hoe: bool, // halves farming work time
+    pub axe: bool, // halves chopping and mining time
     pub task: Option<Task>,
     pub moving: bool, pub flip: bool,
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
@@ -107,15 +114,19 @@ impl World {
         let map = (0..MAP_W * MAP_H)
             .map(|i| {
                 let (x, y) = (i % MAP_W, i / MAP_W);
+                let near_house = x.abs_diff(HOUSE.0) <= 2 && y.abs_diff(HOUSE.1) <= 2;
+                let h = hash(x ^ seed as usize, y);
                 if (x, y) == HOUSE { Tile::House }
-                else if hash(x ^ seed as usize, y) % 11 == 0 { Tile::Flower }
+                else if !near_house && h % 17 == 3 { Tile::Tree }
+                else if !near_house && h % 31 == 5 { Tile::Rock }
+                else if h % 11 == 0 { Tile::Flower }
                 else { Tile::Grass }
             })
             .collect();
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0,
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, wood: 0, stone: 0, hoe: false, axe: false,
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, rng: seed | 1, last_day: 0 };
@@ -177,6 +188,24 @@ impl World {
         best.map(|(p, _)| p)
     }
 
+    pub const HOE_COST: (u32, u32) = (3, 2); // (wood, stone)
+    pub const AXE_COST: (u32, u32) = (2, 3);
+
+    /// Wood and stone the farmer still wants: enough for missing tools, plus a small reserve.
+    fn material_need(&self) -> (u32, u32) {
+        let a = &self.agent;
+        let mut need = (0u32, 0u32);
+        if !a.hoe { need.0 += Self::HOE_COST.0; need.1 += Self::HOE_COST.1; }
+        if !a.axe { need.0 += Self::AXE_COST.0; need.1 += Self::AXE_COST.1; }
+        (need.0.saturating_sub(a.wood), need.1.saturating_sub(a.stone))
+    }
+
+    fn can_craft(&self) -> bool {
+        let a = &self.agent;
+        let ok = |c: (u32, u32)| a.wood >= c.0 && a.stone >= c.1;
+        (!a.hoe && ok(Self::HOE_COST)) || (!a.axe && ok(Self::AXE_COST))
+    }
+
     /// The field grows as the farmer gets more experienced.
     pub fn field_goal(&self) -> usize { (4 + self.agent.harvested as usize / 2).min(40) }
 
@@ -195,6 +224,9 @@ impl World {
         let ripe = self.nearest(ax, ay, |w, t, _, _| w.is_ripe(t));
         let empty_soil = self.nearest(ax, ay, |_, t, _, _| t == Tile::Soil);
         let flower = self.nearest(ax, ay, |_, t, _, _| t == Tile::Flower);
+        let tree = self.nearest(ax, ay, |_, t, _, _| t == Tile::Tree);
+        let rock = self.nearest(ax, ay, |_, t, _, _| t == Tile::Rock);
+        let (need_wood, need_stone) = self.material_need();
         let grass = self.nearest(FIELD_ANCHOR.0, FIELD_ANCHOR.1, |_, t, x, y| {
             t == Tile::Grass && dist(HOUSE.0 as f32 + 0.5, HOUSE.1 as f32 + 0.5, (x, y)) > 2.0
         });
@@ -208,6 +240,9 @@ impl World {
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             (Act::Forage, if flower.is_some() { if a.seeds == 0 { 0.55 } else { 0.15 } } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { 0.6 } else if a.wood < 8 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Mine, if rock.is_some() { if need_stone > 0 { 0.6 } else if a.stone < 8 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
+            (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         // Low energy slows everything except rest.
@@ -220,7 +255,13 @@ impl World {
             .filter(|o| o.2.is_some())
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
-        Task { act, target: target.unwrap(), work: act.work_time() }
+        let a = &self.agent;
+        let fast = match act {
+            Act::Till | Act::Plant | Act::Harvest => a.hoe,
+            Act::Chop | Act::Mine => a.axe,
+            _ => false,
+        };
+        Task { act, target: target.unwrap(), work: act.work_time() * if fast { 0.5 } else { 1.0 } }
     }
 
     /// Apply the effect of a finished action.
@@ -254,6 +295,24 @@ impl World {
                 self.set(task.target, Tile::Grass);
                 self.agent.seeds += 1;
             }
+            Act::Chop if t == Tile::Tree => {
+                self.set(task.target, Tile::Grass);
+                self.agent.wood += 2;
+            }
+            Act::Mine if t == Tile::Rock => {
+                self.set(task.target, Tile::Grass);
+                self.agent.stone += 2;
+            }
+            Act::Craft if self.can_craft() => {
+                let a = &mut self.agent;
+                if !a.hoe && a.wood >= Self::HOE_COST.0 && a.stone >= Self::HOE_COST.1 {
+                    a.wood -= Self::HOE_COST.0; a.stone -= Self::HOE_COST.1; a.hoe = true;
+                    self.say("Bir capa yapti. Tarla isi hizlandi.");
+                } else {
+                    a.wood -= Self::AXE_COST.0; a.stone -= Self::AXE_COST.1; a.axe = true;
+                    self.say("Bir balta yapti. Odun ve tas isi hizlandi.");
+                }
+            }
             _ => {} // target changed meanwhile; just re-decide
         }
     }
@@ -275,6 +334,12 @@ impl World {
             if self.season() != Season::Winter {
                 let lost = self.agent.carrots / 20;
                 self.agent.carrots -= lost;
+            }
+            if self.season() == Season::Spring {
+                let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
+                if self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > 3.0 {
+                    self.set((x, y), Tile::Tree);
+                }
             }
             let flowers = if self.season() == Season::Winter { 0 } else { 3 };
             for _ in 0..flowers {
@@ -389,6 +454,28 @@ mod tests {
                 w.day(), w.season(), w.agent.harvested, w.agent.carrots, w.withered, w.agent.faints);
             assert_eq!(w.agent.faints, 0, "seed {seed}: fainted during the year");
         }
+    }
+
+    #[test]
+    fn gathers_materials_and_crafts_tools() {
+        let mut w = World::new(7);
+        assert!(w.count(|t| t == Tile::Tree) > 0 && w.count(|t| t == Tile::Rock) > 0, "map needs trees and rocks");
+        run_days(&mut w, 10.0);
+        println!("wood={} stone={} hoe={} axe={}", w.agent.wood, w.agent.stone, w.agent.hoe, w.agent.axe);
+        assert!(w.agent.hoe && w.agent.axe, "should craft both tools within 10 days");
+    }
+
+    #[test]
+    fn hoe_halves_farm_work() {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.agent.food = 95.0; w.agent.energy = 95.0; w.agent.seeds = 5;
+        w.agent.wood = 0; w.agent.stone = 0; w.agent.hoe = true; w.agent.axe = true;
+        let x = (w.agent.x as usize, w.agent.y as usize);
+        w.map[x.1 * MAP_W + x.0] = Tile::Soil;
+        let t = w.decide();
+        assert!(matches!(t.act, Act::Plant | Act::Till | Act::Harvest), "picked {:?}", t.act);
+        assert_eq!(t.work, t.act.work_time() * 0.5);
     }
 
     #[test]

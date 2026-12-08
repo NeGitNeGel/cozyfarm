@@ -20,6 +20,8 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     // house
     (b'k', [178, 72, 52, 255]), (b'K', [130, 50, 40, 255]),
     (b'W', [236, 214, 170, 255]), (b'V', [150, 200, 230, 255]),
+    // rock
+    (b'x', [170, 170, 175, 255]), (b'X', [130, 130, 138, 255]), (b'z', [95, 95, 105, 255]),
 ];
 
 pub fn color_of(c: u8) -> [u8; 4] {
@@ -90,4 +92,18 @@ pub const HOUSE_SPRITE: [&str; 16] = [
     "......oooo......", "....ookkkkoo....", "..ookkkkkkkkoo..", "okkkkkkkkkkkkkko",
     "oKKKKKKKKKKKKKKo", ".oWWWWWWWWWWWWo.", ".oWVVWWWWWWVVWo.", ".oWVVWWWWWWVVWo.",
     ".oWWWWWnnWWWWWo.", ".oWWWWWnnWWWWWo.", ".oWWWWWnnWWWWWo.", ".oooooooooooooo.",
+];
+
+pub const TREE: [&str; 16] = [
+    "................", ".....oooooo.....", "...ooggglggoo...", "..oggglllgggGo..",
+    "..ogglgggggGGo..", ".oggggggglgggGo.", ".ogglgggggggGGo.", ".oGggggglggGGGo.",
+    "..oGGgggggGGGo..", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
+    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
+];
+
+pub const ROCK: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "......oooo......", "....ooxxxXoo....", "...oxxxxxXXXo...",
+    "..oxxxXxxXXXzo..", "..oxxXXXXXXzzo..", ".oXxXXXXXXzzzzo.", ".oXXXXXzzzzzzzo.",
+    "..oozzzzzzzzoo..", "....oooooooo....", "................", "................",
 ];
