@@ -33,9 +33,9 @@ finish it fully (code + tests), then check it off here.
 - [x] Daily diary written from the day's stats (template-based, D to open; not saved yet)
 
 ## Next (from telemetry, 60-day headless run, seed 7)
-- [ ] Rot is 16% of harvests: cap field growth by how much the farmer can actually harvest
-- [ ] Economy too easy (2000+ food stored): raise needs, lower yields, or add uses for food (selling, cooking)
-- [ ] Sleep is 46% of time: shorten nights or let the farmer do quiet indoor work (crafting) at night
+- [x] Rot is 16% of harvests: cap field growth by how much the farmer can actually harvest
+- [x] Economy too easy (2000+ food stored): raise needs, lower yields, or add uses for food (selling, cooking)
+- [x] Sleep is 46% of time: shorten nights or let the farmer do quiet indoor work (crafting) at night
 - [ ] All buildings done by day 3: add longer goals (house upgrade, well, windmill, second field)
 - [ ] Farming maxes out early: slower XP curve or more levels
 - [ ] Save the diary in the save file

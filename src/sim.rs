@@ -297,7 +297,13 @@ impl World {
     }
 
     /// The field grows as the farmer gets more experienced.
-    pub fn field_goal(&self) -> usize { (4 + self.agent.harvested as usize / 2).min(40) }
+    /// A full larder stops it: more crops than the farmer can harvest only rot.
+    pub fn field_goal(&self) -> usize {
+        let a = &self.agent;
+        let stock = a.carrots + a.potatoes + a.eggs;
+        let cap = if stock >= 40 { 12 } else if stock >= 20 { 20 } else { 40 };
+        (4 + a.harvested as usize / 2).min(cap)
+    }
 
     /// Utility AI: score every action, return the best with its target tile.
     fn decide(&mut self) -> Task {
@@ -327,6 +333,9 @@ impl World {
         let fence_next = self.next_building() == Some(Building::Fence) && a.memory.fox_lessons > 0;
         let build_prio = if fence_next { 0.7 } else if stock >= 10 + reserve { 0.55 } else { 0.3 };
         // Lost crops teach the farmer to harvest on time.
+        // Plant only what the farmer will eat: more crops than that just rot.
+        let growing = self.count(|t| matches!(t, Tile::Crop { .. })) as u32;
+        let larder_goal = 40 + reserve + if self.season() == Season::Autumn { 30 } else { 0 };
         let harvest_prio = 0.65 + (a.memory.rot_lessons as f32 / 200.0).min(0.15);
         let grass = self.nearest(FIELD_ANCHOR.0, FIELD_ANCHOR.1, |_, t, x, y| {
             t == Tile::Grass && dist(HOUSE.0 as f32 + 0.5, HOUSE.1 as f32 + 0.5, (x, y)) > 2.0
@@ -334,10 +343,10 @@ impl World {
 
         let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
             (Act::Eat, if a.carrots + a.potatoes + a.eggs > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
-            (Act::Sleep, tired * tired * 1.2 + night * 0.7, Some(HOUSE)),
+            (Act::Sleep, tired * tired * 1.2 + night * tired * 0.9, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
-            (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
+            (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { if stock + growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             // Curiosity: a comfortable farmer who has never found potatoes searches wild flowers for them.
             (Act::Forage, if flower.is_some() {
@@ -668,7 +677,7 @@ impl World {
             return;
         }
         if task.act == Act::Sleep {
-            let done = a.energy >= 99.0 && !self.is_night();
+            let done = a.energy >= 99.0;
             self.agent.task = if done { None } else { Some(task) };
             return;
         }
