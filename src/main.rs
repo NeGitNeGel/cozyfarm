@@ -41,7 +41,8 @@ const S_HOUSE: usize = 6;
 const S_TREE: usize = 7; const S_ROCK: usize = 8;
 const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
-const S_FARMER: usize = 12; // 12, 13, 14 = idle, walk A, walk B
+const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
+const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
 
 fn window_conf() -> Conf {
     Conf {
@@ -70,7 +71,7 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
 async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
-        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
         farmer(0), farmer(1), farmer(2),
     ];
     let (atlas, rects) = build_atlas(&sheet);
@@ -111,6 +112,8 @@ async fn main() {
                     Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }
                     Tile::Chest => { draw(S_GRASS, px, py, false); draw(S_CHEST, px, py, false); }
                     Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
+                    Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
+                    Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
                     Tile::Crop { growth, kind } => {
                         draw(S_SOIL, px, py, false);
                         let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
@@ -118,6 +121,15 @@ async fn main() {
                     }
                 }
             }
+        }
+
+        // chickens peck around the coop
+        let (cx, cy) = Building::Coop.site();
+        for i in 0..world.chickens as usize {
+            let t = world.time as f32 * 0.4 + i as f32 * 2.1;
+            let ox = (t.sin() * 0.9 + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
+            let oy = ((t * 0.7).cos() * 0.6 + 0.9) * ts;
+            draw(S_CHICKEN, cx as f32 * ts + ox, cy as f32 * ts + HUD_H + oy, t.cos() < 0.0);
         }
 
         let a = &world.agent;
@@ -186,7 +198,8 @@ async fn main() {
             None => "Hedef: tum binalar tamam".to_string(),
         };
         draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., WHITE);
-        draw_text(&format!("Ciftcilik Sv {}   Odunculuk Sv {}", level(a.farm_xp), level(a.wood_xp)), 10., 160., 20., GOLD);
+        draw_text(&format!("Ciftcilik Sv {}   Odunculuk Sv {}   Tavuk: {}  Yumurta: {}",
+            level(a.farm_xp), level(a.wood_xp), world.chickens, a.eggs), 10., 160., 20., GOLD);
 
         // decision scores: why it chose what it chose
         let mut scores = a.scores.clone();

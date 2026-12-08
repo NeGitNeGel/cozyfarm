@@ -22,10 +22,10 @@ finish it fully (code + tests), then check it off here.
 - [x] Crafting: hoe / axe upgrades that speed up work (AI decides when to craft)
 - [x] Buildings: storage chest, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
   - Note: greenhouse is abstracted as covering the whole field (winter growth at 0.5x).
-- [ ] Fence (deferred until animals exist; it has no purpose before then)
+- [x] Fence: without it a fox may take a chicken at night
 - [x] Skills: farming / woodcutting XP that improves speed and yield
 - [x] Second crop type (potato: 0.6x growth speed, 65 food vs carrot 40; seeds found in wild flowers)
-- [ ] Animals: chicken coop, eggs as food
+- [x] Animals: chicken coop, eggs as food (chickens eat seeds, breed every 3 days when fed, max 6)
 - [ ] Memory: farmer remembers good spots and bad outcomes, adjusts action weights
 - [ ] Camera: larger map with smooth follow camera, still pixel-perfect
 - [ ] Save/load world to a small binary file
