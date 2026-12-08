@@ -76,7 +76,7 @@ def main():
         findings.append(f"Idle wandering is {100 * tot['wander'] / total:.0f}% of the time: the AI runs out of useful work.")
     if 100 * tot["sleep"] / total > 45:
         findings.append(f"Sleeping takes {100 * tot['sleep'] / total:.0f}% of the time.")
-    done_day = next((r["day"] for r in rows if r["buildings"] >= 6), None)
+    done_day = next((r["day"] for r in rows if r["buildings"] >= 7), None)
     if done_day:
         findings.append(f"All buildings finished by day {done_day:.0f}; after that there are no long-term goals.")
     if last["farm_lvl"] >= 5 and rows[len(rows) // 3]["farm_lvl"] >= 5:

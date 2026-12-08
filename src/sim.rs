@@ -21,7 +21,7 @@ const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -41,9 +41,11 @@ pub const ALL_ACTS: [Act; 12] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Plant,
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Building { Chest, Greenhouse, Coop, Fence, Well, Windmill }
+pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Well, Windmill }
 
-pub const ALL_BUILDINGS: [Building; 6] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Well, Building::Windmill];
+pub const ALL_BUILDINGS: [Building; 7] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Well, Building::Windmill];
+/// Work takes this much longer in the dark without a lantern.
+pub const DARK_PENALTY: f32 = 1.25;
 /// Crops grow this much faster once the well stands.
 pub const WELL_BOOST: f32 = 1.25;
 /// Meals cooked with the windmill's flour restore this much more food.
@@ -51,25 +53,25 @@ pub const WINDMILL_BOOST: f32 = 1.3;
 
 impl Building {
     pub fn cost(self) -> (u32, u32) {
-        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Well => (8, 10), Building::Windmill => (14, 10) }
+        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10) }
     }
     /// Sites stay within 2 tiles of the house, where the farmer never tills.
     pub fn site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
-            Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1),
+            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1),
         }
     }
     /// First day on which the farmer starts working towards it (long goals come later).
     pub fn unlock_day(self) -> u32 {
-        match self { Building::Well => 8, Building::Windmill => 16, _ => 1 }
+        match self { Building::Lantern => 5, Building::Well => 8, Building::Windmill => 16, _ => 1 }
     }
     pub fn tile(self) -> Tile {
-        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill }
+        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Well => "kuyu", Building::Windmill => "degirmen" }
+        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen" }
     }
 }
 
@@ -171,7 +173,7 @@ pub struct World {
     pub weather: Weather,
     pub withered: u32, // crops lost to rot, for tests and HUD
     pub chickens: u32,
-    /// One template-written entry per finished day, newest last (not saved).
+    /// One template-written entry per finished day, newest last (saved with the world).
     pub diary: Vec<String>,
     day_start: (u32, u32, u32, u32), // harvested, withered, wood, stone at dawn
     /// Seconds spent on each action today, indexed like ALL_ACTS (walking to it included).
@@ -384,13 +386,15 @@ impl World {
             .filter(|o| o.2.is_some())
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
+        // Working in the dark is slower until the farmer hangs a lantern.
+        let dark = if self.is_night() && !self.has(Building::Lantern) { DARK_PENALTY } else { 1.0 };
         let a = &self.agent;
         let (fast, skill) = match act {
             Act::Till | Act::Plant | Act::Harvest => (a.hoe, skill_speed(level(a.farm_xp))),
             Act::Chop | Act::Mine => (a.axe, skill_speed(level(a.wood_xp))),
             _ => (false, 1.0),
         };
-        Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } }
+        Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } * dark }
     }
 
     pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander";
@@ -573,6 +577,7 @@ impl World {
                     Building::Greenhouse => "Bir sera insa etti. Kisin da ekin buyuyor.",
                     Building::Coop => "Bir kumes insa etti. Iki tavuk geldi!",
                     Building::Fence => "Kumesin etrafina cit cekti. Tilkiler giremez.",
+                    Building::Lantern => "Bir fener asti. Geceleri de rahat calisabiliyor.",
                     Building::Well => "Bir kuyu kazdi. Ekinler daha hizli buyuyor.",
                     Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
                 };
@@ -743,7 +748,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13),
             }
         }
         let a = &self.agent;
@@ -751,6 +756,9 @@ impl World {
         for v in [a.seeds, a.carrots, a.harvested, a.faints, a.potato_seeds, a.potatoes, a.eggs, a.wood, a.stone,
                   a.memory.rot_lessons, a.memory.fox_lessons] { w.u32(v); }
         for v in [a.hoe, a.axe, a.memory.scared_today] { w.u8(v as u8); }
+        // diary: entry count, then length-prefixed ASCII lines (older saves simply end before it)
+        w.u8(self.diary.len() as u8);
+        for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         w.0
     }
 
@@ -768,7 +776,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern,
                 _ => return None,
             };
         }
@@ -778,7 +786,15 @@ impl World {
         for v in [&mut a.seeds, &mut a.carrots, &mut a.harvested, &mut a.faints, &mut a.potato_seeds, &mut a.potatoes,
                   &mut a.eggs, &mut a.wood, &mut a.stone, &mut a.memory.rot_lessons, &mut a.memory.fox_lessons] { *v = r.u32()?; }
         for v in [&mut a.hoe, &mut a.axe, &mut a.memory.scared_today] { *v = r.u8()? != 0; }
-        if !r.0.is_empty() { return None; }
+        if !r.0.is_empty() {
+            for _ in 0..r.u8()? {
+                let n = r.u8()? as usize;
+                let (text, rest) = r.0.split_at_checked(n)?;
+                w.diary.push(String::from_utf8(text.to_vec()).ok()?);
+                r.0 = rest;
+            }
+            if !r.0.is_empty() { return None; }
+        }
         let day = w.day();
         w.say(&format!("Kayit yuklendi. Gun {day}'den devam ediyor."));
         Some(w)
@@ -959,6 +975,8 @@ mod tests {
         assert_eq!((l.agent.carrots, l.agent.seeds, l.agent.wood, l.agent.hoe, l.chickens),
                    (w.agent.carrots, w.agent.seeds, w.agent.wood, w.agent.hoe, w.chickens));
         assert_eq!(l.save(), bytes, "re-saving a loaded world must be identical");
+        assert_eq!(l.diary, w.diary, "the diary must survive a save");
+        assert!(!l.diary.is_empty());
         // the loaded world keeps running
         run_days(&mut l, 1.0);
         assert!(World::load(b"nope").is_none());
@@ -1098,9 +1116,26 @@ mod tests {
     #[test]
     fn sprites_are_16x16_grids() {
         use crate::sprites::*;
-        for (name, g) in [("well", &WELL), ("windmill", &WINDMILL), ("chest", &CHEST), ("fence", &FENCE)] {
+        for (name, g) in [("well", &WELL), ("windmill", &WINDMILL), ("lantern", &LANTERN), ("chest", &CHEST), ("fence", &FENCE)] {
             assert_eq!(g.len(), 16, "{name} rows");
             assert!(g.iter().all(|r| r.len() == 16), "{name} row width");
         }
+    }
+
+    #[test]
+    fn lantern_removes_the_dark_penalty() {
+        let work = |lantern: bool| {
+            let mut w = World::new(1);
+            w.last_day = w.day();
+            w.time = DAY * 0.05; // night
+            if lantern { w.set(Building::Lantern.site(), Tile::Lantern); }
+            w.agent.food = 95.0; w.agent.energy = 95.0; w.agent.seeds = 5;
+            w.agent.hoe = true; w.agent.axe = true;
+            let x = (w.agent.x as usize, w.agent.y as usize);
+            w.map[x.1 * MAP_W + x.0] = Tile::Soil;
+            let t = w.decide();
+            t.work / t.act.work_time()
+        };
+        assert!(work(false) > work(true) * 1.2);
     }
 }

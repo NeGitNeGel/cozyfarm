@@ -38,6 +38,14 @@ finish it fully (code + tests), then check it off here.
 - [x] Sleep is 46% of time: shorten nights or let the farmer do quiet indoor work (crafting) at night
 - [x] All buildings done by day 3: well (day 8+, crops grow 1.25x) and windmill (day 16+, meals 1.3x) as long goals
   - Not yet: house upgrade, second field
-- [ ] Farming maxes out early: slower XP curve or more levels
-- [ ] Save the diary in the save file
+- [x] Lantern (day 5+): without it night work is 1.25x slower; glows at night (new sprite + light overlay)
+- [x] Diary is stored in the save file (old saves still load)
+- [x] Farming maxes out early: fixed as a side effect of demand-driven planting (harvests ~2/day, no longer a finding)
+- [x] Save the diary in the save file
 
+
+## Next (from run on 2026-12-08, 60-day headless, 3 seeds)
+- [ ] Idle wandering is ~34% of the day once the larder is full: give surplus a use (market/selling, cooking, fishing pond)
+- [ ] House upgrade and second field as further long goals
+- [ ] Animate windmill blades (2 frames) and chimney smoke
+- [ ] Perf: cache nearest() targets per decision instead of 6 full-map scans

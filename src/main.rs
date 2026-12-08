@@ -45,7 +45,7 @@ const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
 const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
-const S_WELL: usize = 18; const S_WINDMILL: usize = 19;
+const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20;
 
 fn window_conf() -> Conf {
     Conf {
@@ -83,7 +83,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -157,6 +157,7 @@ async fn main() {
                     Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
                     Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
                     Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
+                    Tile::Lantern => { draw(S_GRASS, px, py, false); draw(S_LANTERN, px, py, false); }
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
                     Tile::Windmill => { draw(S_GRASS, px, py, false); draw(S_WINDMILL, px, py, false); }
                     Tile::Crop { growth, kind } => {
@@ -209,6 +210,16 @@ async fn main() {
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+
+        // warm glow around the lantern and the house at night
+        if dark > 0.05 {
+            let glow = |(gx, gy): (usize, usize), r: f32| {
+                let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + HUD_H - cam_y);
+                for i in 0..5 { draw_circle(cx, cy, r * ts * (1.0 - i as f32 * 0.18), Color::new(1.0, 0.8, 0.4, dark * 0.12)); }
+            };
+            if world.has(Building::Lantern) { glow(Building::Lantern.site(), 3.5); }
+            glow(HOUSE, 2.0);
+        }
 
         // intent bubble
         let intent = a.task.map(|t| t.act.label()).unwrap_or("Dusunuyor");
