@@ -58,3 +58,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Night fishing by lantern light (wander 14% -> ~10%)
 - [ ] Second field as a long goal; wander still ~10%
 - [x] Skill levels go to 8 (was 5) so progression lasts the run; analyzer threshold follows
+- [x] Beehive (day 20+, last building): 1 honey/day (2 in summer, none in winter), sold at the market for 5 coins; new sprite, saved in the save extension. Buildings now finish day 20 (was 16)

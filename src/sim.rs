@@ -33,7 +33,7 @@ const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -54,15 +54,17 @@ pub const ALL_ACTS: [Act; NACTS] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Pla
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Windmill }
+pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Windmill, Beehive }
 
-pub const ALL_BUILDINGS: [Building; 8] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Windmill];
+pub const ALL_BUILDINGS: [Building; 9] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Windmill, Building::Beehive];
 /// Work takes this much longer in the dark without a lantern.
 pub const DARK_PENALTY: f32 = 1.25;
 /// Crops grow this much faster once the well stands.
 pub const WELL_BOOST: f32 = 1.25;
 /// Meals cooked with the windmill's flour restore this much more food.
 pub const WINDMILL_BOOST: f32 = 1.3;
+/// Coins per jar of honey at the market.
+pub const HONEY_PRICE: u32 = 5;
 
 /// (coins, wood, stone) to raise the house to the next level.
 pub fn upgrade_cost(lvl: u32) -> (u32, u32, u32) {
@@ -71,25 +73,25 @@ pub fn upgrade_cost(lvl: u32) -> (u32, u32, u32) {
 
 impl Building {
     pub fn cost(self) -> (u32, u32) {
-        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3) }
+        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3), Building::Beehive => (10, 6) }
     }
     /// Sites stay within 2 tiles of the house, where the farmer never tills.
     pub fn site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
-            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1), Building::Market => (HOUSE.0 - 2, HOUSE.1),
+            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1), Building::Market => (HOUSE.0 - 2, HOUSE.1), Building::Beehive => (HOUSE.0 + 2, HOUSE.1 - 1),
         }
     }
     /// First day on which the farmer starts working towards it (long goals come later).
     pub fn unlock_day(self) -> u32 {
-        match self { Building::Lantern => 5, Building::Market => 6, Building::Well => 8, Building::Windmill => 16, _ => 1 }
+        match self { Building::Lantern => 5, Building::Market => 6, Building::Well => 8, Building::Windmill => 16, Building::Beehive => 20, _ => 1 }
     }
     pub fn tile(self) -> Tile {
-        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market }
+        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market, Building::Beehive => Tile::Beehive }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar" }
+        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar", Building::Beehive => "kovan" }
     }
 }
 
@@ -165,7 +167,7 @@ pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
-    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub coins: u32, pub house_lvl: u32,
+    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub honey: u32, pub coins: u32, pub house_lvl: u32,
     pub steel: bool, // steel hoe and axe, the last coin goal
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
@@ -258,7 +260,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), rng: seed | 1, last_day: 0 };
@@ -381,13 +383,13 @@ impl World {
     }
 
     /// Food the farmer can sell: crops beyond a safe reserve, plus most eggs and fish
-    /// (they spoil). Returns (carrots, potatoes, eggs, fish).
-    fn surplus(&self) -> (u32, u32, u32, u32) {
+    /// (they spoil); honey is never eaten, so all of it is for sale. Returns (carrots, potatoes, eggs, fish, honey).
+    fn surplus(&self) -> (u32, u32, u32, u32, u32) {
         let a = &self.agent;
         let keep = 30 + (a.memory.hunger_scare * 20.0) as u32;
         let crops = (a.carrots + a.potatoes).saturating_sub(keep);
         let (c, p) = (crops.min(a.carrots), (crops - crops.min(a.carrots)).min(a.potatoes));
-        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2))
+        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2), a.honey)
     }
 
     /// The field grows as the farmer gets more experienced.
@@ -446,7 +448,7 @@ impl World {
             (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if (!night_now || self.has(Building::Lantern)) && !storm && a.fish < 6 { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f) = self.surplus(); if self.has(Building::Market) && c + p + e + f >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
@@ -646,10 +648,10 @@ impl World {
                 if self.rand() % 10 < if self.weather == Weather::Sunny { 8 } else { 6 } { self.agent.fish += 1; }
             }
             Act::Sell => {
-                let (c, p, e, f) = self.surplus();
-                let earned = c * 2 + p * 3 + e * 2 + f * 3;
+                let (c, p, e, f, h) = self.surplus();
+                let earned = c * 2 + p * 3 + e * 2 + f * 3 + h * HONEY_PRICE;
                 let a = &mut self.agent;
-                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0;
                 a.coins += earned;
                 if earned >= 10 { self.say(&format!("Pazarda {earned} altin kazandi.")); }
             }
@@ -684,6 +686,7 @@ impl World {
                     Building::Well => "Bir kuyu kazdi. Ekinler daha hizli buyuyor.",
                     Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
                     Building::Market => "Bir pazar tezgahi kurdu. Fazla yiyecegi satabilecek.",
+                    Building::Beehive => "Bir kovan kurdu. Arilar bal yapacak.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
@@ -721,6 +724,10 @@ impl World {
                 }
             }
             self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
+            // Bees work from spring to autumn, twice as hard in summer.
+            if self.has(Building::Beehive) && self.season() != Season::Winter {
+                self.agent.honey += if self.season() == Season::Summer { 2 } else { 1 };
+            }
         // Rocks surface now and then, so stone never runs out for good.
             for _ in 0..2 {
                 let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
@@ -858,7 +865,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16),
             }
         }
         let a = &self.agent;
@@ -870,11 +877,12 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(4);
+        w.u8(5);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
         w.u32(a.steel as u32);
+        w.u32(a.honey);
         w.0
     }
 
@@ -892,7 +900,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive,
                 _ => return None,
             };
         }
@@ -913,7 +921,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, _ => w.agent.steel = v != 0 }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, _ => w.agent.honey = v }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1273,7 +1281,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 4 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 5 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1371,6 +1379,33 @@ mod tests {
             w.agent.food
         };
         assert!(eat(true) > eat(false));
+    }
+
+    #[test]
+    fn bees_make_honey_that_sells() {
+        let mut w = World::new(5);
+        w.set(Building::Beehive.site(), Tile::Beehive);
+        w.time = DAY * 2.0; // spring
+        run_days(&mut w, 3.0);
+        assert!(w.agent.honey >= 2, "bees should make honey in spring: {}", w.agent.honey);
+        w.agent.honey = 3;
+        w.agent.carrots = 0; w.agent.potatoes = 0;
+        assert_eq!(w.surplus().4, 3);
+        let before = w.agent.coins;
+        let (mx, my) = Building::Market.site();
+        w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
+        assert_eq!(w.agent.coins, before + 3 * HONEY_PRICE);
+        assert_eq!(w.agent.honey, 0);
+        let loaded = World::load(&w.save()).unwrap();
+        assert!(loaded.has(Building::Beehive));
+    }
+
+    #[test]
+    fn farmer_builds_the_beehive_as_a_late_goal() {
+        let mut w = World::new(7);
+        run_days(&mut w, 40.0);
+        assert!(w.has(Building::Beehive), "beehive should stand by day 40");
+        assert_eq!(w.agent.faints, 0);
     }
 
     #[test]
