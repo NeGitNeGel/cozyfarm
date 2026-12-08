@@ -180,7 +180,7 @@ pub fn season_of(day: u32) -> Season {
 struct Scan {
     ripe: Option<(usize, usize)>, empty_soil: Option<(usize, usize)>, flower: Option<(usize, usize)>,
     tree: Option<(usize, usize)>, rock: Option<(usize, usize)>, grass: Option<(usize, usize)>,
-    field: usize, growing: usize,
+    field: usize, growing: usize, soil: usize,
 }
 
 impl Agent {
@@ -305,7 +305,7 @@ impl World {
                 let t = self.tile(x, y);
                 let slot = match t {
                     Tile::Crop { .. } => { sc.field += 1; sc.growing += 1; if self.is_ripe(t) { Some(0) } else { None } }
-                    Tile::Soil => { sc.field += 1; Some(1) }
+                    Tile::Soil => { sc.field += 1; sc.soil += 1; Some(1) }
                     Tile::Flower => Some(2),
                     Tile::Tree => Some(3),
                     Tile::Rock => Some(4),
@@ -399,7 +399,7 @@ impl World {
         let night = if night_now { 1.0 } else { 0.0 };
         let winter = self.season() == Season::Winter;
         let storm = self.storm_now();
-        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing } = self.scan(ax, ay);
+        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing, soil } = self.scan(ax, ay);
         let (need_wood, need_stone) = self.material_need();
         let tools_missing = !a.hoe || !a.axe;
         // Food security: with almost nothing stored, farming jumps the queue.
@@ -422,7 +422,7 @@ impl World {
             (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
             (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { if stock + growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 }, empty_soil),
-            (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
+            (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > soil { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             // Curiosity: a comfortable farmer who has never found potatoes searches wild flowers for them.
             (Act::Forage, if flower.is_some() {
                 if a.seeds == 0 { 0.55 } else if a.potato_seeds + a.potatoes == 0 && stock >= 10 { 0.56 } else { 0.15 }

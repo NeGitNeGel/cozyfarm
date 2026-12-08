@@ -52,3 +52,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Second field as a further long goal (house upgrade done)
 - [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
 - [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)
+- [x] Perf: soil count comes from the decide() map pass (no extra full-map count per decision; output identical, 60-day sim 0.10s -> 0.09s)
