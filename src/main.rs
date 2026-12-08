@@ -257,6 +257,44 @@ async fn main() {
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
 
+        // stars twinkle and a moon rides the night sky on clear nights
+        if dark > 0.3 && !world.raining_now() && world.weather != Weather::Snow {
+            let t = get_time() as f32;
+            let fade = ((dark - 0.3) * 3.0).min(1.0);
+            for i in 0..40 {
+                let h = hash(i, 55);
+                let (x, y) = ((h % 1000) as f32 / 1000.0 * screen_width(), wy + ((h >> 10) % 1000) as f32 / 1000.0 * wh * 0.4);
+                let tw = ((t * 1.5 + i as f32).sin() * 0.5 + 0.5) * 0.6 + 0.3;
+                draw_rectangle(x, y, scale.max(2.0) * 0.6, scale.max(2.0) * 0.6, Color::new(1.0, 1.0, 0.9, tw * fade));
+            }
+            let mx = screen_width() * (0.15 + 0.7 * ((world.phase() as f32 + 0.2) % 1.0 / 0.4).min(1.0));
+            draw_circle(mx, wy + wh * 0.12, 5.0 * scale, Color::new(0.95, 0.95, 0.8, 0.85 * fade));
+            draw_circle(mx + 2.0 * scale, wy + wh * 0.12 - scale, 4.5 * scale, Color::new(0.02, 0.03, 0.12, 0.9 * fade));
+        }
+
+        // autumn leaves drift down on the wind
+        if world.season() == Season::Autumn && !world.raining_now() {
+            let t = get_time() as f32;
+            for i in 0..24 {
+                let h = hash(i, 123) as f32;
+                let y = wy + (t * (18.0 + h % 13.0) + h) % wh;
+                let x = (h * 0.31 + t * 14.0 + (t * 1.7 + h).sin() * 14.0).rem_euclid(screen_width());
+                let c = if i % 3 == 0 { Color::new(0.8, 0.3, 0.1, 0.9) } else { Color::new(0.9, 0.6, 0.15, 0.9) };
+                draw_rectangle(x, y, 1.5 * scale, 1.0 * scale, c);
+            }
+        }
+
+        // bees circle the hive by day
+        if world.has(Building::Beehive) && dark < 0.2 && world.season() != Season::Winter {
+            let (bx0, by0) = Building::Beehive.site();
+            let (cx, cy) = ((bx0 as f32 + 0.5) * ts - cam_x, (by0 as f32 + 0.4) * ts + HUD_H - cam_y);
+            let t = get_time() as f32;
+            for i in 0..4 {
+                let ph = t * (2.0 + i as f32 * 0.7) + i as f32 * 1.9;
+                draw_rectangle(cx + ph.cos() * ts * 0.7, cy + (ph * 1.3).sin() * ts * 0.4, scale, scale, Color::new(0.1, 0.07, 0.05, 1.0));
+            }
+        }
+
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
