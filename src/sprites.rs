@@ -233,3 +233,11 @@ pub const BEEHIVE: [&str; 16] = [
     "...ohhhhhhhho...", "...oyyyyoyyyo...", "...ohhhhhhhho...", "....oyyyyyyo....",
     ".....oooooo.....", ".....w....w.....", ".....w....w.....", "................",
 ];
+
+/// Flower bed laid over grass.
+pub const GARDEN: [&str; 16] = [
+    "................", "................", "..oooooooooooo..", ".o555555555555o.",
+    ".o4p44f44p44f4o.", ".o4g44g44g44g4o.", ".o444444444444o.", ".o4f44p44f44p4o.",
+    ".o4g44g44g44g4o.", ".o444444444444o.", ".o4p44f44p44f4o.", ".o4g44g44g44g4o.",
+    ".o555555555555o.", "..oooooooooooo..", "................", "................",
+];

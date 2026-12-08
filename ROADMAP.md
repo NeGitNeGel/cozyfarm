@@ -59,3 +59,5 @@ finish it fully (code + tests), then check it off here.
 - [ ] Second field as a long goal; wander still ~10%
 - [x] Skill levels go to 8 (was 5) so progression lasts the run; analyzer threshold follows
 - [x] Beehive (day 20+, last building): 1 honey/day (2 in summer, none in winter), sold at the market for 5 coins; new sprite, saved in the save extension. Buildings now finish day 20 (was 16)
+- [x] Flower beds: after day 18 one bed a day (36 max, 1 wood each) north of the house, new Garden action + sprite; wander 10.9/9.4/9.7% -> 7.3/7.2/7.4% (seeds 7/1/42)
+- [x] Fish cap rises to 14 while saving coins at the market (no measurable change, kept: harmless)
