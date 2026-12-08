@@ -614,6 +614,86 @@ impl World {
     }
 }
 
+// ---- Save / load: a tiny hand-written binary format, no extra crates ----
+
+const SAVE_MAGIC: &[u8; 4] = b"CFS1";
+
+struct Writer(Vec<u8>);
+impl Writer {
+    fn u8(&mut self, v: u8) { self.0.push(v); }
+    fn u32(&mut self, v: u32) { self.0.extend_from_slice(&v.to_le_bytes()); }
+    fn f32(&mut self, v: f32) { self.0.extend_from_slice(&v.to_le_bytes()); }
+    fn f64(&mut self, v: f64) { self.0.extend_from_slice(&v.to_le_bytes()); }
+}
+
+struct Reader<'a>(&'a [u8]);
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_at_checked(N)?;
+        self.0 = rest;
+        head.try_into().ok()
+    }
+    fn u8(&mut self) -> Option<u8> { Some(self.take::<1>()?[0]) }
+    fn u32(&mut self) -> Option<u32> { Some(u32::from_le_bytes(self.take()?)) }
+    fn f32(&mut self) -> Option<f32> { Some(f32::from_le_bytes(self.take()?)) }
+    fn f64(&mut self) -> Option<f64> { Some(f64::from_le_bytes(self.take()?)) }
+}
+
+impl World {
+    /// Serialise the whole world (except the current task and the event log).
+    pub fn save(&self) -> Vec<u8> {
+        let mut w = Writer(Vec::with_capacity(MAP_W * MAP_H + 128));
+        w.0.extend_from_slice(SAVE_MAGIC);
+        w.f64(self.time);
+        w.u8(self.weather as u8);
+        for v in [self.withered, self.chickens, self.rng, self.last_day] { w.u32(v); }
+        for t in &self.map {
+            match *t {
+                Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
+                Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
+                Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10),
+            }
+        }
+        let a = &self.agent;
+        for v in [a.x, a.y, a.food, a.energy, a.health, a.farm_xp, a.wood_xp, a.memory.hunger_scare] { w.f32(v); }
+        for v in [a.seeds, a.carrots, a.harvested, a.faints, a.potato_seeds, a.potatoes, a.eggs, a.wood, a.stone,
+                  a.memory.rot_lessons, a.memory.fox_lessons] { w.u32(v); }
+        for v in [a.hoe, a.axe, a.memory.scared_today] { w.u8(v as u8); }
+        w.0
+    }
+
+    /// Rebuild a world from `save()` output; `None` if the data is not a valid save.
+    pub fn load(bytes: &[u8]) -> Option<World> {
+        let mut r = Reader(bytes);
+        if &r.take::<4>()? != SAVE_MAGIC { return None; }
+        let mut w = World::new(1);
+        w.log.clear();
+        w.time = r.f64()?;
+        w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow].get(r.u8()? as usize).copied()?;
+        w.withered = r.u32()?; w.chickens = r.u32()?; w.rng = r.u32()?; w.last_day = r.u32()?;
+        for t in w.map.iter_mut() {
+            *t = match r.u8()? {
+                0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
+                3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
+                4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence,
+                _ => return None,
+            };
+        }
+        let a = &mut w.agent;
+        for v in [&mut a.x, &mut a.y, &mut a.food, &mut a.energy, &mut a.health, &mut a.farm_xp, &mut a.wood_xp,
+                  &mut a.memory.hunger_scare] { *v = r.f32()?; }
+        for v in [&mut a.seeds, &mut a.carrots, &mut a.harvested, &mut a.faints, &mut a.potato_seeds, &mut a.potatoes,
+                  &mut a.eggs, &mut a.wood, &mut a.stone, &mut a.memory.rot_lessons, &mut a.memory.fox_lessons] { *v = r.u32()?; }
+        for v in [&mut a.hoe, &mut a.axe, &mut a.memory.scared_today] { *v = r.u8()? != 0; }
+        if !r.0.is_empty() { return None; }
+        let day = w.day();
+        w.say(&format!("Kayit yuklendi. Gun {day}'den devam ediyor."));
+        Some(w)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -774,6 +854,24 @@ mod tests {
         let before = chop(&mut w);
         w.agent.memory.fox_lessons = 1;
         assert!(chop(&mut w) > before);
+    }
+
+    #[test]
+    fn save_load_roundtrip() {
+        let mut w = World::new(7);
+        run_days(&mut w, 9.0);
+        let bytes = w.save();
+        println!("save size = {} bytes", bytes.len());
+        let mut l = World::load(&bytes).expect("valid save must load");
+        assert_eq!(l.map, w.map);
+        assert_eq!(l.time, w.time);
+        assert_eq!((l.agent.carrots, l.agent.seeds, l.agent.wood, l.agent.hoe, l.chickens),
+                   (w.agent.carrots, w.agent.seeds, w.agent.wood, w.agent.hoe, w.chickens));
+        assert_eq!(l.save(), bytes, "re-saving a loaded world must be identical");
+        // the loaded world keeps running
+        run_days(&mut l, 1.0);
+        assert!(World::load(b"nope").is_none());
+        assert!(World::load(&bytes[..bytes.len() - 1]).is_none(), "truncated save must be rejected");
     }
 
     #[test]

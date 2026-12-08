@@ -11,6 +11,7 @@ use sprites::*;
 const SCALE: f32 = 3.0; // integer upscale keeps pixels crisp
 const HUD_H: f32 = 170.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
+const SAVE_FILE: &str = "cozyfarm.sav";
 const VIEW_W: usize = 24; // visible tiles; the map is larger and the camera follows
 const VIEW_H: usize = 14;
 
@@ -77,7 +78,10 @@ async fn main() {
         farmer(0), farmer(1), farmer(2),
     ];
     let (atlas, rects) = build_atlas(&sheet);
-    let mut world = World::new(macroquad::miniquad::date::now() as u32);
+    // Continue from the autosave if there is one.
+    let mut world = std::fs::read(SAVE_FILE).ok().and_then(|b| World::load(&b))
+        .unwrap_or_else(|| World::new(macroquad::miniquad::date::now() as u32));
+    let mut saved_day = world.day();
     let mut speed = 1.0f32;
     let mut paused = false;
     let mut acc = 0.0f32;
@@ -92,6 +96,11 @@ async fn main() {
         if !paused {
             acc += get_frame_time().min(0.1) * speed;
             while acc >= SIM_STEP { world.step(SIM_STEP); acc -= SIM_STEP; }
+        }
+        // Autosave once per in-game day, and on demand with S.
+        if world.day() != saved_day || is_key_pressed(KeyCode::S) {
+            saved_day = world.day();
+            let _ = std::fs::write(SAVE_FILE, world.save());
         }
 
         clear_background(BLACK);
@@ -188,7 +197,7 @@ async fn main() {
         let hours = (world.phase() * 24.0) as u32;
         let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
         let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur",
+        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet",
             world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
 
         bar(10., 34., "Tokluk", a.food, ORANGE);
