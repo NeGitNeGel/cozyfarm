@@ -1,0 +1,4 @@
+# Rust's self-contained MinGW lacks libimm32.a (needed by miniquad);
+# linklibs/libimm32.a is a copy of winapi's import library for the same DLL.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-L", "linklibs", "-C", "link-arg=-mwindows"]

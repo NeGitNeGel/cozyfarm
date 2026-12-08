@@ -1,0 +1,15 @@
+[package]
+name = "cozyfarm"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+macroquad = { version = "0.4", default-features = false }
+
+# Small, fast release binary
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

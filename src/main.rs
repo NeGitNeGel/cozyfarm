@@ -1,0 +1,170 @@
+//! Cozy farm: a self-driven farmer lives on its own; the player only watches.
+//! All art lives in src/sprites.rs as text, no asset files.
+//! Controls: 1-4 set game speed (1x, 4x, 16x, 64x), P pauses.
+
+mod sim;
+mod sprites;
+use macroquad::prelude::*;
+use sim::*;
+use sprites::*;
+
+const SCALE: f32 = 3.0; // integer upscale keeps pixels crisp
+const HUD_H: f32 = 150.0;
+const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
+
+/// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
+fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
+    let w = (TILE * sprites.len()) as u16;
+    let h = sprites.iter().map(|s| s.len()).max().unwrap() as u16;
+    let mut img = Image::gen_image_color(w, h, Color::new(0., 0., 0., 0.));
+    let mut rects = Vec::new();
+    for (i, s) in sprites.iter().enumerate() {
+        let ox = (i * TILE) as u32;
+        for (y, row) in s.iter().enumerate() {
+            assert_eq!(row.len(), TILE, "sprite {i} row {y} is not {TILE} wide");
+            for (x, c) in row.bytes().enumerate() {
+                let [r, g, b, a] = color_of(c);
+                img.set_pixel(ox + x as u32, y as u32, Color::from_rgba(r, g, b, a));
+            }
+        }
+        rects.push(Rect::new(ox as f32, 0., TILE as f32, s.len() as f32));
+    }
+    let tex = Texture2D::from_image(&img);
+    tex.set_filter(FilterMode::Nearest);
+    (tex, rects)
+}
+
+// atlas indices
+const S_GRASS: usize = 0; const S_FLOWER: usize = 1; const S_SOIL: usize = 2;
+const S_SPROUT: usize = 3; const S_LEAFY: usize = 4; const S_CARROT: usize = 5;
+const S_HOUSE: usize = 6;
+const S_FARMER: usize = 7; // 7, 8, 9 = idle, walk A, walk B
+
+fn window_conf() -> Conf {
+    Conf {
+        window_title: "Cozy Farm".into(),
+        window_width: (MAP_W * TILE) as i32 * SCALE as i32,
+        window_height: (MAP_H * TILE) as i32 * SCALE as i32 + HUD_H as i32,
+        window_resizable: false,
+        ..Default::default()
+    }
+}
+
+/// Darkness overlay alpha for the current time of day.
+fn darkness(phase: f64) -> f32 {
+    // brightest at noon (0.5), darkest at midnight (0.0)
+    let light = (phase * std::f64::consts::TAU - std::f64::consts::PI).cos() as f32; // -1 midnight .. 1 noon
+    ((0.3 - light) * 0.55).clamp(0.0, 0.6)
+}
+
+fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
+    draw_text(label, x, y + 14., 20., WHITE);
+    draw_rectangle(x + 70., y + 2., 120., 14., Color::new(0.2, 0.2, 0.2, 1.));
+    draw_rectangle(x + 70., y + 2., 120. * v / 100., 14., col);
+}
+
+#[macroquad::main(window_conf)]
+async fn main() {
+    let sheet: Vec<Vec<&str>> = vec![
+        GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(),
+        farmer(0), farmer(1), farmer(2),
+    ];
+    let (atlas, rects) = build_atlas(&sheet);
+    let mut world = World::new(macroquad::miniquad::date::now() as u32);
+    let mut speed = 1.0f32;
+    let mut paused = false;
+    let mut acc = 0.0f32;
+    let ts = TILE as f32 * SCALE;
+
+    loop {
+        for (k, s) in [(KeyCode::Key1, 1.), (KeyCode::Key2, 4.), (KeyCode::Key3, 16.), (KeyCode::Key4, 64.)] {
+            if is_key_pressed(k) { speed = s; paused = false; }
+        }
+        if is_key_pressed(KeyCode::P) { paused = !paused; }
+
+        if !paused {
+            acc += get_frame_time().min(0.1) * speed;
+            while acc >= SIM_STEP { world.step(SIM_STEP); acc -= SIM_STEP; }
+        }
+
+        clear_background(BLACK);
+        let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
+            let r = rects[idx];
+            draw_texture_ex(&atlas, x, y, WHITE, DrawTextureParams {
+                source: Some(r), dest_size: Some(vec2(r.w * SCALE, r.h * SCALE)), flip_x, ..Default::default()
+            });
+        };
+
+        for y in 0..MAP_H {
+            for x in 0..MAP_W {
+                let (px, py) = (x as f32 * ts, y as f32 * ts + HUD_H);
+                match world.tile(x, y) {
+                    Tile::Grass => draw(S_GRASS, px, py, false),
+                    Tile::Flower => draw(S_FLOWER, px, py, false),
+                    Tile::Soil => draw(S_SOIL, px, py, false),
+                    Tile::House => { draw(S_GRASS, px, py, false); draw(S_HOUSE, px, py, false); }
+                    Tile::Crop { planted } => {
+                        draw(S_SOIL, px, py, false);
+                        let stage = ((world.time - planted) / GROW_SECS) as usize;
+                        draw([S_SPROUT, S_LEAFY, S_CARROT][stage.min(2)], px, py, false);
+                    }
+                }
+            }
+        }
+
+        let a = &world.agent;
+        let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
+        let (fx, fy) = (a.x * ts - ts * 0.5, a.y * ts - 20.0 * SCALE + HUD_H);
+        if !sleeping_inside {
+            let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
+            draw(S_FARMER + frame, fx, fy, a.flip);
+        }
+
+        // night overlay over the world only
+        let dark = darkness(world.phase());
+        draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+
+        // intent bubble
+        let intent = a.task.map(|t| t.act.label()).unwrap_or("Dusunuyor");
+        let label = if sleeping_inside { "Zzz..." } else { intent };
+        let (bx, by) = if sleeping_inside {
+            ((HOUSE.0 as f32 + 0.5) * ts, HOUSE.1 as f32 * ts + HUD_H + 8.)
+        } else { (fx + ts * 0.5, fy) };
+        let tw = measure_text(label, None, 18, 1.0).width;
+        draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
+        draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
+
+        // HUD
+        draw_rectangle(0., 0., screen_width(), HUD_H, Color::from_rgba(40, 30, 35, 255));
+        let hours = (world.phase() * 24.0) as u32;
+        let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
+        let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
+        draw_text(&format!("Gun {}  {:02}:{:02}   Hiz: {}   [1-4] hiz  [P] durdur",
+            world.day(), hours, mins, spd), 10., 22., 22., WHITE);
+
+        bar(10., 34., "Tokluk", a.food, ORANGE);
+        bar(10., 56., "Enerji", a.energy, SKYBLUE);
+        bar(10., 78., "Saglik", a.health, RED);
+        draw_text(&format!("Tohum: {}  Havuc: {}  Hasat: {}  Tarla: {}/{}",
+            a.seeds, a.carrots, a.harvested,
+            world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
+            world.field_goal()), 10., 120., 20., WHITE);
+
+        // decision scores: why it chose what it chose
+        let mut scores = a.scores.clone();
+        scores.sort_by(|x, y| y.1.total_cmp(&x.1));
+        draw_text("Karar puanlari:", 260., 48., 18., GRAY);
+        for (i, (act, s)) in scores.iter().take(4).enumerate() {
+            let c = if i == 0 { YELLOW } else { LIGHTGRAY };
+            draw_text(&format!("{:<15} {:.2}", act.label(), s), 260., 68. + i as f32 * 18., 18., c);
+        }
+
+        draw_text("Gunluk:", 560., 48., 18., GRAY);
+        for (i, l) in world.log.iter().take(5).enumerate() {
+            draw_text(l, 560., 68. + i as f32 * 18., 18., if i == 0 { WHITE } else { LIGHTGRAY });
+        }
+
+        next_frame().await
+    }
+}

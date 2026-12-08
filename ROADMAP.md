@@ -1,0 +1,30 @@
+# Cozy Farm Roadmap
+
+A self-driven farmer lives alone; the player only watches. Pick the first unchecked item,
+finish it fully (code + tests), then check it off here.
+
+## Vision
+- Tiny, system-friendly: single binary, all art as text grids in `src/sprites.rs`, no asset files.
+- Utility AI in `src/sim.rs` makes every decision; rendering in `src/main.rs` only draws.
+- Cozy 16x16 pixel art, one shared palette.
+
+## Done
+- [x] macroquad window, embedded sprite atlas, procedural map
+- [x] Utility-AI farmer: needs (food, energy, health), till / plant / harvest / forage / eat / sleep
+- [x] Day-night cycle, speed control (1-4, P), HUD with decision scores and event log
+- [x] Headless 10-day survival test
+
+## Next
+- [ ] Economy pressure: crops can wither if left ripe too long; food decays faster in winter
+- [ ] Seasons (spring/summer/autumn/winter, 7 days each) with tint and growth modifiers
+- [ ] Weather: rain waters crops (faster growth), storms keep the farmer inside
+- [ ] Trees and rocks on the map; new actions: chop wood, mine stone (new sprites)
+- [ ] Crafting: hoe / axe upgrades that speed up work (AI decides when to craft)
+- [ ] Buildings: storage chest, fence, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
+- [ ] Skills: farming / woodcutting XP that improves speed and yield
+- [ ] Second crop type (wheat or potato) with different growth time and value
+- [ ] Animals: chicken coop, eggs as food
+- [ ] Memory: farmer remembers good spots and bad outcomes, adjusts action weights
+- [ ] Camera: larger map with smooth follow camera, still pixel-perfect
+- [ ] Save/load world to a small binary file
+- [ ] Optional: daily diary text written from the event log (template-based, no network)
