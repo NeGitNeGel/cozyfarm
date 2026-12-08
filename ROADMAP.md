@@ -47,5 +47,5 @@ finish it fully (code + tests), then check it off here.
 ## Next (from run on 2026-12-08, 60-day headless, 3 seeds)
 - [ ] Idle wandering is ~34% of the day once the larder is full: give surplus a use (market/selling, cooking, fishing pond)
 - [ ] House upgrade and second field as further long goals
-- [ ] Animate windmill blades (2 frames) and chimney smoke
+- [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
 - [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)

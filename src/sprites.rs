@@ -172,3 +172,11 @@ pub const LANTERN: [&str; 16] = [
     ".......o6o......", ".......o6o......", ".......o6o......", ".......o6o......",
     ".......o4o......", "......o44oo.....", "......oooooo....", "................",
 ];
+
+/// Second windmill frame: blades turned 45 degrees (a plus instead of an X).
+pub const WINDMILL_B: [&str; 16] = [
+    ".......oWo......", ".......oWo......", ".......oWo......", ".......oWo......",
+    ".......oWo......", "oWWWWWWWyyWWWWWo", ".......oWo......", ".......oWo......",
+    "........oWWo....", ".......oWWWWo...", "......oWWVWWo...", "......oWWWWWo...",
+    ".....oWWWWWWWo..", ".....oWWnnWWWo..", ".....oWWnnWWWo..", ".....oooooooooo.",
+];

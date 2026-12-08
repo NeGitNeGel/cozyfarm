@@ -45,7 +45,7 @@ const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
 const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
-const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20;
+const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20; const S_WINDMILL_B: usize = 21;
 
 fn window_conf() -> Conf {
     Conf {
@@ -83,7 +83,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -159,7 +159,12 @@ async fn main() {
                     Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
                     Tile::Lantern => { draw(S_GRASS, px, py, false); draw(S_LANTERN, px, py, false); }
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
-                    Tile::Windmill => { draw(S_GRASS, px, py, false); draw(S_WINDMILL, px, py, false); }
+                    Tile::Windmill => {
+                        // Blades turn on real time so they stay smooth at any game speed.
+                        let frame = if (get_time() * 3.0) as u64 % 2 == 0 { S_WINDMILL } else { S_WINDMILL_B };
+                        draw(S_GRASS, px, py, false);
+                        draw(frame, px, py, false);
+                    }
                     Tile::Crop { growth, kind } => {
                         draw(S_SOIL, px, py, false);
                         let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
@@ -184,6 +189,20 @@ async fn main() {
         if !sleeping_inside {
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
+        }
+
+        // Chimney smoke: thicker while the farmer is home or it is cold; drifts with real time.
+        {
+            let cold = world.season() == Season::Winter || world.is_night();
+            let puffs = if sleeping_inside || cold { 6 } else { 3 };
+            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x + ts * 0.68, HOUSE.1 as f32 * ts + HUD_H - cam_y + 4.0 * scale);
+            for i in 0..puffs {
+                let t = ((get_time() as f32 * 0.35) + i as f32 / puffs as f32).fract(); // 0 = chimney, 1 = gone
+                let x = hx + (t * 9.0 + i as f32).sin() * 2.0 * scale + t * 6.0 * scale;
+                let y = hy - t * 14.0 * scale;
+                let r = (1.0 + t * 2.5) * scale;
+                draw_circle(x, y, r, Color::new(0.85, 0.85, 0.88, 0.55 * (1.0 - t)));
+            }
         }
 
         // season tint and weather over the world
