@@ -159,6 +159,14 @@ pub fn season_of(day: u32) -> Season {
     [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((day.max(1) - 1) / SEASON_DAYS % 4) as usize]
 }
 
+/// Targets and counts gathered by World::scan in a single map pass.
+#[derive(Default)]
+struct Scan {
+    ripe: Option<(usize, usize)>, empty_soil: Option<(usize, usize)>, flower: Option<(usize, usize)>,
+    tree: Option<(usize, usize)>, rock: Option<(usize, usize)>, grass: Option<(usize, usize)>,
+    field: usize, growing: usize,
+}
+
 /// Skill level 1..=5 from accumulated practice.
 pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(5) }
 
@@ -262,18 +270,35 @@ impl World {
 
     fn count(&self, f: impl Fn(Tile) -> bool) -> usize { self.map.iter().filter(|t| f(**t)).count() }
 
-    /// Nearest tile to (fx, fy) matching the predicate.
-    fn nearest(&self, fx: f32, fy: f32, f: impl Fn(&World, Tile, usize, usize) -> bool) -> Option<(usize, usize)> {
-        let mut best: Option<((usize, usize), f32)> = None;
+    /// One pass over the map collecting everything decide() needs. Replaces six nearest()
+    /// scans and two count() scans; ties resolve exactly like nearest() (first in row order).
+    fn scan(&self, ax: f32, ay: f32) -> Scan {
+        let mut sc = Scan::default();
+        let mut best = [f32::INFINITY; 6];
+        let house = (HOUSE.0 as f32 + 0.5, HOUSE.1 as f32 + 0.5);
         for y in 0..MAP_H {
             for x in 0..MAP_W {
-                if f(self, self.tile(x, y), x, y) {
-                    let d = dist(fx, fy, (x, y));
-                    if best.map_or(true, |(_, bd)| d < bd) { best = Some(((x, y), d)); }
+                let t = self.tile(x, y);
+                let slot = match t {
+                    Tile::Crop { .. } => { sc.field += 1; sc.growing += 1; if self.is_ripe(t) { Some(0) } else { None } }
+                    Tile::Soil => { sc.field += 1; Some(1) }
+                    Tile::Flower => Some(2),
+                    Tile::Tree => Some(3),
+                    Tile::Rock => Some(4),
+                    Tile::Grass if dist(house.0, house.1, (x, y)) > 2.0 => Some(5),
+                    _ => None,
+                };
+                if let Some(i) = slot {
+                    let d = if i == 5 { dist(FIELD_ANCHOR.0, FIELD_ANCHOR.1, (x, y)) } else { dist(ax, ay, (x, y)) };
+                    if d < best[i] {
+                        best[i] = d;
+                        let p = Some((x, y));
+                        match i { 0 => sc.ripe = p, 1 => sc.empty_soil = p, 2 => sc.flower = p, 3 => sc.tree = p, 4 => sc.rock = p, _ => sc.grass = p }
+                    }
                 }
             }
         }
-        best.map(|(p, _)| p)
+        sc
     }
 
     pub const HOE_COST: (u32, u32) = (3, 2); // (wood, stone)
@@ -328,13 +353,7 @@ impl World {
         let night = if self.is_night() { 1.0 } else { 0.0 };
         let winter = self.season() == Season::Winter;
         let storm = self.storm_now();
-        let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
-
-        let ripe = self.nearest(ax, ay, |w, t, _, _| w.is_ripe(t));
-        let empty_soil = self.nearest(ax, ay, |_, t, _, _| t == Tile::Soil);
-        let flower = self.nearest(ax, ay, |_, t, _, _| t == Tile::Flower);
-        let tree = self.nearest(ax, ay, |_, t, _, _| t == Tile::Tree);
-        let rock = self.nearest(ax, ay, |_, t, _, _| t == Tile::Rock);
+        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing } = self.scan(ax, ay);
         let (need_wood, need_stone) = self.material_need();
         let tools_missing = !a.hoe || !a.axe;
         // Food security: with almost nothing stored, farming jumps the queue.
@@ -347,12 +366,9 @@ impl World {
         let build_prio = if fence_next { 0.7 } else if stock >= 10 + reserve { 0.55 } else { 0.3 };
         // Lost crops teach the farmer to harvest on time.
         // Plant only what the farmer will eat: more crops than that just rot.
-        let growing = self.count(|t| matches!(t, Tile::Crop { .. })) as u32;
+        let growing = growing as u32;
         let larder_goal = 40 + reserve + if self.season() == Season::Autumn { 30 } else { 0 };
         let harvest_prio = 0.65 + (a.memory.rot_lessons as f32 / 200.0).min(0.15);
-        let grass = self.nearest(FIELD_ANCHOR.0, FIELD_ANCHOR.1, |_, t, x, y| {
-            t == Tile::Grass && dist(HOUSE.0 as f32 + 0.5, HOUSE.1 as f32 + 0.5, (x, y)) > 2.0
-        });
 
         let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
             (Act::Eat, if a.carrots + a.potatoes + a.eggs > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),

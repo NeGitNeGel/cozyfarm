@@ -48,4 +48,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Idle wandering is ~34% of the day once the larder is full: give surplus a use (market/selling, cooking, fishing pond)
 - [ ] House upgrade and second field as further long goals
 - [ ] Animate windmill blades (2 frames) and chimney smoke
-- [ ] Perf: cache nearest() targets per decision instead of 6 full-map scans
+- [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)
