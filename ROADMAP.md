@@ -24,7 +24,7 @@ finish it fully (code + tests), then check it off here.
   - Note: greenhouse is abstracted as covering the whole field (winter growth at 0.5x).
 - [ ] Fence (deferred until animals exist; it has no purpose before then)
 - [x] Skills: farming / woodcutting XP that improves speed and yield
-- [ ] Second crop type (wheat or potato) with different growth time and value
+- [x] Second crop type (potato: 0.6x growth speed, 65 food vs carrot 40; seeds found in wild flowers)
 - [ ] Animals: chicken coop, eggs as food
 - [ ] Memory: farmer remembers good spots and bad outcomes, adjusts action weights
 - [ ] Camera: larger map with smooth follow camera, still pixel-perfect

@@ -40,7 +40,8 @@ const S_SPROUT: usize = 3; const S_LEAFY: usize = 4; const S_CARROT: usize = 5;
 const S_HOUSE: usize = 6;
 const S_TREE: usize = 7; const S_ROCK: usize = 8;
 const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
-const S_FARMER: usize = 11; // 11, 12, 13 = idle, walk A, walk B
+const S_POTATO: usize = 11;
+const S_FARMER: usize = 12; // 12, 13, 14 = idle, walk A, walk B
 
 fn window_conf() -> Conf {
     Conf {
@@ -69,7 +70,7 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
 async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
-        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(),
         farmer(0), farmer(1), farmer(2),
     ];
     let (atlas, rects) = build_atlas(&sheet);
@@ -110,9 +111,10 @@ async fn main() {
                     Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }
                     Tile::Chest => { draw(S_GRASS, px, py, false); draw(S_CHEST, px, py, false); }
                     Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
-                    Tile::Crop { growth } => {
+                    Tile::Crop { growth, kind } => {
                         draw(S_SOIL, px, py, false);
-                        draw([S_SPROUT, S_LEAFY, S_CARROT][(growth as usize).min(2)], px, py, false);
+                        let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
+                        draw([S_SPROUT, S_LEAFY, ripe][(growth as usize).min(2)], px, py, false);
                     }
                 }
             }
@@ -172,8 +174,8 @@ async fn main() {
         bar(10., 34., "Tokluk", a.food, ORANGE);
         bar(10., 56., "Enerji", a.energy, SKYBLUE);
         bar(10., 78., "Saglik", a.health, RED);
-        draw_text(&format!("Tohum: {}  Havuc: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
-            a.seeds, a.carrots, a.harvested, world.withered,
+        draw_text(&format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+            a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.harvested, world.withered,
             world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
             world.field_goal()), 10., 120., 20., WHITE);
         let tools = match (a.hoe, a.axe) {

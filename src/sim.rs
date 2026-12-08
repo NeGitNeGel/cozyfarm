@@ -19,7 +19,17 @@ const FIELD_ANCHOR: (f32, f32) = (9.5, 7.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32 }, House, Tree, Rock, Chest, Greenhouse }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum CropKind { Carrot, Potato }
+
+impl CropKind {
+    /// Growth speed multiplier before ripening.
+    pub fn speed(self) -> f32 { match self { CropKind::Carrot => 1.0, CropKind::Potato => 0.6 } }
+    /// Food restored when eaten.
+    pub fn food(self) -> f32 { match self { CropKind::Carrot => 40.0, CropKind::Potato => 65.0 } }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander }
@@ -92,6 +102,7 @@ pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
+    pub potato_seeds: u32, pub potatoes: u32,
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
@@ -145,7 +156,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0,
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0,
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, rng: seed | 1, last_day: 0 };
@@ -178,7 +189,7 @@ impl World {
     fn set(&mut self, (x, y): (usize, usize), t: Tile) { self.map[y * MAP_W + x] = t; }
 
     pub fn is_ripe(&self, t: Tile) -> bool {
-        matches!(t, Tile::Crop { growth } if growth >= RIPE)
+        matches!(t, Tile::Crop { growth, .. } if growth >= RIPE)
     }
 
     fn rand(&mut self) -> u32 {
@@ -266,11 +277,11 @@ impl World {
         });
 
         let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
-            (Act::Eat, if a.carrots > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
+            (Act::Eat, if a.carrots + a.potatoes > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             (Act::Sleep, tired * tired * 1.2 + night * 0.7, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { 0.65 } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
-            (Act::Plant, if a.seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
+            (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
             (Act::Forage, if flower.is_some() { if a.seeds == 0 { 0.55 } else { 0.15 } } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
@@ -317,7 +328,7 @@ impl World {
         let t = self.tile(task.target.0, task.target.1);
         let succeeded = match task.act {
             Act::Harvest => self.is_ripe(t),
-            Act::Plant => t == Tile::Soil && self.agent.seeds > 0,
+            Act::Plant => t == Tile::Soil && self.agent.seeds + self.agent.potato_seeds > 0,
             Act::Till => t == Tile::Grass,
             Act::Chop => t == Tile::Tree,
             Act::Mine => t == Tile::Rock,
@@ -325,26 +336,42 @@ impl World {
         };
         if succeeded { self.practice(matches!(task.act, Act::Harvest | Act::Plant | Act::Till)); }
         match task.act {
-            Act::Eat if self.agent.carrots > 0 => {
-                self.agent.carrots -= 1;
-                self.agent.food = (self.agent.food + 40.0).min(100.0);
+            Act::Eat if self.agent.carrots + self.agent.potatoes > 0 => {
+                // Potatoes are saved for big hunger; carrots are everyday food.
+                let a = &mut self.agent;
+                let kind = if a.carrots == 0 || (a.potatoes > 0 && a.food < 40.0) { CropKind::Potato } else { CropKind::Carrot };
+                match kind { CropKind::Carrot => a.carrots -= 1, CropKind::Potato => a.potatoes -= 1 }
+                a.food = (a.food + kind.food()).min(100.0);
             }
             Act::Harvest if self.is_ripe(t) => {
+                let Tile::Crop { kind, .. } = t else { unreachable!() };
                 self.set(task.target, Tile::Soil);
-                // Higher farming skill: better chance of extra seeds and carrots.
+                // Higher farming skill: better chance of extra seeds and food.
                 let lvl = level(self.agent.farm_xp);
                 let bonus = if self.rand() % 6 < 1 + lvl { 2 } else { 1 };
-                if lvl >= 4 && self.rand() % 4 == 0 { self.agent.carrots += 1; }
-                self.agent.carrots += 1;
-                self.agent.seeds += bonus;
-                self.agent.harvested += 1;
-                let n = self.agent.harvested;
+                let extra = if lvl >= 4 && self.rand() % 4 == 0 { 1 } else { 0 };
+                let first_potato = kind == CropKind::Potato && self.agent.potatoes == 0;
+                let a = &mut self.agent;
+                match kind {
+                    CropKind::Carrot => { a.carrots += 1 + extra; a.seeds += bonus; }
+                    CropKind::Potato => { a.potatoes += 1 + extra; a.potato_seeds += bonus; }
+                }
+                a.harvested += 1;
+                let n = a.harvested;
+                if first_potato { self.say("Ilk patatesini hasat etti!"); }
                 if n == 1 { self.say("Ilk havucunu hasat etti!"); }
                 else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("{n}. hasat!")); }
             }
-            Act::Plant if t == Tile::Soil && self.agent.seeds > 0 => {
-                self.agent.seeds -= 1;
-                self.set(task.target, Tile::Crop { growth: 0.0 });
+            Act::Plant if t == Tile::Soil && self.agent.seeds + self.agent.potato_seeds > 0 => {
+                // Potatoes are slow but filling: favoured in autumn to stock up for winter,
+                // and whenever the potato store is small compared to carrots.
+                let a = &self.agent;
+                let want_potato = a.potato_seeds > 0
+                    && (self.season() == Season::Autumn || a.potatoes * 2 < a.carrots || a.seeds == 0);
+                let kind = if want_potato { CropKind::Potato } else { CropKind::Carrot };
+                let a = &mut self.agent;
+                match kind { CropKind::Carrot => a.seeds -= 1, CropKind::Potato => a.potato_seeds -= 1 }
+                self.set(task.target, Tile::Crop { growth: 0.0, kind });
             }
             Act::Till if t == Tile::Grass => {
                 self.set(task.target, Tile::Soil);
@@ -353,7 +380,13 @@ impl World {
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
-                self.agent.seeds += 1;
+                // Wild flowers sometimes hide a potato seed.
+                if self.rand() % 4 == 0 {
+                    if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Yabani bir patates tohumu buldu!"); }
+                    self.agent.potato_seeds += 1;
+                } else {
+                    self.agent.seeds += 1;
+                }
             }
             Act::Chop if t == Tile::Tree => {
                 self.set(task.target, Tile::Grass);
@@ -404,6 +437,8 @@ impl World {
             if self.season() != Season::Winter && !self.has(Building::Chest) {
                 let lost = self.agent.carrots / 20;
                 self.agent.carrots -= lost;
+                let lost = self.agent.potatoes / 40; // potatoes keep longer
+                self.agent.potatoes -= lost;
             }
             if self.season() == Season::Spring {
                 let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
@@ -423,15 +458,15 @@ impl World {
         let rate = dt / GROW_SECS * season * if self.raining_now() { 1.5 } else { 1.0 };
         let mut rotted = 0;
         for t in self.map.iter_mut() {
-            if let Tile::Crop { growth } = t {
+            if let Tile::Crop { growth, kind } = t {
                 // ripe crops keep ageing even in winter
-                *growth += if *growth >= RIPE { dt / GROW_SECS } else { rate };
+                *growth += if *growth >= RIPE { dt / GROW_SECS } else { rate * kind.speed() };
                 if *growth >= RIPE + WITHER { *t = Tile::Soil; rotted += 1; }
             }
         }
         if rotted > 0 {
             self.withered += rotted;
-            self.say(&format!("{rotted} havuc tarlada curudu."));
+            self.say(&format!("{rotted} ekin tarlada curudu."));
         }
 
         let sleeping = matches!(self.agent.task, Some(Task { act: Act::Sleep, .. }))
@@ -452,7 +487,7 @@ impl World {
 
         // Emergency: starving with food in pocket interrupts the current task.
         let a = &self.agent;
-        if a.food < 15.0 && a.carrots > 0 && !matches!(a.task, Some(Task { act: Act::Eat, .. })) {
+        if a.food < 15.0 && a.carrots + a.potatoes > 0 && !matches!(a.task, Some(Task { act: Act::Eat, .. })) {
             self.agent.task = None;
         }
 
@@ -521,8 +556,8 @@ mod tests {
         for seed in [1, 7, 42] {
             let mut w = World::new(seed);
             run_days(&mut w, (SEASON_DAYS * 4) as f64 + 1.0);
-            println!("seed={seed} day={} season={:?} harvested={} carrots={} withered={} faints={}",
-                w.day(), w.season(), w.agent.harvested, w.agent.carrots, w.withered, w.agent.faints);
+            println!("seed={seed} day={} season={:?} harvested={} carrots={} potatoes={} withered={} faints={}",
+                w.day(), w.season(), w.agent.harvested, w.agent.carrots, w.agent.potatoes, w.withered, w.agent.faints);
             assert_eq!(w.agent.faints, 0, "seed {seed}: fainted during the year");
         }
     }
@@ -564,10 +599,10 @@ mod tests {
         w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3;
         w.last_day = w.day();
         w.set(Building::Greenhouse.site(), Tile::Greenhouse);
-        w.map[0] = Tile::Crop { growth: 0.5 };
+        w.map[0] = Tile::Crop { growth: 0.5, kind: CropKind::Carrot };
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..20 { w.step(0.05); }
-        assert!(matches!(w.map[0], Tile::Crop { growth } if growth > 0.5));
+        assert!(matches!(w.map[0], Tile::Crop { growth, .. } if growth > 0.5));
     }
 
     #[test]
@@ -581,6 +616,20 @@ mod tests {
         println!("farm_lvl={} wood_lvl={}", level(w.agent.farm_xp), level(w.agent.wood_xp));
         assert!(level(w.agent.farm_xp) >= 3, "farming should improve with practice");
         assert!(level(w.agent.wood_xp) >= 2, "woodcutting should improve with practice");
+    }
+
+    #[test]
+    fn finds_and_grows_potatoes() {
+        let mut w = World::new(7);
+        run_days(&mut w, 21.0); // through autumn
+        println!("potatoes={} potato_seeds={} carrots={}", w.agent.potatoes, w.agent.potato_seeds, w.agent.carrots);
+        assert!(w.agent.potatoes > 0, "should find potato seeds and harvest potatoes");
+    }
+
+    #[test]
+    fn potatoes_grow_slower_but_fill_more() {
+        assert!(CropKind::Potato.speed() < CropKind::Carrot.speed());
+        assert!(CropKind::Potato.food() > CropKind::Carrot.food());
     }
 
     #[test]
@@ -598,11 +647,11 @@ mod tests {
         let mut w = World::new(1);
         w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3; // winter
         w.last_day = w.day();
-        w.map[0] = Tile::Crop { growth: 0.5 };
-        w.map[1] = Tile::Crop { growth: RIPE + WITHER - 0.01 };
+        w.map[0] = Tile::Crop { growth: 0.5, kind: CropKind::Carrot };
+        w.map[1] = Tile::Crop { growth: RIPE + WITHER - 0.01, kind: CropKind::Carrot };
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..20 { w.step(0.05); }
-        assert_eq!(w.map[0], Tile::Crop { growth: 0.5 }, "winter must freeze growth");
+        assert_eq!(w.map[0], Tile::Crop { growth: 0.5, kind: CropKind::Carrot }, "winter must freeze growth");
         assert_eq!(w.map[1], Tile::Soil, "over-ripe crop must rot");
         assert_eq!(w.withered, 1);
     }
@@ -613,10 +662,10 @@ mod tests {
             let mut w = World::new(1);
             w.last_day = w.day();
             w.weather = weather;
-            w.map[0] = Tile::Crop { growth: 0.0 };
+            w.map[0] = Tile::Crop { growth: 0.0, kind: CropKind::Carrot };
             w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
             for _ in 0..40 { w.step(0.05); }
-            match w.map[0] { Tile::Crop { growth } => growth, _ => panic!() }
+            match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
         };
         assert!(grow(Weather::Rain) > grow(Weather::Sunny) * 1.4);
     }

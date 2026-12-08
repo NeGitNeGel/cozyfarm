@@ -121,3 +121,10 @@ pub const GREENHOUSE: [&str; 16] = [
     "oVVVVVVooVVVVVVo", "oVgVgVVooVgVgVVo", "ogggggVooVgggggo", "ogGgGgVooVgGgGgo",
     "oGGGGGGooGGGGGGo", "oooooooooooooooo", "................", "................",
 ];
+
+pub const POTATO: [&str; 16] = [
+    "................", "................", "................", "......oo.oo.....",
+    ".....olgoglo....", "....oglGgGglo...", "...ogGGgGGgGo...", "....oGGGGGGo....",
+    ".....ooGGoo.....", "....oo..oo.oo...", "...ohHo.ohHo....", "...ohho.ohho....",
+    "....oo...oo.....", "................", "................", "................",
+];
