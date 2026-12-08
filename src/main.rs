@@ -163,7 +163,11 @@ async fn main() {
                     Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
                     Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
                     Tile::Lantern => { draw(S_GRASS, px, py, false); draw(S_LANTERN, px, py, false); }
-                    Tile::Pond => draw(S_WATER + (get_time() * 1.5) as usize % 2, px, py, false),
+                    Tile::Pond => {
+                        draw(S_WATER + (get_time() * 1.5) as usize % 2, px, py, false);
+                        // winter ice
+                        if world.season() == Season::Winter { draw_rectangle(px, py, ts, ts, Color::new(0.88, 0.95, 1.0, 0.6)); }
+                    }
                     Tile::Market => { draw(S_GRASS, px, py, false); draw(S_MARKET, px, py, false); }
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
                     Tile::Windmill => {
@@ -196,6 +200,14 @@ async fn main() {
         if !sleeping_inside {
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
+        }
+
+        // fishing line and bobber
+        if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving {
+            let t = get_time() as f32;
+            let (bx, by) = ((DOCK.0 as f32 - 0.7 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + HUD_H - cam_y);
+            draw_line(fx + ts * 0.7, fy + ts * 0.35, bx, by, 1.0, Color::new(0.9, 0.9, 0.9, 0.9));
+            draw_circle(bx, by, 0.6 * scale, RED);
         }
 
         // Chimney smoke: thicker while the farmer is home or it is cold; drifts with real time.
@@ -233,9 +245,26 @@ async fn main() {
             }
         }
 
+        // warm light at dawn and dusk
+        let p = world.phase() as f32;
+        let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);
+        if warm > 0.0 { draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.55, 0.2, 0.2 * warm)); }
+
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+
+        // fireflies drift over the grass on warm nights
+        if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
+            let t = get_time() as f32;
+            for i in 0..14 {
+                let h = hash(i, 91) as f32;
+                let x = (h * 0.013 + (t * 0.15 + h).sin() * 40.0).rem_euclid(screen_width());
+                let y = wy + (h * 0.007 + (t * 0.11 + h * 0.3).cos() * 30.0).rem_euclid(wh);
+                let blink = ((t * 2.0 + h).sin() * 0.5 + 0.5).powi(2);
+                draw_circle(x, y, 1.5 * scale / 2.0, Color::new(0.9, 1.0, 0.4, 0.8 * blink));
+            }
+        }
 
         // warm glow around the lantern and the house at night
         if dark > 0.05 {

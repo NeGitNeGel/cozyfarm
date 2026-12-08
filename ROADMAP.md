@@ -53,3 +53,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
 - [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)
 - [x] Perf: soil count comes from the decide() map pass (no extra full-map count per decision; output identical, 60-day sim 0.10s -> 0.09s)
+- [x] Visuals: fishing line + bobber, frozen pond in winter, orange dawn/dusk light, fireflies on warm nights (render-only, no sim change)
