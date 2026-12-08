@@ -36,6 +36,9 @@ impl CropKind {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander }
 
+pub const ALL_ACTS: [Act; 12] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Plant, Act::Till, Act::Forage,
+    Act::Shelter, Act::Chop, Act::Mine, Act::Craft, Act::Build, Act::Wander];
+
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Building { Chest, Greenhouse, Coop, Fence }
@@ -139,6 +142,10 @@ pub struct Agent {
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
 }
 
+pub fn season_of(day: u32) -> Season {
+    [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((day.max(1) - 1) / SEASON_DAYS % 4) as usize]
+}
+
 /// Skill level 1..=5 from accumulated practice.
 pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(5) }
 
@@ -156,6 +163,14 @@ pub struct World {
     /// One template-written entry per finished day, newest last (not saved).
     pub diary: Vec<String>,
     day_start: (u32, u32, u32, u32), // harvested, withered, wood, stone at dawn
+    /// Seconds spent on each action today, indexed like ALL_ACTS (walking to it included).
+    pub act_time: [f32; 12],
+    /// Minimum food seen today; low values mean the farmer cut it close.
+    pub min_food: f32,
+    /// CSV row for the day that just ended; the renderer writes it to disk and clears it.
+    pub report: Option<String>,
+    /// Log lines not yet written to disk by the renderer.
+    pub new_events: Vec<String>,
     rng: u32,
     last_day: u32,
 }
@@ -190,7 +205,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; 12], min_food: 100.0, report: None, new_events: Vec::new(), rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -200,9 +215,7 @@ impl World {
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
     pub fn is_night(&self) -> bool { let p = self.phase(); p > 0.8 || p < 0.2 }
 
-    pub fn season(&self) -> Season {
-        [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((self.day() - 1) / SEASON_DAYS % 4) as usize]
-    }
+    pub fn season(&self) -> Season { season_of(self.day()) }
     /// Storms only rage for part of the day (midday to afternoon).
     pub fn storm_now(&self) -> bool {
         let p = self.phase();
@@ -229,6 +242,7 @@ impl World {
 
     fn say(&mut self, msg: &str) {
         let line = format!("Gun {}: {}", self.day(), msg);
+        self.new_events.push(line.clone());
         self.log.push_front(line);
         self.log.truncate(6);
     }
@@ -359,6 +373,26 @@ impl World {
         Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } }
     }
 
+    pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander";
+
+    /// One CSV row describing the day that just ended (call before write_diary resets counters).
+    fn report_row(&self) -> String {
+        let a = &self.agent;
+        let (h0, w0, _, _) = self.day_start;
+        let buildings = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence]
+            .iter().filter(|b| self.has(**b)).count();
+        let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+        let mut row = format!(
+            "{},{},{},{:.0},{:.0},{:.0},{:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{}",
+            self.last_day, season_of(self.last_day).label(), self.weather.label(), a.food, a.energy, a.health, self.min_food,
+            a.carrots, a.potatoes, a.eggs, a.seeds, a.potato_seeds,
+            a.harvested.saturating_sub(h0), self.withered.saturating_sub(w0), a.wood, a.stone,
+            a.hoe as u8, a.axe as u8, buildings, self.chickens, field, level(a.farm_xp), level(a.wood_xp),
+            a.faints, a.memory.hunger_scare, a.memory.rot_lessons, a.memory.fox_lessons);
+        for t in self.act_time { row.push_str(&format!(",{t:.0}")); }
+        row
+    }
+
     /// Write yesterday's diary entry from what changed during the day. Template-based, no network.
     fn write_diary(&mut self) {
         let a = &self.agent;
@@ -366,7 +400,7 @@ impl World {
         let harvested = a.harvested.saturating_sub(h0);
         let rotted = self.withered.saturating_sub(w0);
         let gathered = (a.wood + a.stone) as i64 - (wood0 + stone0) as i64;
-        let mut parts = vec![format!("Gun {} ({}, {}):", self.last_day, self.season().label(), self.weather.label().to_lowercase())];
+        let mut parts = vec![format!("Gun {} ({}, {}):", self.last_day, season_of(self.last_day).label(), self.weather.label().to_lowercase())];
         parts.push(match harvested {
             0 => "Bugun hic hasat yapamadim.".into(),
             1..=9 => format!("{harvested} ekin topladim."),
@@ -383,6 +417,8 @@ impl World {
         if self.diary.len() > 60 { self.diary.remove(0); }
         let a = &self.agent;
         self.day_start = (a.harvested, self.withered, a.wood, a.stone);
+        self.act_time = [0.0; 12];
+        self.min_food = a.food;
     }
 
     /// Daily: chickens eat a seed each and lay an egg; well-fed flocks grow;
@@ -530,7 +566,7 @@ impl World {
         // New day: weather, food spoilage, flowers spread a little.
         if self.day() != self.last_day {
             let first = self.last_day == 0;
-            if !first { self.write_diary(); }
+            if !first { self.report = Some(self.report_row()); self.write_diary(); }
             self.last_day = self.day();
             if !first && (self.day() - 1) % SEASON_DAYS == 0 {
                 let msg = format!("{} basladi.", self.season().label());
@@ -610,6 +646,8 @@ impl World {
         }
 
         let mut task = match self.agent.task { Some(t) => t, None => self.decide() };
+        if let Some(i) = ALL_ACTS.iter().position(|a| *a == task.act) { self.act_time[i] += dt; }
+        self.min_food = self.min_food.min(self.agent.food);
         let a = &mut self.agent;
         let (tx, ty) = (task.target.0 as f32 + 0.5, task.target.1 as f32 + 0.5);
         let (dx, dy) = (tx - a.x, ty - a.y);
@@ -911,6 +949,42 @@ mod tests {
         for d in &w.diary { println!("{d}"); }
         assert!(w.diary.len() >= 2, "one entry per finished day");
         assert!(w.diary.iter().all(|d| d.starts_with("Gun ") && d.is_ascii()), "ASCII-only for the HUD font");
+    }
+
+    #[test]
+    fn daily_report_matches_header() {
+        let mut w = World::new(7);
+        run_days(&mut w, 1.0);
+        let row = w.report.take().expect("a report after the first full day");
+        assert_eq!(row.split(',').count(), World::REPORT_HEADER.split(',').count());
+        let total: f32 = row.split(',').skip(27).map(|v| v.parse::<f32>().unwrap()).sum();
+        assert!(total > 60.0, "action time should cover most of the day, got {total}");
+        assert!(!w.new_events.is_empty());
+    }
+
+    /// Not a check: `cargo test --release export_headless -- --ignored` simulates 60 days
+    /// and writes logs/headless_days.csv + logs/headless_events.log for tools/analyze.py.
+    #[test]
+    #[ignore]
+    fn export_headless() {
+        let seed: u32 = std::env::var("COZY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(7);
+        let mut w = World::new(seed);
+        let mut rows = vec![World::REPORT_HEADER.to_string()];
+        let mut events = Vec::new();
+        let dt = 0.05;
+        for _ in 0..(DAY * 60.0 / dt as f64) as usize {
+            w.step(dt);
+            if let Some(r) = w.report.take() { rows.push(r); }
+            events.append(&mut w.new_events);
+        }
+        std::fs::create_dir_all("logs").unwrap();
+        std::fs::write("logs/headless_days.csv", rows.join("
+") + "
+").unwrap();
+        std::fs::write("logs/headless_events.log", events.join("
+") + "
+").unwrap();
+        println!("wrote {} days", rows.len() - 1);
     }
 
     #[test]

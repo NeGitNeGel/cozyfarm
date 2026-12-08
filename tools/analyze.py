@@ -1,0 +1,98 @@
+"""Turn Cozy Farm telemetry into a feedback report.
+
+Usage: python tools/analyze.py [days.csv] [events.log]
+Defaults to logs/days.csv (real play) and falls back to logs/headless_days.csv.
+Prints per-season summaries plus flagged problems worth fixing next.
+"""
+import csv
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander"]
+
+
+def load(path):
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k, v in r.items():
+            try:
+                r[k] = float(v)
+            except ValueError:
+                pass
+    return rows
+
+
+def main():
+    days_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("logs/days.csv")
+    if not days_path.exists() or sum(1 for _ in open(days_path)) < 2:
+        days_path = Path("logs/headless_days.csv")
+    events_path = Path(sys.argv[2]) if len(sys.argv) > 2 else days_path.with_name(
+        "headless_events.log" if "headless" in days_path.name else "events.log")
+    rows = load(days_path)
+    if not rows:
+        print("No days recorded yet.")
+        return
+    print(f"# Cozy Farm report: {days_path} ({len(rows)} days)\n")
+
+    print("## Time use (% of day, all days)")
+    tot = Counter()
+    for r in rows:
+        for a in ACTS:
+            tot[a] += r[f"t_{a}"]
+    total = sum(tot.values()) or 1
+    for a, t in tot.most_common():
+        print(f"  {a:<8} {100 * t / total:5.1f}%")
+
+    print("\n## By season")
+    by = defaultdict(list)
+    for r in rows:
+        by[r["season"]].append(r)
+    for season, rs in by.items():
+        n = len(rs)
+        harvest = sum(r["harvested_today"] for r in rs) / n
+        rot = sum(r["rotted_today"] for r in rs) / n
+        minf = min(r["min_food"] for r in rs)
+        stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"]
+        print(f"  {season:<9} days={n:<3} harvest/day={harvest:5.1f} rot/day={rot:4.1f} min_food={minf:3.0f} end_stock={stock:.0f}")
+
+    print("\n## Findings")
+    findings = []
+    last = rows[-1]
+    rot_total = sum(r["rotted_today"] for r in rows)
+    harv_total = sum(r["harvested_today"] for r in rows) or 1
+    if rot_total / harv_total > 0.1:
+        findings.append(f"Rot is high: {rot_total:.0f} rotted vs {harv_total:.0f} harvested "
+                        f"({100 * rot_total / harv_total:.0f}%). Field grows faster than the farmer can harvest.")
+    stock = last["carrots"] + last["potatoes"] + last["eggs"]
+    if stock > 100:
+        findings.append(f"Economy too easy: {stock:.0f} food items stored at the end. Survival pressure is gone.")
+    if min(r["min_food"] for r in rows) < 10:
+        findings.append("Farmer nearly starved at least once (min_food < 10).")
+    if last["faints"] > 0:
+        findings.append(f"Farmer fainted {last['faints']:.0f} times.")
+    if 100 * tot["wander"] / total > 10:
+        findings.append(f"Idle wandering is {100 * tot['wander'] / total:.0f}% of the time: the AI runs out of useful work.")
+    if 100 * tot["sleep"] / total > 45:
+        findings.append(f"Sleeping takes {100 * tot['sleep'] / total:.0f}% of the time.")
+    done_day = next((r["day"] for r in rows if r["buildings"] >= 4), None)
+    if done_day:
+        findings.append(f"All buildings finished by day {done_day:.0f}; after that there are no long-term goals.")
+    if last["farm_lvl"] >= 5 and rows[len(rows) // 3]["farm_lvl"] >= 5:
+        findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
+    for f in findings or ["No problems flagged."]:
+        print(f"- {f}")
+
+    if events_path.exists():
+        print(f"\n## Most common events ({events_path.name})")
+        kinds = Counter()
+        for line in open(events_path, encoding="utf-8"):
+            msg = line.split(": ", 1)[-1].strip()
+            kinds["".join(c for c in msg if not c.isdigit())] += 1
+        for msg, n in kinds.most_common(8):
+            print(f"  {n:4}x {msg}")
+
+
+if __name__ == "__main__":
+    main()

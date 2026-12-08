@@ -8,12 +8,11 @@ use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
 
-const SCALE: f32 = 3.0; // integer upscale keeps pixels crisp
 const HUD_H: f32 = 170.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 const SAVE_FILE: &str = "cozyfarm.sav";
-const VIEW_W: usize = 24; // visible tiles; the map is larger and the camera follows
-const VIEW_H: usize = 14;
+const LOG_DIR: &str = "logs";
+const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
 /// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
 fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
@@ -50,8 +49,9 @@ const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
 fn window_conf() -> Conf {
     Conf {
         window_title: "Cozy Farm".into(),
-        window_width: (VIEW_W * TILE) as i32 * SCALE as i32,
-        window_height: (VIEW_H * TILE) as i32 * SCALE as i32 + HUD_H as i32,
+        window_width: 1152,
+        window_height: 842,
+        fullscreen: true,
         window_resizable: false,
         ..Default::default()
     }
@@ -70,6 +70,13 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
     draw_rectangle(x + 70., y + 2., 120. * v / 100., 14., col);
 }
 
+fn append(path: &str, line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
@@ -86,9 +93,24 @@ async fn main() {
     let mut speed = 1.0f32;
     let mut paused = false;
     let mut acc = 0.0f32;
-    let ts = TILE as f32 * SCALE;
+    let _ = std::fs::create_dir_all(format!("{LOG_DIR}/shots"));
+    let stats_path = format!("{LOG_DIR}/days.csv");
+    if !std::path::Path::new(&stats_path).exists() {
+        let _ = std::fs::write(&stats_path, format!("{}
+", World::REPORT_HEADER));
+    }
+    let mut shot_day = 0u32;
+    let mut fullscreen = true;
 
     loop {
+        if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
+            fullscreen = !fullscreen;
+            set_fullscreen(fullscreen);
+        }
+        if is_key_pressed(KeyCode::Escape) { break; }
+        // Largest whole-number pixel scale that still shows about 14 tiles of height.
+        let scale = ((screen_height() - HUD_H) / (14.0 * TILE as f32)).floor().max(2.0);
+        let ts = TILE as f32 * scale;
         for (k, s) in [(KeyCode::Key1, 1.), (KeyCode::Key2, 4.), (KeyCode::Key3, 16.), (KeyCode::Key4, 64.)] {
             if is_key_pressed(k) { speed = s; paused = false; }
         }
@@ -108,19 +130,20 @@ async fn main() {
         clear_background(BLACK);
 
         // Follow camera, clamped to the map and snapped to whole screen pixels so art stays crisp.
-        let (view_w, view_h) = (VIEW_W as f32 * ts, VIEW_H as f32 * ts);
-        let cam_x = (world.agent.x * ts - view_w / 2.0).clamp(0.0, MAP_W as f32 * ts - view_w).round();
-        let cam_y = (world.agent.y * ts - view_h / 2.0).clamp(0.0, MAP_H as f32 * ts - view_h).round();
+        let (view_w, view_h) = (screen_width(), screen_height() - HUD_H);
+        let (vis_w, vis_h) = ((view_w / ts) as usize + 1, (view_h / ts) as usize + 1);
+        let cam_x = (world.agent.x * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
+        let cam_y = (world.agent.y * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
         let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
             let r = rects[idx];
             draw_texture_ex(&atlas, x, y, WHITE, DrawTextureParams {
-                source: Some(r), dest_size: Some(vec2(r.w * SCALE, r.h * SCALE)), flip_x, ..Default::default()
+                source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default()
             });
         };
 
-        for y in ty0..(ty0 + VIEW_H + 1).min(MAP_H) {
-            for x in tx0..(tx0 + VIEW_W + 1).min(MAP_W) {
+        for y in ty0..(ty0 + vis_h + 1).min(MAP_H) {
+            for x in tx0..(tx0 + vis_w + 1).min(MAP_W) {
                 let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + HUD_H - cam_y);
                 match world.tile(x, y) {
                     Tile::Grass => draw(S_GRASS, px, py, false),
@@ -153,7 +176,7 @@ async fn main() {
 
         let a = &world.agent;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
-        let (fx, fy) = (a.x * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * SCALE + HUD_H - cam_y);
+        let (fx, fy) = (a.x * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + HUD_H - cam_y);
         if !sleeping_inside {
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
@@ -199,7 +222,7 @@ async fn main() {
         let hours = (world.phase() * 24.0) as u32;
         let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
         let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk",
+        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
             world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
 
         bar(10., 34., "Tokluk", a.food, ORANGE);
@@ -247,6 +270,21 @@ async fn main() {
             if world.diary.is_empty() { draw_text("Henuz bir sey yazmadi. Ilk gunun sonunu bekle.", x + 16., y + 64., 18., DARKGRAY); }
             for (i, d) in world.diary[start..].iter().enumerate() {
                 draw_text(d, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
+            }
+        }
+
+        // Telemetry for offline review: daily stats row, event log, and a noon screenshot.
+        if let Some(row) = world.report.take() { append(&stats_path, &row); }
+        if !world.new_events.is_empty() {
+            let lines = world.new_events.drain(..).collect::<Vec<_>>().join("
+");
+            append(&format!("{LOG_DIR}/events.log"), &lines);
+        }
+        if world.phase() > 0.5 && world.day() != shot_day && !show_diary {
+            shot_day = world.day();
+            get_screen_data().export_png(&format!("{LOG_DIR}/shots/day_{:04}.png", shot_day));
+            if shot_day > KEEP_SHOTS {
+                let _ = std::fs::remove_file(format!("{LOG_DIR}/shots/day_{:04}.png", shot_day - KEEP_SHOTS));
             }
         }
 
