@@ -200,6 +200,9 @@ async fn main() {
         draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., WHITE);
         draw_text(&format!("Ciftcilik Sv {}   Odunculuk Sv {}   Tavuk: {}  Yumurta: {}",
             level(a.farm_xp), level(a.wood_xp), world.chickens, a.eggs), 10., 160., 20., GOLD);
+        let m = a.memory;
+        draw_text(&format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}", m.hunger_scare, m.rot_lessons, m.fox_lessons),
+            560., 160., 18., GRAY);
 
         // decision scores: why it chose what it chose
         let mut scores = a.scores.clone();

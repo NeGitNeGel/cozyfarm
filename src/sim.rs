@@ -112,6 +112,18 @@ impl Act {
 #[derive(Clone, Copy, Debug)]
 pub struct Task { pub act: Act, pub target: (usize, usize), pub work: f32 }
 
+/// Lessons learned from bad outcomes; they shift the utility weights over time.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Memory {
+    /// 0..=0.4: raised by near-starvation; makes the farmer keep a bigger food reserve.
+    pub hunger_scare: f32,
+    /// Crops lost to rot; makes harvesting more urgent.
+    pub rot_lessons: u32,
+    /// Chickens lost to foxes; makes the fence urgent.
+    pub fox_lessons: u32,
+    scared_today: bool,
+}
+
 pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
@@ -121,6 +133,7 @@ pub struct Agent {
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
     pub farm_xp: f32, pub wood_xp: f32, // skills grow with practice
+    pub memory: Memory,
     pub task: Option<Task>,
     pub moving: bool, pub flip: bool,
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
@@ -171,7 +184,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0,
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, rng: seed | 1, last_day: 0 };
@@ -290,9 +303,14 @@ impl World {
         let tools_missing = !a.hoe || !a.axe;
         // Food security: with almost nothing stored, farming jumps the queue.
         let stock = a.carrots + a.potatoes + a.eggs;
-        let low_food = stock < 3;
-        // Buildings are pursued once the larder is comfortable.
-        let build_prio = if stock >= 10 { 0.55 } else { 0.3 };
+        // A farmer who nearly starved keeps a bigger reserve before anything else.
+        let reserve = (a.memory.hunger_scare * 20.0) as u32;
+        let low_food = stock < 3 + reserve;
+        // Buildings are pursued once the larder is comfortable; a fox attack makes the fence urgent.
+        let fence_next = self.next_building() == Some(Building::Fence) && a.memory.fox_lessons > 0;
+        let build_prio = if fence_next { 0.7 } else if stock >= 10 + reserve { 0.55 } else { 0.3 };
+        // Lost crops teach the farmer to harvest on time.
+        let harvest_prio = 0.65 + (a.memory.rot_lessons as f32 / 200.0).min(0.15);
         let grass = self.nearest(FIELD_ANCHOR.0, FIELD_ANCHOR.1, |_, t, x, y| {
             t == Tile::Grass && dist(HOUSE.0 as f32 + 0.5, HOUSE.1 as f32 + 0.5, (x, y)) > 2.0
         });
@@ -300,7 +318,7 @@ impl World {
         let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
             (Act::Eat, if a.carrots + a.potatoes + a.eggs > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             (Act::Sleep, tired * tired * 1.2 + night * 0.7, Some(HOUSE)),
-            (Act::Harvest, if ripe.is_some() { 0.65 } else { 0.0 }, ripe),
+            (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
             (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { 0.5 } else { 0.0 }, empty_soil),
             (Act::Till, if field < self.field_goal() && (a.seeds as usize) + 1 > self.count(|t| t == Tile::Soil) { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 }, grass),
@@ -348,7 +366,8 @@ impl World {
         }
         if !self.has(Building::Fence) && self.rand() % 5 == 0 {
             self.chickens -= 1;
-            self.say("Gece bir tilki tavuk kapti!");
+            self.agent.memory.fox_lessons += 1;
+            self.say("Gece bir tilki tavuk kapti! Cit yapmayi aklina yazdi.");
         }
     }
 
@@ -485,6 +504,7 @@ impl World {
                 self.say(&msg);
             }
             self.weather = self.roll_weather();
+            self.agent.memory.scared_today = false;
             if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
             // Stored carrots spoil slowly; the cold of winter preserves them.
             if self.season() != Season::Winter && !self.has(Building::Chest) {
@@ -520,6 +540,7 @@ impl World {
         }
         if rotted > 0 {
             self.withered += rotted;
+            self.agent.memory.rot_lessons += rotted;
             self.say(&format!("{rotted} ekin tarlada curudu."));
         }
 
@@ -537,6 +558,16 @@ impl World {
             a.faints += 1; a.health = 40.0; a.food = 30.0; a.energy = 50.0; a.task = None;
             a.x = HOUSE.0 as f32 + 0.5; a.y = HOUSE.1 as f32 + 1.5;
             self.say("Bayildi! Evde kendine geldi.");
+        }
+
+        // A brush with starvation is remembered (at most once a day).
+        if self.agent.food < 10.0 && !self.agent.memory.scared_today {
+            let m = &mut self.agent.memory;
+            m.scared_today = true;
+            if m.hunger_scare < 0.4 {
+                m.hunger_scare = (m.hunger_scare + 0.1).min(0.4);
+                self.say("Acliktan korktu. Artik daha cok yiyecek biriktirecek.");
+            }
         }
 
         // Emergency: starving with food in pocket interrupts the current task.
@@ -709,6 +740,37 @@ mod tests {
         w.agent.seeds = 0; // no breeding
         for _ in 0..30 { w.tend_chickens(); }
         assert!(w.chickens < 4, "without a fence a fox should strike within 30 nights");
+    }
+
+    #[test]
+    fn learns_from_bad_outcomes() {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        w.agent.food = 5.0;
+        w.step(0.05);
+        assert!(w.agent.memory.hunger_scare > 0.0, "near-starvation should be remembered");
+
+        // Rot makes harvesting more urgent.
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.agent.food = 95.0; w.agent.energy = 95.0;
+        w.map[5 * MAP_W + 10] = Tile::Crop { growth: RIPE, kind: CropKind::Carrot };
+        let score = |w: &mut World| { w.decide(); w.agent.scores.iter().find(|s| s.0 == Act::Harvest).unwrap().1 };
+        let before = score(&mut w);
+        w.agent.memory.rot_lessons = 40;
+        assert!(score(&mut w) > before);
+
+        // A fox attack makes the fence the top building priority.
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        for b in [Building::Chest, Building::Greenhouse, Building::Coop] { w.set(b.site(), b.tile()); }
+        w.agent.hoe = true; w.agent.axe = true; w.agent.carrots = 0;
+        w.agent.food = 95.0; w.agent.energy = 95.0;
+        let chop = |w: &mut World| { w.decide(); w.agent.scores.iter().find(|s| s.0 == Act::Chop).unwrap().1 };
+        let before = chop(&mut w);
+        w.agent.memory.fox_lessons = 1;
+        assert!(chop(&mut w) > before);
     }
 
     #[test]
