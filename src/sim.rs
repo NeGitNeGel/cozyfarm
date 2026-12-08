@@ -442,7 +442,7 @@ impl World {
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
-            (Act::Fish, if !night_now && !storm && a.fish < 6 { 0.2 } else { 0.0 }, Some(DOCK)),
+            (Act::Fish, if (!night_now || self.has(Building::Lantern)) && !storm && a.fish < 6 { 0.2 } else { 0.0 }, Some(DOCK)),
             (Act::Sell, { let (c, p, e, f) = self.surplus(); if self.has(Building::Market) && c + p + e + f >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),

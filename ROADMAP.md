@@ -49,10 +49,11 @@ finish it fully (code + tests), then check it off here.
 - [x] Market stall (day 6+): sells surplus food for coins, but only while a coin goal is pending (otherwise it just overproduced)
 - [x] Coins buy 3 house upgrades (bed +30% energy regen each, visible overlays); sleep 38.6% -> ~28%
 - [x] Rocks respawn daily (stone ran out for good by day ~30 and blocked the windmill)
-- [ ] Second field as a further long goal (house upgrade done)
 - [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
 - [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)
 - [x] Perf: soil count comes from the decide() map pass (no extra full-map count per decision; output identical, 60-day sim 0.10s -> 0.09s)
 - [x] Visuals: fishing line + bobber, frozen pond in winter, orange dawn/dusk light, fireflies on warm nights (render-only, no sim change)
 - [x] Quality: tests for old-save compatibility (pre-extension saves load) and rock respawn
 - [x] Steel tools: last coin goal after the 3 house levels (150 coins), hoe/axe work 0.5x -> 0.4x time; saved in the save extension
+- [x] Night fishing by lantern light (wander 14% -> ~10%)
+- [ ] Second field as a long goal; wander still ~10%
