@@ -9,7 +9,7 @@ use sim::*;
 use sprites::*;
 
 const SCALE: f32 = 3.0; // integer upscale keeps pixels crisp
-const HUD_H: f32 = 150.0;
+const HUD_H: f32 = 170.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 
 /// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
@@ -184,6 +184,7 @@ async fn main() {
             None => "Hedef: tum binalar tamam".to_string(),
         };
         draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., WHITE);
+        draw_text(&format!("Ciftcilik Sv {}   Odunculuk Sv {}", level(a.farm_xp), level(a.wood_xp)), 10., 160., 20., GOLD);
 
         // decision scores: why it chose what it chose
         let mut scores = a.scores.clone();

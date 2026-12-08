@@ -95,10 +95,17 @@ pub struct Agent {
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
+    pub farm_xp: f32, pub wood_xp: f32, // skills grow with practice
     pub task: Option<Task>,
     pub moving: bool, pub flip: bool,
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
 }
+
+/// Skill level 1..=5 from accumulated practice.
+pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(5) }
+
+/// Work-time multiplier for a skill level: 10% faster per level above 1.
+pub fn skill_speed(lvl: u32) -> f32 { 1.0 / (1.0 + 0.1 * (lvl - 1) as f32) }
 
 pub struct World {
     pub map: Vec<Tile>,
@@ -138,7 +145,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, wood: 0, stone: 0, hoe: false, axe: false,
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0,
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, rng: seed | 1, last_day: 0 };
@@ -284,17 +291,39 @@ impl World {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap();
         let a = &self.agent;
-        let fast = match act {
-            Act::Till | Act::Plant | Act::Harvest => a.hoe,
-            Act::Chop | Act::Mine => a.axe,
-            _ => false,
+        let (fast, skill) = match act {
+            Act::Till | Act::Plant | Act::Harvest => (a.hoe, skill_speed(level(a.farm_xp))),
+            Act::Chop | Act::Mine => (a.axe, skill_speed(level(a.wood_xp))),
+            _ => (false, 1.0),
         };
-        Task { act, target: target.unwrap(), work: act.work_time() * if fast { 0.5 } else { 1.0 } }
+        Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } }
+    }
+
+    /// Gain practice in a skill and announce level-ups.
+    fn practice(&mut self, farming: bool) {
+        let a = &mut self.agent;
+        let xp = if farming { &mut a.farm_xp } else { &mut a.wood_xp };
+        let before = level(*xp);
+        *xp += 1.0;
+        let after = level(*xp);
+        if after > before {
+            let name = if farming { "Ciftcilik" } else { "Odunculuk" };
+            self.say(&format!("{name} seviyesi {after} oldu!"));
+        }
     }
 
     /// Apply the effect of a finished action.
     fn perform(&mut self, task: Task) {
         let t = self.tile(task.target.0, task.target.1);
+        let succeeded = match task.act {
+            Act::Harvest => self.is_ripe(t),
+            Act::Plant => t == Tile::Soil && self.agent.seeds > 0,
+            Act::Till => t == Tile::Grass,
+            Act::Chop => t == Tile::Tree,
+            Act::Mine => t == Tile::Rock,
+            _ => false,
+        };
+        if succeeded { self.practice(matches!(task.act, Act::Harvest | Act::Plant | Act::Till)); }
         match task.act {
             Act::Eat if self.agent.carrots > 0 => {
                 self.agent.carrots -= 1;
@@ -302,7 +331,10 @@ impl World {
             }
             Act::Harvest if self.is_ripe(t) => {
                 self.set(task.target, Tile::Soil);
-                let bonus = if self.rand() % 3 == 0 { 2 } else { 1 };
+                // Higher farming skill: better chance of extra seeds and carrots.
+                let lvl = level(self.agent.farm_xp);
+                let bonus = if self.rand() % 6 < 1 + lvl { 2 } else { 1 };
+                if lvl >= 4 && self.rand() % 4 == 0 { self.agent.carrots += 1; }
                 self.agent.carrots += 1;
                 self.agent.seeds += bonus;
                 self.agent.harvested += 1;
@@ -325,7 +357,7 @@ impl World {
             }
             Act::Chop if t == Tile::Tree => {
                 self.set(task.target, Tile::Grass);
-                self.agent.wood += 2;
+                self.agent.wood += if level(self.agent.wood_xp) >= 3 { 3 } else { 2 };
             }
             Act::Mine if t == Tile::Rock => {
                 self.set(task.target, Tile::Grass);
@@ -536,6 +568,19 @@ mod tests {
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..20 { w.step(0.05); }
         assert!(matches!(w.map[0], Tile::Crop { growth } if growth > 0.5));
+    }
+
+    #[test]
+    fn skills_level_up_and_speed_up_work() {
+        assert_eq!(level(0.0), 1);
+        assert_eq!(level(10.0), 2);
+        assert_eq!(level(1000.0), 5);
+        assert!(skill_speed(5) < skill_speed(1));
+        let mut w = World::new(7);
+        run_days(&mut w, 10.0);
+        println!("farm_lvl={} wood_lvl={}", level(w.agent.farm_xp), level(w.agent.wood_xp));
+        assert!(level(w.agent.farm_xp) >= 3, "farming should improve with practice");
+        assert!(level(w.agent.wood_xp) >= 2, "woodcutting should improve with practice");
     }
 
     #[test]

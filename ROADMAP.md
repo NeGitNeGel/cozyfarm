@@ -23,7 +23,7 @@ finish it fully (code + tests), then check it off here.
 - [x] Buildings: storage chest, greenhouse (winter growing); AI plans multi-step goals (GOAP-lite)
   - Note: greenhouse is abstracted as covering the whole field (winter growth at 0.5x).
 - [ ] Fence (deferred until animals exist; it has no purpose before then)
-- [ ] Skills: farming / woodcutting XP that improves speed and yield
+- [x] Skills: farming / woodcutting XP that improves speed and yield
 - [ ] Second crop type (wheat or potato) with different growth time and value
 - [ ] Animals: chicken coop, eggs as food
 - [ ] Memory: farmer remembers good spots and bad outcomes, adjusts action weights
