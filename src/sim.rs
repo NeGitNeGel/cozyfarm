@@ -22,6 +22,11 @@ pub const POND: (usize, usize, usize, usize) = (13, 17, 3, 2);
 pub const DOCK: (usize, usize) = (16, 17);
 pub const FISH_FOOD: f32 = 30.0;
 pub const MAX_HOUSE: u32 = 3;
+/// House levels plus the steel tools.
+pub const MAX_UPGRADES: u32 = MAX_HOUSE + 1;
+/// Work-time factor of the hoe and axe; steel tools are faster.
+pub const TOOL_FACTOR: f32 = 0.5;
+pub const STEEL_FACTOR: f32 = 0.4;
 /// A bigger house means a better bed: energy comes back this much faster per level.
 pub const BED_BOOST: f32 = 0.3;
 const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
@@ -61,7 +66,7 @@ pub const WINDMILL_BOOST: f32 = 1.3;
 
 /// (coins, wood, stone) to raise the house to the next level.
 pub fn upgrade_cost(lvl: u32) -> (u32, u32, u32) {
-    match lvl { 0 => (30, 8, 6), 1 => (60, 12, 10), _ => (100, 16, 14) }
+    match lvl { 0 => (30, 8, 6), 1 => (60, 12, 10), 2 => (100, 16, 14), _ => (150, 10, 12) }
 }
 
 impl Building {
@@ -161,6 +166,7 @@ pub struct Agent {
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
     pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub coins: u32, pub house_lvl: u32,
+    pub steel: bool, // steel hoe and axe, the last coin goal
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
@@ -186,6 +192,8 @@ struct Scan {
 impl Agent {
     /// Everything edible in the pantry.
     pub fn stock(&self) -> u32 { self.carrots + self.potatoes + self.eggs + self.fish }
+    /// Coin goals reached so far: house levels, then steel tools.
+    pub fn upgrades(&self) -> u32 { self.house_lvl + self.steel as u32 }
 }
 
 /// Skill level 1..=5 from accumulated practice.
@@ -247,7 +255,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, coins: 0, house_lvl: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), rng: seed | 1, last_day: 0 };
@@ -337,7 +345,7 @@ impl World {
 
     /// The house upgrade is a long goal that starts once all buildings stand.
     fn upgrade_goal(&self) -> Option<(u32, u32, u32)> {
-        (self.agent.house_lvl < MAX_HOUSE && self.day() >= 8 && self.next_building().is_none()).then(|| upgrade_cost(self.agent.house_lvl))
+        (self.agent.upgrades() < MAX_UPGRADES && self.day() >= 8 && self.next_building().is_none()).then(|| upgrade_cost(self.agent.upgrades()))
     }
 
     fn can_upgrade(&self) -> bool {
@@ -460,7 +468,7 @@ impl World {
             Act::Chop | Act::Mine => (a.axe, skill_speed(level(a.wood_xp))),
             _ => (false, 1.0),
         };
-        Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { 0.5 } else { 1.0 } * dark }
+        Task { act, target: target.unwrap(), work: act.work_time() * skill * if fast { if a.steel { STEEL_FACTOR } else { TOOL_FACTOR } } else { 1.0 } * dark }
     }
 
     pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,fish,coins,house,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander,t_fish,t_sell,t_upgrade";
@@ -475,7 +483,7 @@ impl World {
         let mut row = format!(
             "{},{},{},{:.0},{:.0},{:.0},{:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{}",
             self.last_day, season_of(self.last_day).label(), self.weather.label(), a.food, a.energy, a.health, self.min_food,
-            a.carrots, a.potatoes, a.eggs, a.fish, a.coins, a.house_lvl, a.seeds, a.potato_seeds,
+            a.carrots, a.potatoes, a.eggs, a.fish, a.coins, a.upgrades(), a.seeds, a.potato_seeds,
             a.harvested.saturating_sub(h0), self.withered.saturating_sub(w0), a.wood, a.stone,
             a.hoe as u8, a.axe as u8, buildings, self.chickens, field, level(a.farm_xp), level(a.wood_xp),
             a.faints, a.memory.hunger_scare, a.memory.rot_lessons, a.memory.fox_lessons);
@@ -646,8 +654,8 @@ impl World {
                 let c = self.upgrade_goal().unwrap();
                 let a = &mut self.agent;
                 a.coins -= c.0; a.wood -= c.1; a.stone -= c.2;
-                a.house_lvl += 1;
-                let msg = ["Evi genisletti. Yatak daha rahat.", "Eve guzel bir sundurma ekledi.", "Evi tamamladi. Artik cok rahat uyuyor."][a.house_lvl as usize - 1];
+                if a.house_lvl < MAX_HOUSE { a.house_lvl += 1; } else { a.steel = true; }
+                let msg = ["Evi genisletti. Yatak daha rahat.", "Eve guzel bir sundurma ekledi.", "Evi tamamladi. Artik cok rahat uyuyor.", "Celik capa ve balta yapti. Isler cok hizli."][a.upgrades() as usize - 1];
                 self.say(msg);
             }
             Act::Craft if self.can_craft() => {
@@ -859,10 +867,11 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(3);
+        w.u8(4);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
+        w.u32(a.steel as u32);
         w.0
     }
 
@@ -901,7 +910,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, _ => w.agent.house_lvl = v }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, _ => w.agent.steel = v != 0 }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1218,6 +1227,35 @@ mod tests {
     }
 
     #[test]
+    fn steel_tools_work_faster() {
+        let mut w = World::new(7);
+        for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+        w.time = DAY * 9.5;
+        w.agent.hoe = true; w.agent.axe = true; w.agent.house_lvl = MAX_HOUSE;
+        w.agent.coins = 150; w.agent.wood = 20; w.agent.stone = 20;
+        assert!(w.can_upgrade());
+        w.perform(Task { act: Act::Upgrade, target: HOUSE, work: 0.0 });
+        assert!(w.agent.steel && w.agent.upgrades() == MAX_UPGRADES);
+        assert!(w.upgrade_goal().is_none() && !w.can_upgrade());
+        assert_eq!(w.agent.coins, 0);
+        // tool work with steel takes less time than with the plain tools
+        let work = |steel: bool| {
+            let mut w = World::new(7);
+            for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+            w.time = DAY * 0.5;
+            w.agent.hoe = true; w.agent.axe = true; w.agent.steel = steel; w.agent.house_lvl = MAX_HOUSE;
+            w.agent.wood = 0; w.agent.stone = 99; w.agent.food = 100.0; w.agent.energy = 100.0;
+            let t = w.decide();
+            (t.act, t.work)
+        };
+        let (a1, plain) = work(false);
+        let (a2, steel) = work(true);
+        assert_eq!(a1, a2);
+        assert!(matches!(a1, Act::Till | Act::Chop | Act::Mine));
+        assert!(steel < plain);
+    }
+
+    #[test]
     fn long_run_reaches_house_upgrades() {
         let mut w = World::new(7);
         run_days(&mut w, 45.0);
@@ -1232,7 +1270,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 4 * 3)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 4 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);

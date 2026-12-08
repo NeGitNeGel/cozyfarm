@@ -306,8 +306,8 @@ async fn main() {
         };
         let goal = match world.next_building() {
             Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
-            None => match (a.house_lvl < MAX_HOUSE).then(|| upgrade_cost(a.house_lvl)) {
-                Some(c) => format!("Hedef: ev {} ({} altin, {} odun, {} tas)", a.house_lvl + 1, c.0, c.1, c.2),
+            None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
+                Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else { "celik alet".to_string() }, c.0, c.1, c.2),
                 None => "Hedef: her sey tamam".to_string(),
             },
         };
