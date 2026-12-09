@@ -272,6 +272,11 @@ pub fn hash(x: usize, y: usize) -> u32 {
     h ^ (h >> 16)
 }
 
+/// Squared distance to a tile centre: enough for nearest-tile comparisons, no sqrt.
+fn dist2(ax: f32, ay: f32, (tx, ty): (usize, usize)) -> f32 {
+    (tx as f32 + 0.5 - ax).powi(2) + (ty as f32 + 0.5 - ay).powi(2)
+}
+
 fn dist(ax: f32, ay: f32, (tx, ty): (usize, usize)) -> f32 {
     ((tx as f32 + 0.5 - ax).powi(2) + (ty as f32 + 0.5 - ay).powi(2)).sqrt()
 }
@@ -364,11 +369,11 @@ impl World {
                     Tile::Flower => Some(2),
                     Tile::Tree => Some(3),
                     Tile::Rock => Some(4),
-                    Tile::Grass if dist(house.0, house.1, (x, y)) > 2.0 => Some(5),
+                    Tile::Grass if dist2(house.0, house.1, (x, y)) > 4.0 => Some(5),
                     _ => None,
                 };
                 if let Some(i) = slot {
-                    let d = if i == 5 { dist(FIELD_ANCHOR.0, FIELD_ANCHOR.1, (x, y)) } else { dist(ax, ay, (x, y)) };
+                    let d = if i == 5 { dist2(FIELD_ANCHOR.0, FIELD_ANCHOR.1, (x, y)) } else { dist2(ax, ay, (x, y)) };
                     if d < best[i] {
                         best[i] = d;
                         let p = Some((x, y));

@@ -87,3 +87,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Ice fishing (winter casts 1.6x slower): tried, fish share rose 30.2/30.0/30.2% -> 31.7/33.0/32.8% (same casts, longer), reverted. A real fix needs a lower fish utility or a cap on casts per day, not slower casts
 - [x] Quality: late-game save test (day 45) checks coins, house, steel, honey, beds, trees, apples, crow lessons, fish xp survive a save and the loaded world keeps thriving (resume path is not identical: the current task is not saved)
 - [x] Visuals/HUD: house windows light up at night; HUD shows '(soba sonuk!)' next to wood in winter at 0 wood (render-only, not verified on a display)
+- [x] Perf: scan() compares squared distances (no sqrt per tile); output identical on 3 seeds, 60-day sim 0.08-0.09s before and after (no measurable change, kept: simpler arithmetic)
