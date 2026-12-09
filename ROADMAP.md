@@ -186,3 +186,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Apples (beyond two kept) sell at the market for 2 coins each; surplus() gets a 6th field, test extended. 3-seed CSV byte-identical (orchard bears only from year 2), full-year test green
 - [x] Quality: four-year survival test on 3 seeds (no faints, farming keeps going, orchard grows; 0.8 s)
 - [x] Visuals: winter frost vignette on the screen edges, autumn pumpkins beside the house (render-only, clippy clean, not verified on a display)
+- [x] Analyzer: per-year table (harvest/day, coins, buildings, min food). Shows seed 7 harvest 10.5/day in year 1 vs 0.6/day in year 2 (the full larder stops farming; not flagged, a possible year-2 goal sink)
