@@ -255,6 +255,9 @@ impl Agent {
 /// Highest skill level; the climb past 5 is slow so progression lasts the whole run.
 pub const MAX_LEVEL: u32 = 10;
 
+/// Food from a mushroom found while foraging in autumn.
+const MUSHROOM_FOOD: f32 = 12.0;
+
 /// Coins per fish at the market; a practiced angler picks the best ones.
 pub fn fish_price(lvl: u32) -> u32 { 3 + lvl / 3 }
 
@@ -760,6 +763,10 @@ impl World {
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
+                // In autumn mushrooms grow among the flowers: a quick snack on the spot.
+                if self.season() == Season::Autumn && self.rand().is_multiple_of(3) {
+                    self.agent.food = (self.agent.food + MUSHROOM_FOOD).min(100.0);
+                }
                 // Wild flowers sometimes hide a potato seed.
                 if self.rand().is_multiple_of(4) {
                     if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Yabani bir patates tohumu buldu!"); }
@@ -2297,5 +2304,24 @@ mod tests {
         w.agent.health = 50.0;
         w.step(10.0);
         assert!(w.agent.health > 50.0 && w.agent.faints == 0);
+    }
+
+    #[test]
+    fn autumn_foraging_finds_mushrooms() {
+        let eaten = |day: u32| {
+            let mut w = World::new(3);
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            let mut gain = 0.0;
+            for k in 0..60 {
+                w.agent.food = 50.0;
+                let target = (10 + k % 20, 10);
+                w.map[target.1 * MAP_W + target.0] = Tile::Flower;
+                w.perform(Task { act: Act::Forage, target, work: 0.0 });
+                gain += w.agent.food - 50.0;
+            }
+            gain
+        };
+        assert!(eaten(3 * SEASON_DAYS - 2) > 100.0, "autumn forage yields mushrooms");
+        assert_eq!(eaten(2), 0.0);
     }
 }
