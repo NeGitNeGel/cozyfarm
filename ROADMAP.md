@@ -104,3 +104,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, second pass)
 - [x] Golden fish: from fishing level 3, 1 cast in 20 lands a golden fish worth 12 coins; counted and saved (extension field 12, old saves load). 60-day sims: 12/12/22 catches, no new analyzer findings (fish time 30.2/29.0/30.8% -> 30.6/29.3/31.4%)
+- [x] Perf: decide() scores into a fixed array and reuses the HUD score Vec (no per-decision allocations); 3-seed analyzer output byte-identical, binary 1028504 -> 1028568 bytes (neutral)

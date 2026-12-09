@@ -531,7 +531,7 @@ impl World {
         let bed = self.next_bed().or(self.next_path());
         let (pick, sapling) = (self.ripe_apple(), self.next_sapling());
 
-        let mut opts: Vec<Candidate> = vec![
+        let mut opts: [Candidate; 17] = [
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             (Act::Sleep, tired * tired * 1.2 + night * tired * 0.9, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
@@ -564,7 +564,8 @@ impl World {
         // Winter: no new fields.
         if winter { for o in opts.iter_mut().filter(|o| o.0 == Act::Till) { o.1 = 0.0; } }
 
-        self.agent.scores = opts.iter().map(|o| (o.0, o.1)).collect();
+        self.agent.scores.clear();
+        self.agent.scores.extend(opts.iter().map(|o| (o.0, o.1)));
         let (act, _, target) = opts.into_iter()
             .filter(|o| o.2.is_some())
             .max_by(|a, b| a.1.total_cmp(&b.1))
