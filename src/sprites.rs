@@ -249,3 +249,27 @@ pub const SCARECROW: [&str; 16] = [
     ".yyyoHkkkkHoyyy.", "...o..kkkk..o...", "......okko......", ".......w........",
     ".......w........", ".......w........", ".......w........", "......www.......",
 ];
+
+/// Young apple tree.
+pub const SAPLING: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "......oo.oo.....", ".....olgoglo....", ".....olllgGo....",
+    "......ogGGo.....", ".......o4o......", ".......o4o......", ".......o4o......",
+    "......oo4oo.....", "................", "................", "................",
+];
+
+/// Apple tree without fruit.
+pub const APPLE_TREE: [&str; 16] = [
+    "................", "....oooooo......", "..ooglllgggoo...", ".oglllgggggGGo..",
+    ".ogllgggggggGGo.", "ogglggggglgggGo.", "oggggglgggggGGo.", ".oGgggggggGGGo..",
+    "..oGGggggGGGo...", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
+    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
+];
+
+/// Apple tree heavy with ripe fruit.
+pub const APPLE_RIPE: [&str; 16] = [
+    "................", "....oooooo......", "..ooglllgbgoo...", ".ogbllgggggGGo..",
+    ".ogllggbggggGGo.", "ogglggggglgbgGo.", "obggggbgggggGGo.", ".oGgggggggbGGo..",
+    "..oGGgbggGGGGo..", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
+    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
+];
