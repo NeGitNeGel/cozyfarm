@@ -175,3 +175,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: until the scarecrow stands (day 10+), two crows hop and peck around the field on dry mornings (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that decision scores stay finite (0..=3) and the event log stays at six lines over 20 days (no behaviour change)
 - [x] Visuals: in storms trees, apple trees and the scarecrow sway one pixel in the wind (render-only, clippy clean, not verified on a display)
+- [x] Visuals: a heart floats up from the dog when it sits beside the standing farmer (render-only, clippy clean, not verified on a display)

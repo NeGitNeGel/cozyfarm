@@ -411,6 +411,15 @@ async fn main() {
             let bob = if running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
             draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + HUD_H - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
             draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + HUD_H - cam_y - bob, dog_flip);
+            // a little heart floats up when the dog has caught up with the farmer and they both stand still
+            if !running && !a.moving && !sleeping_inside {
+                let age = (get_time() as f32 * 0.5).fract();
+                let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + HUD_H - cam_y - age * 0.6 * ts);
+                let c = Color::new(0.95, 0.3, 0.4, 1.0 - age);
+                draw_circle(hx - scale, hy, scale * 1.2, c);
+                draw_circle(hx + scale, hy, scale * 1.2, c);
+                draw_triangle(vec2(hx - 2.2 * scale, hy + 0.4 * scale), vec2(hx + 2.2 * scale, hy + 0.4 * scale), vec2(hx, hy + 2.8 * scale), c);
+            }
         }
 
         // while the farmer sleeps, little z's float up from the chimney side of the house
