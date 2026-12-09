@@ -1081,6 +1081,23 @@ async fn main() {
                 draw_line(x, y, x + scale * 2.5, y - flap, scale * 0.7, c);
             }
         }
+        // autumn: a V of geese crosses the sky now and then by day
+        if world.season() == Season::Autumn && dark < 0.3 && world.weather == Weather::Sunny {
+            let t = get_time() as f32;
+            let cyc = (t / 45.0).fract();
+            if cyc < 0.5 {
+                let hx = cyc * 2.0 * (screen_width() + 200.0) - 100.0;
+                for i in 0..7i32 {
+                    let k = (i + 1) / 2;
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    let (x, y) = (hx - k as f32 * 9.0 * scale, wy + wh * 0.18 + k as f32 * 4.0 * scale * side);
+                    let flap = if (t * 6.0 + i as f32).sin() > 0.0 { scale } else { -scale * 0.5 };
+                    let c = Color::new(0.25, 0.22, 0.2, 0.85);
+                    draw_line(x, y, x - scale * 2.0, y - flap, scale * 0.6, c);
+                    draw_line(x, y, x - scale * 2.0, y + flap, scale * 0.6, c);
+                }
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
