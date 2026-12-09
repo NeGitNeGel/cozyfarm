@@ -70,6 +70,8 @@ pub const HONEY_PRICE: u32 = 5;
 /// Rare golden catch: from this fishing level, 1 cast in 20 pays a purse of coins.
 const GOLDEN_FISH_LEVEL: u32 = 3;
 const GOLDEN_FISH_COINS: u32 = 12;
+/// Awake energy drains this much faster in rain or snow.
+const WET_DRAIN: f32 = 1.25;
 /// First day crows threaten the field.
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
@@ -948,11 +950,13 @@ impl World {
         // Needs
         let winter = self.season() == Season::Winter;
         let cold = if winter { 1.3 } else { 1.0 };
+        // Working in rain or snow is tiring.
+        let wet = if matches!(self.weather, Weather::Rain | Weather::Snow) { WET_DRAIN } else { 1.0 };
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
         let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
         if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32 + GARDEN_BOOST * a.beds as f32 / MAX_BEDS as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
-        else { a.energy = (a.energy - dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
+        else { a.energy = (a.energy - wet * dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
         if a.health <= 0.0 {
             a.faints += 1; a.health = 40.0; a.food = 30.0; a.energy = 50.0; a.task = None;
@@ -1655,6 +1659,22 @@ mod tests {
         assert_eq!(w.season(), Season::Winter);
         w.decide();
         assert_eq!(w.agent.scores.iter().find(|s| s.0 == Act::Plant).unwrap().1, 0.0, "no planting in winter without a greenhouse");
+    }
+
+    #[test]
+    fn rain_and_snow_tire_the_farmer() {
+        let drain = |wx: Weather| {
+            let mut w = World::new(1);
+            w.last_day = w.day();
+            w.weather = wx;
+            w.time = DAY * 0.3;
+            w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+            w.agent.energy = 80.0;
+            for _ in 0..200 { w.step(0.05); }
+            80.0 - w.agent.energy
+        };
+        let (sun, rain, snow) = (drain(Weather::Sunny), drain(Weather::Rain), drain(Weather::Snow));
+        assert!(rain > sun * 1.2 && snow > sun * 1.2, "sun {sun} rain {rain} snow {snow}");
     }
 
     #[test]
