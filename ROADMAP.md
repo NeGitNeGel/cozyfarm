@@ -154,3 +154,5 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: the farmer's breath puffs in winter, dew sparkles on the grass on sunny mornings (render-only, clippy clean, not verified on a display; binary 966,920 -> 967,832 B)
 - [x] HUD: a sun (day) / crescent moon (night) rides the day clock instead of a gold bar (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that a built market sells nothing once every coin goal is done (1 new test)
+- [x] Visuals: three bats flutter across the sky at dusk and dawn on mild evenings (render-only, clippy clean, not verified on a display)
+- [x] Quality: test for the eating order (perishables first, potatoes when starving)

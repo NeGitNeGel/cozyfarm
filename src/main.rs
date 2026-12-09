@@ -717,6 +717,21 @@ async fn main() {
                 draw_rectangle(x, y, scale * 0.8, scale * 0.8, Color::new(1.0, 1.0, 0.9, 0.8 * blink));
             }
         }
+        // bats flutter across the sky at dusk and dawn on mild evenings
+        let ph = world.phase();
+        if ((0.76..0.88).contains(&ph) || (0.12..0.22).contains(&ph)) && world.season() != Season::Winter && !world.raining_now() {
+            let t = get_time() as f32;
+            for i in 0..3 {
+                let h = hash(i, 29) as f32;
+                let x = (t * (30.0 + h % 20.0) + h * 7.0).rem_euclid(screen_width() + 40.0) - 20.0;
+                let y = wy + wh * 0.25 + (h % 50.0) + (t * 3.0 + h).sin() * 14.0;
+                let flap = (t * 14.0 + h).sin() * 2.0 * scale / 2.0;
+                let c = Color::new(0.08, 0.06, 0.12, 0.9);
+                draw_circle(x, y, scale * 0.8, c);
+                draw_triangle(vec2(x - 1.0, y), vec2(x - 5.0 * scale / 2.0, y - flap), vec2(x - 2.0, y + 2.0), c);
+                draw_triangle(vec2(x + 1.0, y), vec2(x + 5.0 * scale / 2.0, y - flap), vec2(x + 2.0, y + 2.0), c);
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;

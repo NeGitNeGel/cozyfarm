@@ -2246,4 +2246,17 @@ mod tests {
         let sell = w.agent.scores.iter().find(|s| s.0 == Act::Sell).unwrap().1;
         assert_eq!(sell, 0.0, "nothing to save for, nothing to sell");
     }
+    /// A well-fed farmer eats perishables (fish, eggs, apples) before stored crops; a starving one takes potatoes.
+    #[test]
+    fn eating_order_spends_perishables_first() {
+        let mut w = World::new(1);
+        w.agent.fish = 2; w.agent.eggs = 2; w.agent.apples = 2; w.agent.carrots = 5; w.agent.potatoes = 5;
+        w.agent.food = 60.0;
+        for _ in 0..6 { w.agent.food = 60.0; w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 }); }
+        assert_eq!((w.agent.fish, w.agent.eggs, w.agent.apples), (0, 0, 0));
+        assert_eq!((w.agent.carrots, w.agent.potatoes), (5, 5), "crops untouched while perishables last");
+        w.agent.food = 20.0;
+        w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
+        assert_eq!(w.agent.potatoes, 4, "starving: the filling potato goes first");
+    }
 }
