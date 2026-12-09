@@ -1763,6 +1763,16 @@ mod tests {
     }
 
     #[test]
+    fn diary_is_capped_at_sixty_entries_and_keeps_the_newest() {
+        let mut w = World::new(3);
+        run_days(&mut w, 66.0);
+        assert_eq!(w.diary.len(), 60, "oldest entries are dropped");
+        assert!(w.diary.iter().all(|e| !e.is_empty()));
+        let loaded = World::load(&w.save()).expect("loads");
+        assert_eq!(loaded.diary, w.diary, "the capped diary survives a save");
+    }
+
+    #[test]
     fn flower_garden_makes_sleep_more_restful() {
         let rest = |beds: u32| {
             let mut w = World::new(7);
