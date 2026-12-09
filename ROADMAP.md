@@ -167,3 +167,4 @@ finish it fully (code + tests), then check it off here.
 - [x] HUD: season countdown "Kis (3)" in the top line, from a tested season_days_left() helper (render-only part not verified on a display)
 - [x] Visuals: chickens roam less as dusk falls and huddle by the coop door at night (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that chop/mine stop scoring at 20 wood/stone but keep scoring below (1 new test, no behaviour change)
+- [x] Visuals: puddles gleam on grass tiles while it rains (render-only, clippy clean, not verified on a display)

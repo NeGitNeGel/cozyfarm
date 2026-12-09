@@ -471,6 +471,17 @@ async fn main() {
             }
         }
 
+        // puddles gleam on the ground while it rains
+        if world.raining_now() {
+            for i in 0..14 {
+                let (tx, ty) = (hash(i, 61) as usize % MAP_W, hash(i, 67) as usize % MAP_H);
+                if world.tile(tx, ty) != Tile::Grass { continue; }
+                let (px, py) = ((tx as f32 + 0.5) * ts - cam_x, (ty as f32 + 0.7) * ts + HUD_H - cam_y);
+                draw_ellipse(px, py, 0.3 * ts, 0.11 * ts, 0.0, Color::new(0.55, 0.7, 0.9, 0.4));
+                draw_ellipse(px - 0.08 * ts, py - 0.02 * ts, 0.1 * ts, 0.03 * ts, 0.0, Color::new(0.9, 0.95, 1.0, 0.45));
+            }
+        }
+
         // rain splashes: tiny rings pop up on random ground tiles and fade
         if world.raining_now() {
             let t = get_time() as f32;
