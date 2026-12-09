@@ -53,7 +53,7 @@ const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade ove
 const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
 const S_PATH: usize = 34; const S_DOG: usize = 35;
 /// Garden decor bought after the weathervane, in DECOR order: bench, birdhouse, fountain, statue.
-const S_DECOR: usize = 36;
+const S_DECOR: usize = 36; const S_BARN: usize = 40; const S_COW: usize = 41;
 const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
@@ -221,6 +221,7 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
         Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
             Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else if !a.flag { "bayrak".to_string() } else if !a.vane { "yelkovan".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
+            None if a.upgrades() >= MAX_UPGRADES => format!("Hedef: koy meydanina bagis ({} altin, {} kez verdi)", DONATION, a.donations),
             None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve agaci {}/{} (2 odun)", a.trees, MAX_TREES),
             None => "Hedef: her sey tamam".to_string(),
         },
@@ -242,8 +243,7 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
         draw_circle(mx, my, 5., GOLD);
     }
     // coin goal progress: fills as coins approach the price of the next house/tool/flag goal
-    if world.next_building().is_none() && a.upgrades() < MAX_UPGRADES {
-        let price = upgrade_cost(a.upgrades()).0;
+    if let Some(price) = world.upgrade_goal().map(|c| c.0) {
         draw_rectangle(560., 174., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
         draw_rectangle(560., 174., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
         draw_text(format!("{}/{} altin", a.coins, price), 746., 182., 16., GOLD);
@@ -420,6 +420,7 @@ async fn main() {
                         if world.season() == Season::Winter { draw_rectangle(px, py, ts, ts, Color::new(0.88, 0.95, 1.0, 0.6)); }
                     }
                     Tile::Beehive => { draw(S_GRASS, px, py, false); draw(S_BEEHIVE, px, py, false); }
+                    Tile::Barn => { draw(S_GRASS, px, py, false); draw(S_BARN, px, py, false); }
                     Tile::Garden => { draw(S_GRASS, px, py, false); draw(S_GARDEN, px, py, false); }
                     Tile::Scarecrow => { draw(S_GRASS, px, py, false); draw(S_SCARECROW, px + gust(x, y), py, false); }
                     Tile::Path => { draw(S_GRASS, px, py, false); draw(S_PATH, px, py, false); }
@@ -455,6 +456,14 @@ async fn main() {
             if i == 2 && world.season() != Season::Winter && (get_time() * 3.0).fract() < 0.5 {
                 draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
             }
+        }
+
+        // the cow grazes beside the barn by day (render-only); in winter she stays inside
+        if world.has(Building::Barn) && world.season() != Season::Winter && darkness(world.phase()) < 0.5 {
+            let (bx, by) = Building::Barn.site();
+            let t = world.time as f32 * 0.15;
+            let ox = (t.sin() * 0.8 + 1.1) * ts;
+            draw(S_COW, bx as f32 * ts + ox - cam_x, by as f32 * ts + hud_h + 0.2 * ts - cam_y, t.cos() < 0.0);
         }
 
         // chickens peck around the coop
@@ -1323,7 +1332,8 @@ mod tests {
     #[test]
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
-        assert_eq!(sheet.len(), S_DECOR + DECOR.len(), "the decor sprites must be the last ones");
+        assert_eq!(S_BARN, S_DECOR + DECOR.len());
+        assert_eq!(sheet.len(), S_COW + 1, "the cow must be the last sprite");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }

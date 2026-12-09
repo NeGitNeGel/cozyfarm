@@ -21,7 +21,10 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 2.10 Analyzer: variety score, coin-goal days, orders/meals/decor, finding for idle coins and for a year-2 stall
   - Result (seeds 7/1/42, 60 days): year-2 harvest/day 0.6/0.8/0.5 -> 21.4/24.5/21.8; last coin goal day 21 -> 50/51/48;
     late-game fish 24% -> 8-12%, forage 17% -> <5%; min food 23 -> 14 (no faints); old baseline now flags "228 coins unspent"
-- [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.6 barn + cow, 2.8 evening crafts
+- [x] 2.6 Barn (day 29, 16 wood, 12 stone) east of the coop; its cow adds a cheese to the kitchen every other day outside winter (new sprites, tile 23)
+- [x] Endless coin sink after the statue: gifts of 300 coins to the village square (`donations`, HUD goal, save field 21).
+  Seeds 7/1/42: no findings (the idle-coin finding was back with the barn alone: 161/209 coins idle after day 49); goals now reached every 3-4 days to day 60
+- [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.8 evening crafts
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map

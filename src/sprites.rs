@@ -367,12 +367,50 @@ pub const STATUE: [&str; 16] = [
     "...ooooooooooo..",
 ];
 
+pub const BARN: [&str; 16] = [
+    "......oooo......",
+    "....ookkkkoo....",
+    "..ookkkkkkkkoo..",
+    ".okkkkkkkkkkkko.",
+    "okkkkkKKKKkkkkko",
+    "oooooooooooooooo",
+    ".obbbbbbbbbbbbo.",
+    ".obWWbbbbbbWWbo.",
+    ".obWWbbbbbbWWbo.",
+    ".obbbboooobbbbo.",
+    ".obbbboWWobbbbo.",
+    ".obbbbowwobbbbo.",
+    ".obbbbowwobbbbo.",
+    ".obbbbowwobbbbo.",
+    ".oooooooooooooo.",
+    "................",
+];
+
+pub const COW: [&str; 16] = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "..oo............",
+    ".oqqo.oooooooo..",
+    ".oqeqoqqqqeeqqo.",
+    "oqqqqoqeeqqqqqqo",
+    "orrqoqqqqqqeeqqo",
+    ".oooqqqqqqqqqqqo",
+    "....oqeeqqqqqqo.",
+    "....oqoooooooqo.",
+    "....oqo.....oqo.",
+    "....oeo.....oeo.",
+    "....ooo.....ooo.",
+];
+
 pub fn sheet() -> Vec<Vec<&'static str>> {
     vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
         farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
-        BENCH.to_vec(), BIRDHOUSE.to_vec(), FOUNTAIN.to_vec(), STATUE.to_vec(),
+        BENCH.to_vec(), BIRDHOUSE.to_vec(), FOUNTAIN.to_vec(), STATUE.to_vec(), BARN.to_vec(), COW.to_vec(),
     ]
 }
 
