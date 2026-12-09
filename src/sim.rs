@@ -2085,4 +2085,18 @@ mod tests {
         let full = w.field_goal();
         assert!(open > some && some > full && full == 12, "{open} {some} {full}");
     }
+    #[test]
+    fn fishing_needs_light_calm_and_room_in_the_basket() {
+        let score = |setup: &dyn Fn(&mut World)| {
+            let mut w = World::new(1);
+            w.last_day = w.day(); w.time = DAY * 0.4; w.agent.food = 90.0; w.agent.energy = 90.0;
+            setup(&mut w);
+            w.decide();
+            w.agent.scores.iter().find(|s| s.0 == Act::Fish).unwrap().1
+        };
+        assert!(score(&|_| {}) > 0.0, "daytime fishing is on");
+        assert_eq!(score(&|w| w.time = DAY * 0.95), 0.0, "no fishing in the dark without a lantern");
+        assert!(score(&|w| { w.time = DAY * 0.95; w.set(Building::Lantern.site(), Tile::Lantern); }) > 0.0, "a lantern allows night fishing");
+        assert_eq!(score(&|w| w.agent.fish = 6), 0.0, "a full basket stops fishing");
+    }
 }

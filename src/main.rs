@@ -319,6 +319,17 @@ async fn main() {
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             // working (digging, chopping, casting) is a quick up-and-down bob
             let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
+            // work debris at the target tile: dirt, wood chips, stone dust or water drops
+            if let (true, Some(task)) = (busy, a.task) {
+                let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
+                let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + HUD_H - cam_y);
+                let t = get_time() as f32 * 3.0;
+                for i in 0..4 {
+                    let f = (t + i as f32 * 0.25).fract();
+                    let dir = if i % 2 == 0 { 1.0 } else { -1.0 } * (0.4 + (i / 2) as f32 * 0.5);
+                    draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
+                }
+            }
             let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
             draw(S_FARMER + frame, fx, fy - bob, a.flip);
         }

@@ -132,3 +132,5 @@ finish it fully (code + tests), then check it off here.
 - [x] HUD: gold progress bar (coins / price of the next coin goal) beside the day clock once all buildings stand (render-only, builds clean, not verified on a display)
 - [ ] Drought (heat-wave days slow crops 0.8x without a well): tried, 3-seed analyzer output byte-identical (the well stands before the first summer heat wave matters), reverted
 - [x] Visuals: shooting stars streak across clear night skies (render-only, clippy and build clean, not verified on a display)
+- [x] Visuals: work debris (dirt, wood chips, stone dust, water drops) flies from the target tile while the farmer works (render-only, clippy clean, not verified on a display)
+- [x] Quality: test for fishing rules (no night fishing without a lantern, lantern allows it, full basket stops it)
