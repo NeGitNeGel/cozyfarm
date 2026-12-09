@@ -120,3 +120,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: clippy clean (manual is_multiple_of)
 - [x] Visuals/HUD: heat haze veil on heat-wave days, confetti all day at the harvest festival, HUD tag SICAK DALGASI / HASAT SENLIGI (render-only, compile-checked, not verified on a display; binary 1,029,608 -> 1,031,272 B)
 - [x] Storm damage: each storm day flattens one growing crop (`storm_losses`, test); seed 42 min food 26/42/49/54 -> 26/41/37/51 (autumn dips as storms hit), no findings, no faints. Not saved (counter only)
+- [x] Perf/quality: crow raids and storms share crop_count()/flatten_crop() (no per-night Vec of crop indices, duplicate code removed); 3-seed analyzer output byte-identical

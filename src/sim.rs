@@ -858,12 +858,21 @@ impl World {
         (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
     }
 
+    fn crop_count(&self) -> usize { self.count(|t| matches!(t, Tile::Crop { .. })) }
+
+    /// Turn the `n`-th crop (in map order) back into bare soil, without allocating a list of crops.
+    fn flatten_crop(&mut self, n: usize) {
+        if let Some(idx) = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).nth(n) {
+            self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
+        }
+    }
+
     /// A storm flattens one growing crop.
     fn storm_damage(&mut self) {
-        let crops: Vec<usize> = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).collect();
-        if crops.is_empty() { return; }
-        let idx = crops[self.rand() as usize % crops.len()];
-        self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
+        let n = self.crop_count();
+        if n == 0 { return; }
+        let pick = self.rand() as usize % n;
+        self.flatten_crop(pick);
         self.storm_losses += 1;
         self.say("Firtina bir ekini yatirdi.");
     }
@@ -871,10 +880,10 @@ impl World {
     /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
     fn raid_crows(&mut self) {
         if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
-        let crops: Vec<usize> = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).collect();
-        if crops.is_empty() || self.rand().is_multiple_of(2) { return; }
-        let idx = crops[self.rand() as usize % crops.len()];
-        self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
+        let n = self.crop_count();
+        if n == 0 || self.rand().is_multiple_of(2) { return; }
+        let pick = self.rand() as usize % n;
+        self.flatten_crop(pick);
         self.crow_losses += 1;
         self.agent.memory.crow_lessons += 1;
         self.say("Bir karga ekini yedi.");
