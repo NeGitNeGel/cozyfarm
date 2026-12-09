@@ -1273,7 +1273,7 @@ async fn main() {
             if feedback::available() && feedback::consent() == 1 { feedback::send(&row); }
         }
         if !world.new_events.is_empty() {
-            let lines = world.new_events.drain(..).collect::<Vec<_>>().join("
+            let lines = std::mem::take(&mut world.new_events).join("
 ");
             if platform::FILES { append(&format!("{LOG_DIR}/events.log"), &lines); }
         }
