@@ -143,6 +143,22 @@ fn draw_minimap(world: &World) {
     draw_rectangle(ox + world.agent.x * 2.0 - 1.0, oy + world.agent.y * 2.0 - 1.0, 4.0, 4.0, blink);
 }
 
+/// The four best-scoring actions, best first (ties keep decision order); no allocation, runs every frame.
+fn top_scores(scores: &[(Act, f32)]) -> [Option<&(Act, f32)>; 4] {
+    let mut top: [Option<&(Act, f32)>; 4] = [None; 4];
+    for e in scores {
+        let (mut cur, mut bumped) = (e, false);
+        for slot in top.iter_mut() {
+            // the new entry goes behind equal scores (it is later in decision order); a bumped one goes before them
+            match slot {
+                Some(o) if o.1 > cur.1 || (!bumped && o.1 == cur.1) => {}
+                _ => { bumped = true; match slot.replace(cur) { Some(p) => cur = p, None => break } }
+            }
+        }
+    }
+    top
+}
+
 fn draw_hud(world: &World, speed: f32, paused: bool) {
     let a = &world.agent;
     draw_rectangle(0., 0., screen_width(), HUD_H, Color::from_rgba(40, 30, 35, 255));
@@ -201,10 +217,9 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
         10., 180., 18., GRAY);
 
     // decision scores: why it chose what it chose
-    let mut scores: Vec<&(Act, f32)> = a.scores.iter().collect();
-    scores.sort_by(|x, y| y.1.total_cmp(&x.1));
+    let top = top_scores(&a.scores);
     draw_text("Karar puanlari:", 260., 48., 18., GRAY);
-    for (i, (act, s)) in scores.iter().take(4).enumerate() {
+    for (i, (act, s)) in top.iter().flatten().enumerate() {
         let c = if i == 0 { YELLOW } else { LIGHTGRAY };
         draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 68. + i as f32 * 18., 18., c);
     }
@@ -1018,6 +1033,17 @@ mod tests {
     }
 
     /// Every tile kind has a minimap colour that is opaque.
+    #[test]
+    fn top_scores_match_a_stable_sort() {
+        let v: Vec<(Act, f32)> = ALL_ACTS.iter().enumerate().map(|(i, &a)| (a, ((i * 7) % 5) as f32 * 0.1)).collect();
+        let mut sorted: Vec<&(Act, f32)> = v.iter().collect();
+        sorted.sort_by(|x, y| y.1.total_cmp(&x.1));
+        let got: Vec<_> = top_scores(&v).iter().flatten().map(|e| e.0).collect();
+        let want: Vec<_> = sorted.iter().take(4).map(|e| e.0).collect();
+        assert_eq!(got, want);
+        assert_eq!(top_scores(&v[..2]).iter().flatten().count(), 2);
+    }
+
     #[test]
     fn minimap_colours_are_opaque() {
         for t in [Tile::Grass, Tile::Soil, Tile::Tree, Tile::Rock, Tile::Pond, Tile::Path, Tile::Fence, Tile::House, Tile::Apple { ripe: true }] {
