@@ -517,6 +517,31 @@ async fn main() {
             }
         }
 
+        // winter frost creeps in from the screen edges, thickest at night
+        if world.season() == Season::Winter {
+            let a = 0.10 + darkness(world.phase()) * 0.12;
+            for i in 0..8 {
+                let k = i as f32 / 8.0;
+                let c = Color::new(0.85, 0.93, 1.0, a * (1.0 - k));
+                let d = 3.0 + i as f32 * 5.0 * scale.max(1.0) * 0.5;
+                draw_rectangle(0., wy, d, wh, c);
+                draw_rectangle(screen_width() - d, wy, d, wh, c);
+                draw_rectangle(0., wy, screen_width(), d, c);
+                draw_rectangle(0., screen_height() - d, screen_width(), d, c);
+            }
+        }
+
+        // autumn pumpkins ripen beside the house, with a little stem
+        if world.season() == Season::Autumn {
+            for i in 0..3 {
+                let (px, py) = (HOUSE.0 as f32 - 1.6 + i as f32 * 0.55, HOUSE.1 as f32 + 1.15 + (i % 2) as f32 * 0.12);
+                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                draw_ellipse(sx, sy, 3.2 * scale, 2.6 * scale, 0.0, Color::new(0.95, 0.5, 0.1, 1.0));
+                draw_ellipse(sx, sy, 1.4 * scale, 2.6 * scale, 0.0, Color::new(0.8, 0.38, 0.05, 1.0));
+                draw_rectangle(sx - 0.5 * scale, sy - 3.6 * scale, scale, 1.4 * scale, Color::new(0.25, 0.5, 0.15, 1.0));
+            }
+        }
+
         // puddles gleam on the ground while it rains
         if world.raining_now() {
             for i in 0..14 {
