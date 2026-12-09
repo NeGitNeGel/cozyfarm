@@ -471,13 +471,14 @@ impl World {
     }
 
     /// Food the farmer can sell: crops beyond a safe reserve, plus most eggs and fish
-    /// (they spoil); honey is never eaten, so all of it is for sale. Returns (carrots, potatoes, eggs, fish, honey).
-    fn surplus(&self) -> (u32, u32, u32, u32, u32) {
+    /// (they spoil); honey is never eaten, so all of it is for sale. Apples (picked in autumn, they spoil) sell beyond two kept for the table.
+    /// Returns (carrots, potatoes, eggs, fish, honey, apples).
+    fn surplus(&self) -> (u32, u32, u32, u32, u32, u32) {
         let a = &self.agent;
         let keep = 30 + (a.memory.hunger_scare * 20.0) as u32;
         let crops = (a.carrots + a.potatoes).saturating_sub(keep);
         let (c, p) = (crops.min(a.carrots), (crops - crops.min(a.carrots)).min(a.potatoes));
-        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2), a.honey)
+        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2), a.honey, a.apples.saturating_sub(2))
     }
 
     /// The field grows as the farmer gets more experienced.
@@ -573,7 +574,7 @@ impl World {
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h, ap) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h + ap >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
             (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
@@ -797,11 +798,11 @@ impl World {
                 }
             }
             Act::Sell => {
-                let (c, p, e, f, h) = self.surplus();
-                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE;
+                let (c, p, e, f, h, ap) = self.surplus();
+                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2;
                 let earned = if self.trader_today() { earned * 3 / 2 } else { earned };
                 let a = &mut self.agent;
-                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap;
                 a.coins += earned;
                 if earned >= 10 { self.say(&format!("Pazarda {earned} altin kazandi.")); }
             }
@@ -2009,9 +2010,14 @@ mod tests {
         let mut w = World::new(1);
         w.agent.carrots = 25; w.agent.potatoes = 10; w.agent.eggs = 5; w.agent.fish = 4; w.agent.honey = 3;
         // 35 crops, 30 kept: 5 for sale, carrots first.
-        assert_eq!(w.surplus(), (5, 0, 2, 2, 3));
+        assert_eq!(w.surplus(), (5, 0, 2, 2, 3, 0));
+        w.agent.apples = 6; // two stay on the table
+        assert_eq!(w.surplus().5, 4);
+        w.agent.apples = 1;
+        assert_eq!(w.surplus().5, 0);
+        w.agent.apples = 0;
         w.agent.memory.hunger_scare = 0.4; // a scared farmer keeps 38
-        assert_eq!(w.surplus(), (0, 0, 2, 2, 3));
+        assert_eq!(w.surplus(), (0, 0, 2, 2, 3, 0));
         w.agent.carrots = 40; w.agent.potatoes = 10; w.agent.memory.hunger_scare = 0.0;
         assert_eq!(w.surplus().0 + w.surplus().1, 20);
     }

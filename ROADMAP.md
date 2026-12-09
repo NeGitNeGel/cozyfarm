@@ -183,3 +183,4 @@ finish it fully (code + tests), then check it off here.
 ## Next (auto run 2026-12-09, eighth session)
 - [x] Visuals: bats flit across summer/autumn dusk skies, dew glitters on the grass at dawn (render-only, clippy clean, not verified on a display)
 - [x] HUD: whole-map minimap (2 px per tile, blinking farmer dot) in the HUD corner on wide windows (render-only, clippy clean, not verified on a display)
+- [x] Apples (beyond two kept) sell at the market for 2 coins each; surplus() gets a 6th field, test extended. 3-seed CSV byte-identical (orchard bears only from year 2), full-year test green
