@@ -113,9 +113,40 @@ fn append(path: &str, line: &str) {
 }
 
 /// Top panel: clock, needs bars, inventory, goal, memory, decision scores and the event log.
+/// One minimap pixel colour per tile kind.
+fn minimap_color(t: Tile) -> Color {
+    match t {
+        Tile::Grass | Tile::Flower => Color::from_rgba(70, 120, 60, 255),
+        Tile::Soil => Color::from_rgba(120, 85, 50, 255),
+        Tile::Crop { .. } => Color::from_rgba(150, 190, 60, 255),
+        Tile::Tree | Tile::Sapling | Tile::Apple { .. } => Color::from_rgba(30, 80, 40, 255),
+        Tile::Rock => Color::from_rgba(130, 130, 135, 255),
+        Tile::Pond => Color::from_rgba(60, 110, 190, 255),
+        Tile::Path => Color::from_rgba(170, 160, 140, 255),
+        Tile::Fence | Tile::Garden => Color::from_rgba(150, 110, 70, 255),
+        _ => Color::from_rgba(210, 90, 70, 255), // buildings
+    }
+}
+
+/// Tiny whole-map overview in the HUD's top-right corner (2 px per tile); the farmer is a white dot.
+fn draw_minimap(world: &World) {
+    let (w, h) = (MAP_W as f32 * 2.0, MAP_H as f32 * 2.0);
+    if screen_width() < 1150.0 + w { return; } // the HUD text runs about 1100 px wide
+    let (ox, oy) = (screen_width() - w - 10.0, 8.0);
+    draw_rectangle(ox - 2.0, oy - 2.0, w + 4.0, h + 4.0, Color::from_rgba(15, 10, 15, 255));
+    for y in 0..MAP_H {
+        for x in 0..MAP_W {
+            draw_rectangle(ox + x as f32 * 2.0, oy + y as f32 * 2.0, 2.0, 2.0, minimap_color(world.tile(x, y)));
+        }
+    }
+    let blink = if (get_time() * 2.0) as i64 % 2 == 0 { WHITE } else { YELLOW };
+    draw_rectangle(ox + world.agent.x * 2.0 - 1.0, oy + world.agent.y * 2.0 - 1.0, 4.0, 4.0, blink);
+}
+
 fn draw_hud(world: &World, speed: f32, paused: bool) {
     let a = &world.agent;
     draw_rectangle(0., 0., screen_width(), HUD_H, Color::from_rgba(40, 30, 35, 255));
+    draw_minimap(world);
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
