@@ -138,3 +138,5 @@ finish it fully (code + tests), then check it off here.
 ## Next (auto run 2026-12-09, seventh session)
 - [x] Visuals: a rainbow arches over the field when the sun returns after rain (fades over 0.3 day), a snowman stands by the house all winter (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that 60 days of daily CSV rows keep the header width, needs inside 0..=100 and action time ~1 day (no behaviour change)
+- [x] Flower festival on the last spring day (day 7 of each year): 3 + beds/3 coins if any flower bed is laid; HUD tag CICEK SENLIGI; test. 3-seed CSV byte-identical (no beds laid by day 7/35 in the 60-day sims, matters only from year 2 on)
+- [ ] Garden/orchard sapling priority 0.1 -> 0.25 (above fishing 0.2): tried, garden starts earlier but wander 1.0/2.3/1.3% -> 2.6/3.6/~2% for ~1% less fishing, reverted. Finding: seed 7 lays no flower bed until day ~38 because fishing (0.2) beats garden (0.1) and chop (0.12); fish basket is what lets goal work run

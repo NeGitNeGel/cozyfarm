@@ -349,6 +349,8 @@ impl World {
         self.season() == Season::Summer && hash(self.day() as usize, 3).is_multiple_of(4)
     }
     /// The harvest festival falls on the last day of autumn.
+    /// The flower festival falls on the last day of spring and rewards a laid-out garden.
+    pub fn flower_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == SEASON_DAYS }
     pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
@@ -920,6 +922,12 @@ impl World {
             let prize = 5 + self.agent.stock() / 10;
             self.agent.coins += prize;
             self.say(&format!("Hasat senliginde {prize} altin odul aldi."));
+        }
+        // Flower festival on the last day of spring: every flower bed laid out earns a little.
+        if self.flower_festival_today() && self.agent.beds > 0 {
+            let prize = 3 + self.agent.beds / 3;
+            self.agent.coins += prize;
+            self.say(&format!("Cicek senliginde {prize} altin odul aldi."));
         }
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
@@ -1685,6 +1693,24 @@ mod tests {
         run_days(&mut w, 1.0); // day 21 starts
         let hit = w.log.iter().filter(|l| l.contains("senligi")).count();
         assert_eq!(hit, 1);
+    }
+
+    #[test]
+    fn flower_festival_pays_for_beds_on_the_last_spring_day() {
+        let mut w = World::new(7);
+        assert!(!w.flower_festival_today());
+        w.agent.beds = 12;
+        run_days(&mut w, 5.5);
+        assert!(!w.log.iter().any(|l| l.contains("Cicek senligi")), "too early");
+        let coins = w.agent.coins;
+        run_days(&mut w, 1.0); // day 7 starts
+        assert!(w.flower_festival_today());
+        assert!(w.log.iter().any(|l| l.contains("Cicek senligi") && l.contains("7 altin")), "{:?}", w.log);
+        assert!(w.agent.coins >= coins + 7);
+        // without any bed there is no prize
+        let mut bare = World::new(7);
+        run_days(&mut bare, 6.5);
+        assert!(!bare.log.iter().any(|l| l.contains("Cicek senligi")));
     }
 
     #[test]
