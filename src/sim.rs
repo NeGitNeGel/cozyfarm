@@ -2203,4 +2203,34 @@ mod tests {
         w.decide();
         assert_eq!(fish(&w), 0.0, "no water, no fishing");
     }
+    /// Stored carrots spoil in the warm months unless a chest keeps them; winter cold preserves them.
+    #[test]
+    fn stored_carrots_spoil_unless_chest_or_winter() {
+        let spoil = |day: u32, chest: bool| {
+            let mut w = World::new(7);
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            w.agent.carrots = 40;
+            if chest { let (x, y) = Building::Chest.site(); w.map[y * MAP_W + x] = Building::Chest.tile(); }
+            w.start_day();
+            w.agent.carrots
+        };
+        assert!(spoil(3, false) < 40, "spring carrots spoil");
+        assert_eq!(spoil(3, true), 40, "a chest keeps them");
+        assert_eq!(spoil(3 * SEASON_DAYS + 2, false), 40, "winter cold preserves them");
+    }
+
+    /// The flock never outgrows the coop cap and eggs never pile up past 12.
+    #[test]
+    fn flock_and_eggs_stay_capped() {
+        let mut w = World::new(1);
+        for _ in 0..40 {
+            w.chickens = MAX_CHICKENS;
+            w.agent.seeds = 50;
+            w.time += DAY;
+            w.start_day();
+            w.chickens = w.chickens.max(1);
+            assert!(w.chickens <= MAX_CHICKENS);
+            assert!(w.agent.eggs <= 12);
+        }
+    }
 }

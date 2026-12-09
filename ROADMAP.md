@@ -148,3 +148,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: sprite sheet moved from main() into sprites::sheet() and a test checks every sprite row is 16 chars wide and uses only palette colours (the 16-char rule was unenforced). No behaviour change
 - [x] Visuals: lily pads (summer blossoms) float on the pond and a fish leaps every 9 s by day, spring to autumn (render-only, clippy clean, not verified on a display)
 - [x] Visuals: the farmer holds a small red umbrella outdoors in rain and storms while walking (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, eighth session)
+- [x] Quality: tests for food spoilage (carrots spoil in warm months, chest and winter preserve them) and for the flock/egg caps (2 new tests, no behaviour change)
