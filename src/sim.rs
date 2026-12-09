@@ -2506,4 +2506,30 @@ mod tests {
         assert_eq!(score(20, 10, Act::Chop), 0.0);
         assert_eq!(score(10, 20, Act::Mine), 0.0);
     }
+
+    /// scan() must find the tile a brute-force search would, and count field tiles exactly.
+    #[test]
+    fn scan_matches_a_brute_force_search() {
+        let mut w = World::new(5);
+        run_days(&mut w, 6.0);
+        let (ax, ay) = (w.agent.x, w.agent.y);
+        let sc = w.scan(ax, ay);
+        let nearest = |f: &dyn Fn(Tile) -> bool| -> Option<(usize, usize)> {
+            let mut best: Option<((usize, usize), f32)> = None;
+            for y in 0..MAP_H { for x in 0..MAP_W {
+                if f(w.tile(x, y)) {
+                    let d = dist2(ax, ay, (x, y));
+                    if best.is_none_or(|b| d < b.1) { best = Some(((x, y), d)); }
+                }
+            } }
+            best.map(|b| b.0)
+        };
+        assert_eq!(sc.tree, nearest(&|t| t == Tile::Tree));
+        assert_eq!(sc.rock, nearest(&|t| t == Tile::Rock));
+        assert_eq!(sc.flower, nearest(&|t| t == Tile::Flower));
+        assert_eq!(sc.empty_soil, nearest(&|t| t == Tile::Soil));
+        assert_eq!(sc.field, field(&w));
+        assert_eq!(sc.growing, w.count(|t| matches!(t, Tile::Crop { .. })));
+        assert_eq!(sc.soil + sc.growing, sc.field);
+    }
 }
