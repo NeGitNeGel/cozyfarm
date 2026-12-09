@@ -168,3 +168,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: chickens roam less as dusk falls and huddle by the coop door at night (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that chop/mine stop scoring at 20 wood/stone but keep scoring below (1 new test, no behaviour change)
 - [x] Visuals: puddles gleam on grass tiles while it rains (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, tenth session)
+- [x] Quality: 3 new tests (weather matches the season, festival days never collide and repeat yearly, every building site starts on open ground); no behaviour change

@@ -2163,6 +2163,46 @@ mod tests {
     }
 
     #[test]
+    fn weather_matches_the_season() {
+        let mut w = World::new(3);
+        for day in 1..=(4 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64;
+            let winter = w.season() == Season::Winter;
+            for _ in 0..40 {
+                let wx = w.roll_weather();
+                assert!(!(winter && matches!(wx, Weather::Rain | Weather::Storm)), "day {day}: {wx:?} in winter");
+                assert!(!(!winter && wx == Weather::Snow), "day {day}: snow outside winter");
+            }
+        }
+    }
+
+    #[test]
+    fn special_days_never_collide_and_repeat_yearly() {
+        let mut w = World::new(1);
+        for day in 1..=(8 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64;
+            let n = w.flower_festival_today() as u32 + w.festival_today() as u32;
+            assert!(n <= 1, "day {day}: two festivals");
+            if day > 4 * SEASON_DAYS {
+                let mut v = World::new(1);
+                v.time = DAY * (day - 1 - 4 * SEASON_DAYS) as f64;
+                assert_eq!((w.flower_festival_today(), w.festival_today()), (v.flower_festival_today(), v.festival_today()));
+            }
+        }
+    }
+
+    #[test]
+    fn every_building_site_starts_on_open_ground() {
+        let w = World::new(1);
+        for b in [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern,
+                  Building::Market, Building::Well, Building::Scarecrow, Building::Windmill, Building::Beehive] {
+            let (x, y) = b.site();
+            assert!(x < MAP_W && y < MAP_H, "{b:?} off the map");
+            assert!(matches!(w.tile(x, y), Tile::Grass | Tile::Flower), "{b:?} site is {:?}", w.tile(x, y));
+        }
+    }
+
+    #[test]
     fn full_larder_caps_the_field_goal() {
         let mut w = World::new(1);
         w.agent.harvested = 200;
