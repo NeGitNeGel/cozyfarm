@@ -18,7 +18,7 @@ pub const EGG_FOOD: f32 = 25.0;
 pub const MAX_CHICKENS: u32 = 6;
 pub const HOUSE: (usize, usize) = (22, 12);
 /// Top-left tile and size of the fishing pond; the farmer stands on DOCK.
-pub const POND: (usize, usize, usize, usize) = (13, 17, 3, 2);
+pub const POND: (usize, usize, usize, usize) = (9, 15, 7, 5);
 pub const DOCK: (usize, usize) = (16, 17);
 pub const FISH_FOOD: f32 = 30.0;
 pub const MAX_HOUSE: u32 = 3;
@@ -564,7 +564,7 @@ impl World {
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
-            (Act::Fish, if (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
+            (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
             (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
@@ -1174,6 +1174,10 @@ impl World {
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         let day = w.day();
         w.say(&format!("Kayit yuklendi. Gun {day}'den devam ediyor."));
+        // saves from before the big lake: flood the lake area wherever nothing was built
+        for y in POND.1..POND.1 + POND.3 { for x in POND.0..POND.0 + POND.2 {
+            if matches!(w.map[y * MAP_W + x], Tile::Grass | Tile::Flower | Tile::Tree | Tile::Rock) { w.map[y * MAP_W + x] = Tile::Pond; }
+        } }
         Some(w)
     }
 }
@@ -2182,5 +2186,21 @@ mod tests {
         w.time = DAY * 0.5; // midday
         w.step(0.05);
         assert!(!matches!(w.agent.task, Some(Task { act: Act::Sleep, .. })), "wakes up once it is day");
+    }
+
+    #[test]
+    fn pond_is_a_real_lake_next_to_the_dock_and_fishing_needs_water() {
+        let mut w = World::new(5);
+        let water = w.count(|t| t == Tile::Pond);
+        assert!(water >= 30, "lake has {water} tiles");
+        assert_eq!(w.tile(DOCK.0 - 1, DOCK.1), Tile::Pond, "dock touches the water");
+        assert_eq!(w.tile(DOCK.0, DOCK.1), Tile::Grass);
+        w.last_day = w.day(); w.time = DAY * 0.5; w.agent.fish = 0; w.agent.food = 90.0; w.agent.energy = 90.0;
+        w.decide();
+        let fish = |w: &World| w.agent.scores.iter().find(|s| s.0 == Act::Fish).unwrap().1;
+        assert!(fish(&w) > 0.0);
+        let k = DOCK.1 * MAP_W + DOCK.0 - 1; w.map[k] = Tile::Grass; // drain the shore
+        w.decide();
+        assert_eq!(fish(&w), 0.0, "no water, no fishing");
     }
 }
