@@ -137,3 +137,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, seventh session)
 - [x] Visuals: a rainbow arches over the field when the sun returns after rain (fades over 0.3 day), a snowman stands by the house all winter (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that 60 days of daily CSV rows keep the header width, needs inside 0..=100 and action time ~1 day (no behaviour change)

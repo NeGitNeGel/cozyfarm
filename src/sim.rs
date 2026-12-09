@@ -1401,6 +1401,32 @@ mod tests {
         assert!(!w.new_events.is_empty());
     }
 
+    /// Every daily CSV row over 60 days has the header's width, needs inside 0..=100 and per-day action time that adds up to about a day.
+    #[test]
+    fn daily_rows_stay_in_range_over_60_days() {
+        let header: Vec<&str> = World::REPORT_HEADER.split(',').collect();
+        let col = |name: &str| header.iter().position(|h| *h == name).unwrap();
+        let (first_t, food, energy, health, min_food) = (col("t_eat"), col("food"), col("energy"), col("health"), col("min_food"));
+        let mut w = World::new(3);
+        let mut rows = 0;
+        for _ in 0..(DAY * 60.0 / 0.05) as usize {
+            w.step(0.05);
+            if let Some(r) = w.report.take() {
+                let v: Vec<&str> = r.split(',').collect();
+                assert_eq!(v.len(), header.len());
+                for c in [food, energy, health, min_food] {
+                    let x: f32 = v[c].parse().unwrap();
+                    assert!((0.0..=100.0).contains(&x), "{} = {x} in row {r}", header[c]);
+                }
+                let total: f32 = v[first_t..].iter().map(|t| t.parse::<f32>().unwrap()).sum();
+                // the first row covers a partial day (the game starts at dawn)
+                if rows > 0 { assert!((DAY as f32 * 0.9..=DAY as f32 * 1.1).contains(&total), "action time {total} in row {r}"); }
+                rows += 1;
+            }
+        }
+        assert!(rows >= 58, "{rows} rows");
+    }
+
     /// Not a check: `cargo test --release export_headless -- --ignored` simulates 60 days
     /// and writes logs/headless_days.csv + logs/headless_events.log for tools/analyze.py.
     #[test]
