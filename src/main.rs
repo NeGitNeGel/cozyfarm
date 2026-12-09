@@ -63,6 +63,9 @@ fn window_conf() -> Conf {
 }
 
 /// Darkness overlay alpha for the current time of day.
+/// Daylight hours (heat veils are drawn only then).
+fn p_day_ok(phase: f64) -> bool { (0.25..0.8).contains(&phase) }
+
 fn darkness(phase: f64) -> f32 {
     // brightest at noon (0.5), darkest at midnight (0.0)
     let light = (phase * std::f64::consts::TAU - std::f64::consts::PI).cos() as f32; // -1 midnight .. 1 noon
@@ -98,6 +101,8 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
     draw_text(format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
         world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
+    let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT SENLIGI", GOLD)) } else { None };
+    if let Some((t, c)) = tag { draw_text(t, screen_width() - 160., 44., 18., c); }
 
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);
@@ -372,6 +377,25 @@ async fn main() {
             }
         }
 
+        // heat wave: a hazy yellow veil with shimmering bands
+        if world.heat_wave() && p_day_ok(world.phase()) {
+            draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.85, 0.3, 0.10));
+            for i in 0..6 {
+                let y = wy + wh * (0.55 + 0.07 * i as f32) + (get_time() as f32 * 1.5 + i as f32).sin() * 3.0;
+                draw_rectangle(0., y, screen_width(), 2.0, Color::new(1.0, 0.95, 0.6, 0.12));
+            }
+        }
+        // harvest festival: confetti drifts down all day
+        if world.festival_today() {
+            let t = get_time() as f32;
+            for i in 0..60u32 {
+                let h = hash(i as usize, 11);
+                let x = (h % 1000) as f32 / 1000.0 * screen_width() + (t * 0.7 + i as f32).sin() * 12.0;
+                let y = wy + ((t * (20.0 + (h % 30) as f32) + (h >> 8) as f32 % wh) % wh);
+                let c = [Color::new(1.0, 0.4, 0.4, 0.9), Color::new(1.0, 0.85, 0.3, 0.9), Color::new(0.4, 0.8, 1.0, 0.9), Color::new(0.5, 1.0, 0.5, 0.9)][(h >> 4) as usize % 4];
+                draw_rectangle(x, y, 3.0, 5.0, c);
+            }
+        }
         // warm light at dawn and dusk
         let p = world.phase() as f32;
         let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);

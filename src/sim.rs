@@ -345,6 +345,8 @@ impl World {
     pub fn heat_wave(&self) -> bool {
         self.season() == Season::Summer && hash(self.day() as usize, 3).is_multiple_of(4)
     }
+    /// The harvest festival falls on the last day of autumn.
+    pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
     fn roll_weather(&mut self) -> Weather {
@@ -892,7 +894,7 @@ impl World {
             self.say(&msg);
         }
         // Harvest festival on the last day of autumn: a full larder wins a purse of coins.
-        if self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS && self.agent.harvested > 0 {
+        if self.festival_today() && self.agent.harvested > 0 {
             let prize = 5 + self.agent.stock() / 10;
             self.agent.coins += prize;
             self.say(&format!("Hasat senliginde {prize} altin odul aldi."));
