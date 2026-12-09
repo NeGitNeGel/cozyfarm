@@ -1435,6 +1435,22 @@ mod tests {
         assert!(rows >= 58, "{rows} rows");
     }
 
+    /// Over a full year on two seeds the farmer stays on the map, targets stay on the map and the needs stay finite and in range.
+    #[test]
+    fn farmer_and_targets_stay_in_bounds() {
+        for seed in [2, 9] {
+            let mut w = World::new(seed);
+            for i in 0..(DAY * 112.0 / 0.05) as usize {
+                w.step(0.05);
+                if i % 20 != 0 { continue; }
+                let a = &w.agent;
+                assert!(a.x >= 0.0 && a.x <= MAP_W as f32 && a.y >= 0.0 && a.y <= MAP_H as f32, "farmer off the map at ({}, {})", a.x, a.y);
+                for v in [a.food, a.energy, a.health] { assert!(v.is_finite() && (0.0..=100.0).contains(&v), "need out of range: {v}"); }
+                if let Some(t) = &a.task { assert!(t.target.0 < MAP_W && t.target.1 < MAP_H, "target {:?} off the map", t.target); }
+            }
+        }
+    }
+
     /// Not a check: `cargo test --release export_headless -- --ignored` simulates 60 days
     /// and writes logs/headless_days.csv + logs/headless_events.log for tools/analyze.py.
     #[test]

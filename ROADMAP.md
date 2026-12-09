@@ -144,3 +144,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Wind chime as 7th coin goal (600 coins, 10 wood, 8 stone): tried; wander 1.0/2.3/1.3% -> 0.0/1.1/0.6% but fish stays ~35% late, forage 15 -> 22%, garden/orchard slower (no beds by day 45 in the save test) and a new analyzer finding (farming skill capped early); reverted
 - [x] Visuals: slanting sunbeams on clear mornings (spring-autumn, fade in/out around phase 0.33; render-only, clippy clean, not verified on a display)
 - [x] HUD: day banner "Gun N - season" fades in and out over the world at each new day (only at speed 1x/4x, render-only, clippy clean, not verified on a display)
+- [x] Quality: test that over a year on two seeds the farmer and every task target stay on the map and needs stay finite and in 0..=100 (no behaviour change)
