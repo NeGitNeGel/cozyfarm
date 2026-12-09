@@ -171,6 +171,8 @@ pub struct Memory {
     pub rot_lessons: u32,
     /// Chickens lost to foxes; makes the fence urgent.
     pub fox_lessons: u32,
+    /// Crops pecked by crows; makes the scarecrow urgent.
+    pub crow_lessons: u32,
     scared_today: bool,
 }
 
@@ -364,7 +366,8 @@ impl World {
 
     /// Goal planning: the next building to work towards (tools come first).
     pub fn next_building(&self) -> Option<Building> {
-        ALL_BUILDINGS.into_iter().find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day())
+        let crows = self.agent.memory.crow_lessons > 0;
+        ALL_BUILDINGS.into_iter().find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day() || (crows && *b == Building::Scarecrow))
     }
 
     /// The house upgrade is a long goal that starts once all buildings stand.
@@ -449,7 +452,8 @@ impl World {
         let low_food = stock < 3 + reserve;
         // Buildings are pursued once the larder is comfortable; a fox attack makes the fence urgent.
         let fence_next = self.next_building() == Some(Building::Fence) && a.memory.fox_lessons > 0;
-        let build_prio = if fence_next { 0.7 } else if stock >= 10 + reserve { 0.55 } else { 0.3 };
+        let scarecrow_next = self.next_building() == Some(Building::Scarecrow) && a.memory.crow_lessons > 0;
+        let build_prio = if fence_next || scarecrow_next { 0.7 } else if stock >= 10 + reserve { 0.55 } else { 0.3 };
         // Lost crops teach the farmer to harvest on time.
         // Plant only what the farmer will eat: more crops than that just rot.
         let growing = growing as u32;
@@ -752,6 +756,7 @@ impl World {
         let idx = crops[self.rand() as usize % crops.len()];
         self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
         self.crow_losses += 1;
+        self.agent.memory.crow_lessons += 1;
         self.say("Bir karga ekini yedi.");
     }
 
@@ -936,13 +941,14 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(6);
+        w.u8(7);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
         w.u32(a.steel as u32);
         w.u32(a.honey);
         w.u32(a.beds);
+        w.u32(a.memory.crow_lessons);
         w.0
     }
 
@@ -981,7 +987,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, _ => w.agent.beds = v }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, _ => w.agent.memory.crow_lessons = v }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1342,7 +1348,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 6 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 7 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1593,5 +1599,23 @@ mod tests {
         assert_eq!(w.next_building(), None, "lantern is locked before day 5");
         w.time = DAY * 4.5;
         assert_eq!(w.next_building(), Some(Building::Lantern));
+    }
+
+    /// A crow raid teaches the farmer to build the scarecrow before its usual day.
+    #[test]
+    fn crow_raid_makes_scarecrow_urgent() {
+        let mut w = World::new(1);
+        for b in ALL_BUILDINGS {
+            if b == Building::Scarecrow { break; }
+            w.set(b.site(), b.tile());
+        }
+        w.time = DAY * 10.5; // crows are out, the scarecrow is not due until day 12
+        assert_eq!(w.next_building(), None);
+        w.set((30, 20), Tile::Crop { growth: 1.0, kind: CropKind::Carrot });
+        for _ in 0..40 { w.raid_crows(); if w.crow_losses > 0 { break; } }
+        assert_eq!(w.agent.memory.crow_lessons, 1);
+        assert_eq!(w.next_building(), Some(Building::Scarecrow));
+        let w2 = World::load(&w.save()).unwrap();
+        assert_eq!(w2.agent.memory.crow_lessons, 1, "lesson survives a save");
     }
 }

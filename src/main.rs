@@ -363,7 +363,7 @@ async fn main() {
         draw_rectangle(cx + cw * 0.8, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
         draw_rectangle(cx + cw * world.phase() as f32 - 1., 98., 3., 12., GOLD);
         let m = a.memory;
-        draw_text(&format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}", m.hunger_scare, m.rot_lessons, m.fox_lessons),
+        draw_text(&format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
             10., 180., 18., GRAY);
 
         // decision scores: why it chose what it chose
