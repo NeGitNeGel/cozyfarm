@@ -567,8 +567,8 @@ impl World {
             (Act::Fish, if (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
             (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
-            (Act::Garden, if bed.is_some() { 0.1 } else { 0.0 }, bed),
-            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.1 } else { 0.0 }, pick.or(sapling)),
+            (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
+            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         if low_food {
@@ -1048,7 +1048,8 @@ impl World {
             return;
         }
         if task.act == Act::Sleep {
-            let done = a.energy >= 99.0;
+            // Sleep lasts until dawn: a rested farmer stays in bed instead of working in the dark.
+            let done = a.energy >= 99.0 && !self.is_night();
             self.agent.task = if done { None } else { Some(task) };
             return;
         }
@@ -1363,9 +1364,9 @@ mod tests {
     #[test]
     fn late_game_save_keeps_every_extension_field() {
         let mut w = World::new(7);
-        run_days(&mut w, 45.0);
+        run_days(&mut w, 60.0);
         let a = &w.agent;
-        assert!(a.beds > 0 && a.trees > 0 && a.house_lvl > 0, "late run should have reached the long goals");
+        assert!(a.beds > 0 && a.trees > 0 && a.house_lvl > 0, "late run should have reached the long goals: beds={} trees={} house={}", a.beds, a.trees, a.house_lvl);
         let mut l = World::load(&w.save()).expect("valid save must load");
         let (b, c) = (&w.agent, &l.agent);
         assert_eq!((b.coins, b.house_lvl, b.steel, b.honey, b.beds, b.trees, b.apples, b.memory.crow_lessons),
@@ -1706,7 +1707,7 @@ mod tests {
         w.agent.harvested = 5;
         run_days(&mut w, 19.5);
         assert!(!w.log.iter().any(|l| l.contains("senligi")), "too early");
-        run_days(&mut w, 1.0); // day 21 starts
+        while w.day() < 21 { w.step(0.05); } // day 21 starts; check before the 6-line log scrolls
         let hit = w.log.iter().filter(|l| l.contains("senligi")).count();
         assert_eq!(hit, 1);
     }
@@ -2166,5 +2167,20 @@ mod tests {
         assert_eq!(score(&|w| w.time = DAY * 0.95), 0.0, "no fishing in the dark without a lantern");
         assert!(score(&|w| { w.time = DAY * 0.95; w.set(Building::Lantern.site(), Tile::Lantern); }) > 0.0, "a lantern allows night fishing");
         assert_eq!(score(&|w| w.agent.fish = 6), 0.0, "a full basket stops fishing");
+    }
+
+    #[test]
+    fn sleep_lasts_until_dawn_even_when_rested() {
+        let mut w = World::new(3);
+        w.last_day = w.day();
+        w.time = DAY * 0.9; // deep night
+        w.agent.food = 90.0; w.agent.energy = 100.0;
+        w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
+        w.agent.task = Some(Task { act: Act::Sleep, target: HOUSE, work: f32::INFINITY });
+        for _ in 0..40 { w.step(0.05); }
+        assert!(matches!(w.agent.task, Some(Task { act: Act::Sleep, .. })), "a rested farmer must not leave bed at night");
+        w.time = DAY * 0.5; // midday
+        w.step(0.05);
+        assert!(!matches!(w.agent.task, Some(Task { act: Act::Sleep, .. })), "wakes up once it is day");
     }
 }
