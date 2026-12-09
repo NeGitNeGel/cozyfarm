@@ -235,6 +235,7 @@ pub struct World {
     pub report: Option<String>,
     /// Log lines not yet written to disk by the renderer.
     pub new_events: Vec<String>,
+    field_tiles: usize,
     rng: u32,
     last_day: u32,
 }
@@ -272,7 +273,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -297,7 +298,13 @@ impl World {
     }
 
     pub fn tile(&self, x: usize, y: usize) -> Tile { self.map[y * MAP_W + x] }
-    fn set(&mut self, (x, y): (usize, usize), t: Tile) { self.map[y * MAP_W + x] = t; }
+    /// Tiles of the field (tilled soil and crops), kept in step with every change to the map.
+    pub fn field_size(&self) -> usize { self.field_tiles }
+    fn set(&mut self, (x, y): (usize, usize), t: Tile) {
+        let is_field = |t: Tile| matches!(t, Tile::Soil | Tile::Crop { .. });
+        let old = std::mem::replace(&mut self.map[y * MAP_W + x], t);
+        self.field_tiles = (self.field_tiles + is_field(t) as usize) - is_field(old) as usize;
+    }
 
     pub fn is_ripe(&self, t: Tile) -> bool {
         matches!(t, Tile::Crop { growth, .. } if growth >= RIPE)
@@ -505,7 +512,7 @@ impl World {
         let (h0, w0, _, _) = self.day_start;
         let buildings = ALL_BUILDINGS
             .iter().filter(|b| self.has(**b)).count();
-        let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+        let field = self.field_size();
         let mut row = format!(
             "{},{},{},{:.0},{:.0},{:.0},{:.0},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.1},{},{}",
             self.last_day, season_of(self.last_day).label(), self.weather.label(), a.food, a.energy, a.health, self.min_food,
@@ -643,7 +650,7 @@ impl World {
             }
             Act::Till if t == Tile::Grass => {
                 self.set(task.target, Tile::Soil);
-                let field = self.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+                let field = self.field_size();
                 if field % 5 == 0 { self.say(&format!("Tarlayi {field} kareye buyuttu.")); }
             }
             Act::Forage if t == Tile::Flower => {
@@ -954,6 +961,7 @@ impl World {
                 if !r.0.is_empty() { return None; }
             }
         }
+        w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         let day = w.day();
         w.say(&format!("Kayit yuklendi. Gun {day}'den devam ediyor."));
         Some(w)
@@ -1012,7 +1020,7 @@ mod tests {
         w.agent.food = 95.0; w.agent.energy = 95.0; w.agent.seeds = 5;
         w.agent.wood = 0; w.agent.stone = 0; w.agent.hoe = true; w.agent.axe = true;
         let x = (w.agent.x as usize, w.agent.y as usize);
-        w.map[x.1 * MAP_W + x.0] = Tile::Soil;
+        w.set((x.0, x.1), Tile::Soil);
         let t = w.decide();
         assert!(matches!(t.act, Act::Plant | Act::Till | Act::Harvest), "picked {:?}", t.act);
         assert_eq!(t.work, t.act.work_time() * 0.5);
@@ -1033,7 +1041,7 @@ mod tests {
         w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3;
         w.last_day = w.day();
         w.set(Building::Greenhouse.site(), Tile::Greenhouse);
-        w.map[0] = Tile::Crop { growth: 0.5, kind: CropKind::Carrot };
+        w.set((0, 0), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..20 { w.step(0.05); }
         assert!(matches!(w.map[0], Tile::Crop { growth, .. } if growth > 0.5));
@@ -1104,7 +1112,7 @@ mod tests {
         let mut w = World::new(1);
         w.last_day = w.day();
         w.agent.food = 95.0; w.agent.energy = 95.0;
-        w.map[5 * MAP_W + 10] = Tile::Crop { growth: RIPE, kind: CropKind::Carrot };
+        w.set((10, 5), Tile::Crop { growth: RIPE, kind: CropKind::Carrot });
         let score = |w: &mut World| { w.decide(); w.agent.scores.iter().find(|s| s.0 == Act::Harvest).unwrap().1 };
         let before = score(&mut w);
         w.agent.memory.rot_lessons = 40;
@@ -1339,7 +1347,7 @@ mod tests {
         let mut w = World::new(1);
         w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3; // winter
         w.last_day = w.day();
-        w.map[0] = Tile::Crop { growth: 0.5, kind: CropKind::Carrot };
+        w.set((0, 0), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
         w.map[1] = Tile::Crop { growth: RIPE + WITHER - 0.01, kind: CropKind::Carrot };
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..20 { w.step(0.05); }
@@ -1434,6 +1442,16 @@ mod tests {
     }
 
     #[test]
+    fn field_counter_matches_the_map() {
+        let mut w = World::new(3);
+        for d in 0..30 {
+            run_days(&mut w, 1.0);
+            assert_eq!(w.field_size(), field(&w), "day {d}");
+        }
+        assert_eq!(World::load(&w.save()).unwrap().field_size(), field(&w));
+    }
+
+    #[test]
     fn bees_make_honey_that_sells() {
         let mut w = World::new(5);
         w.set(Building::Beehive.site(), Tile::Beehive);
@@ -1488,7 +1506,7 @@ mod tests {
             w.agent.food = 95.0; w.agent.energy = 95.0; w.agent.seeds = 5;
             w.agent.hoe = true; w.agent.axe = true;
             let x = (w.agent.x as usize, w.agent.y as usize);
-            w.map[x.1 * MAP_W + x.0] = Tile::Soil;
+            w.set((x.0, x.1), Tile::Soil);
             let t = w.decide();
             t.work / t.act.work_time()
         };

@@ -340,7 +340,7 @@ async fn main() {
         bar(10., 78., "Saglik", a.health, RED);
         draw_text(&format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
             a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.coins, a.house_lvl, a.harvested, world.withered,
-            world.map.iter().filter(|t| matches!(t, Tile::Soil | Tile::Crop { .. })).count(),
+            world.field_size(),
             world.field_goal()), 10., 120., 20., WHITE);
         let tools = match (a.hoe, a.axe) {
             (true, true) => "capa, balta", (true, false) => "capa", (false, true) => "balta", _ => "yok",
@@ -360,7 +360,7 @@ async fn main() {
             560., 160., 18., GRAY);
 
         // decision scores: why it chose what it chose
-        let mut scores = a.scores.clone();
+        let mut scores: Vec<&(Act, f32)> = a.scores.iter().collect();
         scores.sort_by(|x, y| y.1.total_cmp(&x.1));
         draw_text("Karar puanlari:", 260., 48., 18., GRAY);
         for (i, (act, s)) in scores.iter().take(4).enumerate() {
