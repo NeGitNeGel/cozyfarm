@@ -184,6 +184,7 @@ async fn main() {
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
     let mut dog_flip = false;
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
+    let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
 
     loop {
@@ -673,6 +674,17 @@ async fn main() {
         draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
 
         draw_hud(&world, speed, paused);
+        // a banner fades in and out over the world at the start of every day
+        if banner.0 != world.day() { banner = (world.day(), get_time()); }
+        let shown = (get_time() - banner.1) as f32;
+        if shown < 3.0 && speed <= 4.0 {
+            let alpha = (shown.min(3.0 - shown) * 2.0).clamp(0.0, 1.0);
+            let text = format!("Gun {} - {}", world.day(), world.season().label());
+            let dims = measure_text(&text, None, 48, 1.0);
+            let (bx, by) = ((screen_width() - dims.width) / 2.0, HUD_H + (screen_height() - HUD_H) * 0.3);
+            draw_text(&text, bx + 2.0, by + 2.0, 48.0, Color::new(0.0, 0.0, 0.0, alpha * 0.6));
+            draw_text(&text, bx, by, 48.0, Color::new(1.0, 0.95, 0.75, alpha));
+        }
 
         if show_diary {
             let (x, y, w, h) = (40., HUD_H + 20., screen_width() - 80., screen_height() - HUD_H - 40.);
