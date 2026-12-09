@@ -301,6 +301,28 @@ async fn main() {
             }
         }
 
+        // spring petals drift on the breeze, summer butterflies flutter over the field by day
+        if dark < 0.2 && !world.raining_now() {
+            let t = get_time() as f32;
+            match world.season() {
+                Season::Spring => for i in 0..20 {
+                    let h = hash(i, 211) as f32;
+                    let y = wy + (t * (14.0 + h % 9.0) + h) % wh;
+                    let x = (h * 0.29 + t * 20.0 + (t * 1.3 + h).sin() * 10.0).rem_euclid(screen_width());
+                    draw_rectangle(x, y, 1.2 * scale, 1.2 * scale, Color::new(1.0, 0.75, 0.85, 0.9));
+                },
+                Season::Summer => for i in 0..5 {
+                    let h = hash(i, 307) as f32;
+                    let x = (FIELD_ANCHOR.0 * ts - cam_x) + ((t * 0.4 + h).sin() * 4.0 + (h % 5.0) - 2.0) * ts;
+                    let y = (FIELD_ANCHOR.1 * ts + HUD_H - cam_y) + ((t * 0.6 + h * 0.7).cos() * 2.5) * ts + (t * 7.0 + h).sin() * 2.0 * scale;
+                    let wing = if (t * 9.0 + h) % 2.0 < 1.0 { 1.6 } else { 0.8 } * scale;
+                    draw_rectangle(x - wing, y, wing, scale, Color::new(1.0, 0.85, 0.3, 0.95));
+                    draw_rectangle(x, y, wing, scale, Color::new(1.0, 0.85, 0.3, 0.95));
+                },
+                _ => {}
+            }
+        }
+
         // bees circle the hive by day
         if world.has(Building::Beehive) && dark < 0.2 && world.season() != Season::Winter {
             let (bx0, by0) = Building::Beehive.site();

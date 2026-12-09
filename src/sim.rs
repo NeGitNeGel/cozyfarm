@@ -29,7 +29,7 @@ pub const TOOL_FACTOR: f32 = 0.5;
 pub const STEEL_FACTOR: f32 = 0.4;
 /// A bigger house means a better bed: energy comes back this much faster per level.
 pub const BED_BOOST: f32 = 0.3;
-const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
+pub const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]

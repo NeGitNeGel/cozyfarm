@@ -82,3 +82,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, second session)
 - [x] Quality: clippy-clean (0 warnings, was 20): is_multiple_of, needless borrows, `Candidate` type alias in decide(); 3-seed analyzer output byte-identical
+- [x] Visuals: spring petals drift by day, summer butterflies flutter over the field (render-only, not verified on a display; binary 1,017,608 -> 1,020,344 B)
