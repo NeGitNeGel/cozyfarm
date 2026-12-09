@@ -71,3 +71,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09)
 - [x] Perf: decide() evaluates can_build()/next_bed() once instead of twice each; raid_crows collects crop indices in one pass (no extra count scan); 3-seed analyzer output byte-identical
+- [x] Quality: tests for market surplus reserve, field-goal larder cap and building unlock order (3 new tests, previously untested)

@@ -1553,4 +1553,45 @@ mod tests {
         };
         assert!(work(false) > work(true) * 1.2);
     }
+
+    /// The market only takes what is beyond the safe reserve; honey is all for sale.
+    #[test]
+    fn surplus_keeps_a_reserve() {
+        let mut w = World::new(1);
+        w.agent.carrots = 25; w.agent.potatoes = 10; w.agent.eggs = 5; w.agent.fish = 4; w.agent.honey = 3;
+        // 35 crops, 30 kept: 5 for sale, carrots first.
+        assert_eq!(w.surplus(), (5, 0, 2, 2, 3));
+        w.agent.memory.hunger_scare = 0.4; // a scared farmer keeps 38
+        assert_eq!(w.surplus(), (0, 0, 2, 2, 3));
+        w.agent.carrots = 40; w.agent.potatoes = 10; w.agent.memory.hunger_scare = 0.0;
+        assert_eq!(w.surplus().0 + w.surplus().1, 20);
+    }
+
+    /// A full larder stops the field from growing: more crops than can be eaten only rot.
+    #[test]
+    fn field_goal_shrinks_with_a_full_larder() {
+        let mut w = World::new(1);
+        w.agent.harvested = 200;
+        w.agent.carrots = 5;
+        assert_eq!(w.field_goal(), 40);
+        w.agent.carrots = 25;
+        assert_eq!(w.field_goal(), 20);
+        w.agent.carrots = 45;
+        assert_eq!(w.field_goal(), 12);
+    }
+
+    /// Long goals stay locked until their day, and the list is worked through in order.
+    #[test]
+    fn buildings_unlock_by_day_in_order() {
+        let mut w = World::new(1);
+        assert_eq!(w.next_building(), Some(Building::Chest));
+        for b in ALL_BUILDINGS {
+            if b == Building::Lantern { break; }
+            w.set(b.site(), b.tile());
+        }
+        assert_eq!(w.day(), 1);
+        assert_eq!(w.next_building(), None, "lantern is locked before day 5");
+        w.time = DAY * 4.5;
+        assert_eq!(w.next_building(), Some(Building::Lantern));
+    }
 }
