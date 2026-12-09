@@ -2240,6 +2240,28 @@ mod tests {
     }
 
     #[test]
+    fn festival_prizes_stay_small_over_four_years() {
+        // the three festivals are a bonus, not an income: each pays 1-18 coins, once a year, and nothing else pays on other days
+        let mut w = World::new(7);
+        w.agent.beds = 36; w.agent.fish = 14; w.agent.harvested = 50; w.agent.carrots = 99;
+        let (mut paid, mut days) = (0u32, 0u32);
+        for day in 1..=(4 * 4 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64 + 1.0;
+            let before = w.agent.coins;
+            w.start_day();
+            if w.flower_festival_today() || w.festival_today() || w.fishing_festival_today() {
+                let gain = w.agent.coins - before;
+                assert!((1..=18).contains(&gain), "day {day}: festival paid {gain}");
+                paid += gain; days += 1;
+            } else {
+                assert_eq!(w.agent.coins, before, "day {day}: coins from nowhere");
+            }
+        }
+        assert_eq!(days, 12);
+        assert!(paid <= 12 * 18);
+    }
+
+    #[test]
     fn special_days_never_collide_and_repeat_yearly() {
         let mut w = World::new(1);
         for day in 1..=(8 * SEASON_DAYS) {

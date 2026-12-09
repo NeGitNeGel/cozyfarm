@@ -197,3 +197,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: red mailbox by the house, flag up on trader days (render-only, clippy clean, not verified on a display)
 - [x] Fishing contest on the last summer day: basket of fish (up to 10) pays 4-9 coins, HUD tag, test; analyzer seeds 7/1/42 unchanged except coins (yr-1 end 59/2/89 -> 59/2/94 for seed 42, yr-2 138/129/192 -> 144/136/204); no new findings
 - [x] Visuals: bunting strung across the dock on fishing-contest day (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that the three festivals pay 1-18 coins once a year each over four years and no coins appear on other days
