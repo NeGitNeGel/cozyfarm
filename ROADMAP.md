@@ -97,3 +97,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: 3 new tests: planned sites (house, buildings, beds, orchard, paths) never overlap (caught a duplicate path tile, fixed: path now 4 down + 6 west + 6 east, fish 29.1/29.4/29.0%), truncated/corrupt saves never panic, same seed = identical world
 - [ ] Fish cap 6 -> 4 when not saving: tried, fish 30% -> 23% but wander 4% -> 8-9% (idle time just moves), reverted
 - [x] Visuals/HUD: pond ripples (more in rain, none when frozen), birds crossing the sky on clear days, HUD shows paved path count Yol n/16 (render-only, not verified on a display; binary 1,021,272 -> 1,025,440 B incl. path sprite)
+- [x] Flower garden gives sleep bonus up to +20% (scaled by beds laid, GARDEN_BOOST), test; sleep vs previous step 23.3/23.5/24.0% (late-game only, effect small, kept: gives the garden a purpose)

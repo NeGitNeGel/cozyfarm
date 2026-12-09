@@ -29,6 +29,8 @@ pub const TOOL_FACTOR: f32 = 0.5;
 pub const STEEL_FACTOR: f32 = 0.4;
 /// A bigger house means a better bed: energy comes back this much faster per level.
 pub const BED_BOOST: f32 = 0.3;
+/// A full flower garden makes sleep this much more restful (scales with beds laid).
+pub const GARDEN_BOOST: f32 = 0.2;
 pub const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
@@ -938,7 +940,7 @@ impl World {
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
         let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
-        if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
+        if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32 + GARDEN_BOOST * a.beds as f32 / MAX_BEDS as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
         else { a.energy = (a.energy - dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
         if a.health <= 0.0 {
@@ -1567,6 +1569,21 @@ mod tests {
     fn same_seed_gives_the_same_world() {
         let run = || { let mut w = World::new(5); run_days(&mut w, 12.0); w.save() };
         assert_eq!(run(), run(), "simulation must be deterministic");
+    }
+
+    #[test]
+    fn flower_garden_makes_sleep_more_restful() {
+        let rest = |beds: u32| {
+            let mut w = World::new(7);
+            w.agent.beds = beds;
+            w.agent.energy = 10.0;
+            w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
+            w.agent.task = Some(Task { act: Act::Sleep, target: HOUSE, work: 1e9 });
+            w.time = DAY * 0.9; w.last_day = w.day();
+            for _ in 0..100 { w.step(0.1); }
+            w.agent.energy
+        };
+        assert!(rest(MAX_BEDS) > rest(0) * 1.1, "{} vs {}", rest(MAX_BEDS), rest(0));
     }
 
     #[test]
