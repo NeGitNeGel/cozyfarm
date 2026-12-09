@@ -176,6 +176,9 @@ pub struct Memory {
     scared_today: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Skill { Farming, Wood, Fishing }
+
 pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
@@ -185,7 +188,7 @@ pub struct Agent {
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
-    pub farm_xp: f32, pub wood_xp: f32, // skills grow with practice
+    pub farm_xp: f32, pub wood_xp: f32, pub fish_xp: f32, // skills grow with practice
     pub memory: Memory,
     pub task: Option<Task>,
     pub moving: bool, pub flip: bool,
@@ -213,6 +216,9 @@ impl Agent {
 
 /// Highest skill level; the climb past 5 is slow so progression lasts the whole run.
 pub const MAX_LEVEL: u32 = 8;
+
+/// Coins per fish at the market; a practiced angler picks the best ones.
+pub fn fish_price(lvl: u32) -> u32 { 3 + lvl / 3 }
 
 /// Skill level 1..=MAX_LEVEL from accumulated practice.
 pub fn level(xp: f32) -> u32 { (1 + (xp / 10.0).sqrt() as u32).min(MAX_LEVEL) }
@@ -275,7 +281,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
@@ -580,14 +586,14 @@ impl World {
     }
 
     /// Gain practice in a skill and announce level-ups.
-    fn practice(&mut self, farming: bool) {
+    fn practice(&mut self, skill: Skill) {
         let a = &mut self.agent;
-        let xp = if farming { &mut a.farm_xp } else { &mut a.wood_xp };
+        let xp = match skill { Skill::Farming => &mut a.farm_xp, Skill::Wood => &mut a.wood_xp, Skill::Fishing => &mut a.fish_xp };
         let before = level(*xp);
         *xp += 1.0;
         let after = level(*xp);
         if after > before {
-            let name = if farming { "Ciftcilik" } else { "Odunculuk" };
+            let name = match skill { Skill::Farming => "Ciftcilik", Skill::Wood => "Odunculuk", Skill::Fishing => "Balikcilik" };
             self.say(&format!("{name} seviyesi {after} oldu!"));
         }
     }
@@ -603,7 +609,12 @@ impl World {
             Act::Mine => t == Tile::Rock,
             _ => false,
         };
-        if succeeded { self.practice(matches!(task.act, Act::Harvest | Act::Plant | Act::Till)); }
+        match task.act {
+            Act::Harvest | Act::Plant | Act::Till if succeeded => self.practice(Skill::Farming),
+            Act::Chop | Act::Mine if succeeded => self.practice(Skill::Wood),
+            Act::Fish => self.practice(Skill::Fishing),
+            _ => {}
+        }
         match task.act {
             Act::Eat if self.agent.stock() > 0 => {
                 // Eggs don't keep, so they go first; potatoes are saved for big hunger.
@@ -686,7 +697,7 @@ impl World {
             }
             Act::Sell => {
                 let (c, p, e, f, h) = self.surplus();
-                let earned = c * 2 + p * 3 + e * 2 + f * 3 + h * HONEY_PRICE;
+                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE;
                 let a = &mut self.agent;
                 a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0;
                 a.coins += earned;
@@ -941,7 +952,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(7);
+        w.u8(8);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -949,6 +960,7 @@ impl World {
         w.u32(a.honey);
         w.u32(a.beds);
         w.u32(a.memory.crow_lessons);
+        w.u32(a.fish_xp as u32);
         w.0
     }
 
@@ -987,7 +999,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, _ => w.agent.memory.crow_lessons = v }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, _ => w.agent.fish_xp = v as f32 }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1348,7 +1360,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 7 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 8 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1617,5 +1629,16 @@ mod tests {
         assert_eq!(w.next_building(), Some(Building::Scarecrow));
         let w2 = World::load(&w.save()).unwrap();
         assert_eq!(w2.agent.memory.crow_lessons, 1, "lesson survives a save");
+    }
+
+    /// Fishing is a skill too: practice raises the market price of the catch
+    /// (not the speed: faster fishing just shifted spare time into wandering).
+    #[test]
+    fn fishing_skill_grows_and_is_saved() {
+        let mut w = World::new(1);
+        for _ in 0..90 { w.perform(Task { act: Act::Fish, target: DOCK, work: 0.0 }); }
+        assert!(level(w.agent.fish_xp) >= 4, "90 casts should reach level 4, got {}", level(w.agent.fish_xp));
+        assert_eq!(World::load(&w.save()).unwrap().agent.fish_xp, 90.0);
+        assert!(fish_price(level(w.agent.fish_xp)) > fish_price(1), "a practiced angler sells dearer");
     }
 }

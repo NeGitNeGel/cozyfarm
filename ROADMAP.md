@@ -73,3 +73,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Perf: decide() evaluates can_build()/next_bed() once instead of twice each; raid_crows collects crop indices in one pass (no extra count scan); 3-seed analyzer output byte-identical
 - [x] Quality: tests for market surplus reserve, field-goal larder cap and building unlock order (3 new tests, previously untested)
 - [x] Crow lessons memory: a crow raid unlocks the scarecrow early and gives it build priority 0.7; saved in the save extension (7 fields), shown on the HUD memory line. Analyzer: seeds 7/1 identical, seed 42 neutral (no new findings)
+- [x] Fishing skill (levels 1-8, 1 xp per cast): fish sell for 3 + level/3 coins; HUD shows Balik n/8; xp in save extension (8 fields). First tried speeding casts up, but wander rose 6->11%, so it only raises price (time use identical on seeds 7/1)
