@@ -1015,6 +1015,25 @@ async fn main() {
                 }
             }
         }
+        // wind streaks sweep across the screen during storms
+        if world.storm_now() {
+            let t = get_time() as f32;
+            for i in 0..10 {
+                let h = hash(i, 271) as f32;
+                let x = ((t * 420.0 + h * 13.0) % (screen_width() + 160.0)) - 80.0;
+                let y = wy + (h * 0.173 + (t * 0.5 + h).sin() * 6.0).rem_euclid(wh);
+                draw_line(x, y, x + 36.0 * scale / 2.0, y - 2.0, scale * 0.5, Color::new(1.0, 1.0, 1.0, 0.18));
+            }
+        }
+        // a small bird perches on the scarecrow's arm on calm days once it stands
+        if world.has(Building::Scarecrow) && !world.raining_now() && dark < 0.4 && (get_time() / 20.0).fract() < 0.6 {
+            let (sx, sy) = Building::Scarecrow.site();
+            let hop = if (get_time() * 0.7).fract() < 0.05 { scale } else { 0.0 };
+            let (bx, by) = ((sx as f32 + 0.12) * ts - cam_x, (sy as f32 + 0.3) * ts + HUD_H - cam_y - hop);
+            draw_rectangle(bx, by, scale * 2.0, scale * 1.5, Color::new(0.55, 0.4, 0.3, 1.0));
+            draw_rectangle(bx - scale, by - scale * 0.5, scale * 1.2, scale, Color::new(0.55, 0.4, 0.3, 1.0));
+            draw_rectangle(bx - scale * 1.4, by - scale * 0.2, scale * 0.5, scale * 0.4, Color::new(0.95, 0.7, 0.2, 1.0));
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;

@@ -207,3 +207,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: windfall apples lie in the grass under bearing apple trees in autumn (render-only, clippy clean, not verified on a display)
 - [x] Note: "second field" needs no code: the till action picks the grass tile nearest FIELD_ANCHOR, so the field already spreads (up to 40 tiles, field_goal). Closed as already covered
 - [x] Quality: test that save -> load -> save gives identical bytes at day 3/23/63 and the save stays under 8 KB (3.8 KB at day ~63, diary included; 1 new test, no behaviour change)
+- [x] Visuals: wind streaks sweep the screen in storms, a small bird perches on the scarecrow on calm days (render-only, clippy clean, not verified on a display)
