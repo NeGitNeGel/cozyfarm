@@ -187,6 +187,11 @@ async fn main() {
                         draw(S_SOIL, px, py, false);
                         let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
                         draw([S_SPROUT, S_LEAFY, ripe][(growth as usize).min(2)], px, py, false);
+                        // ripe crops glint now and then so they catch the eye
+                        if growth >= RIPE {
+                            let t = get_time() as f32 * 1.2 + (hash(x, y) % 100) as f32;
+                            if t.fract() < 0.25 { draw_rectangle(px + (3 + hash(y, x) % 9) as f32 * scale, py + (3 + hash(x, y) % 6) as f32 * scale, scale, scale, Color::new(1.0, 1.0, 0.8, 1.0 - t.fract() * 4.0)); }
+                        }
                     }
                 }
             }
@@ -205,6 +210,8 @@ async fn main() {
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
         let (fx, fy) = (a.x * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + HUD_H - cam_y);
         if !sleeping_inside {
+            // soft shadow under the farmer, fainter at night
+            draw_ellipse(a.x * ts - cam_x, a.y * ts + HUD_H - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
         }
@@ -260,6 +267,12 @@ async fn main() {
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+
+        // storms: now and then lightning lights up the whole view
+        if world.storm_now() {
+            let (slot, f) = ((get_time() / 4.0) as usize, (get_time() as f32 / 4.0).fract());
+            if hash(slot, 7) % 3 == 0 && f < 0.1 { draw_rectangle(0., wy, screen_width(), wh, Color::new(0.95, 0.95, 1.0, 0.45 * (1.0 - f * 10.0))); }
+        }
 
         // stars twinkle and a moon rides the night sky on clear nights
         if dark > 0.3 && !world.raining_now() && world.weather != Weather::Snow {
