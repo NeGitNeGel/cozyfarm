@@ -88,3 +88,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: late-game save test (day 45) checks coins, house, steel, honey, beds, trees, apples, crow lessons, fish xp survive a save and the loaded world keeps thriving (resume path is not identical: the current task is not saved)
 - [x] Visuals/HUD: house windows light up at night; HUD shows '(soba sonuk!)' next to wood in winter at 0 wood (render-only, not verified on a display)
 - [x] Perf: scan() compares squared distances (no sqrt per tile); output identical on 3 seeds, 60-day sim 0.08-0.09s before and after (no measurable change, kept: simpler arithmetic)
+- [ ] Pond stock (10 fish restocked at dawn, empty pond = no fishing): tried, fish share 30.2/30.0/30.2% -> 29.6/30.0/29.4% and wander 3.6/4.5/4.6% -> 3.3/5.6/4.3%: too small a gain for a save-format change, reverted. Fish stays the late-game idle sink; real fix is more late-game goals (second field)
