@@ -568,7 +568,7 @@ impl World {
             (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
-            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.1 } else { 0.0 }, pick.or(sapling)),
+            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         if low_food {
@@ -1366,7 +1366,7 @@ mod tests {
         let mut w = World::new(7);
         run_days(&mut w, 60.0);
         let a = &w.agent;
-        assert!(a.beds > 0 && a.trees > 0 && a.house_lvl > 0, "late run should have reached the long goals");
+        assert!(a.beds > 0 && a.trees > 0 && a.house_lvl > 0, "late run should have reached the long goals: beds={} trees={} house={}", a.beds, a.trees, a.house_lvl);
         let mut l = World::load(&w.save()).expect("valid save must load");
         let (b, c) = (&w.agent, &l.agent);
         assert_eq!((b.coins, b.house_lvl, b.steel, b.honey, b.beds, b.trees, b.apples, b.memory.crow_lessons),
