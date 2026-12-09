@@ -729,51 +729,58 @@ impl World {
         }
     }
 
+    /// A random map tile, for things that appear or happen anywhere.
+    fn random_tile(&mut self) -> (usize, usize) { ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H) }
+
+    /// A random grass tile more than `min` tiles from the house, if the roll hits one.
+    fn random_wild_grass(&mut self, min: f32) -> Option<(usize, usize)> {
+        let (x, y) = self.random_tile();
+        (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
+    }
+
+    /// New day: report and diary for the old one, then weather, spoilage and nature's slow changes.
+    fn start_day(&mut self) {
+        let first = self.last_day == 0;
+        if !first { self.report = Some(self.report_row()); self.write_diary(); }
+        self.last_day = self.day();
+        if !first && (self.day() - 1) % SEASON_DAYS == 0 {
+            let msg = format!("{} basladi.", self.season().label());
+            self.say(&msg);
+        }
+        self.weather = self.roll_weather();
+        self.agent.memory.scared_today = false;
+        if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
+        // Stored carrots spoil slowly; the cold of winter preserves them.
+        if self.season() != Season::Winter && !self.has(Building::Chest) {
+            let lost = self.agent.carrots / 20;
+            self.agent.carrots -= lost;
+            let lost = self.agent.potatoes / 40; // potatoes keep longer
+            self.agent.potatoes -= lost;
+        }
+        if self.season() == Season::Spring {
+            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Tree); }
+        }
+        self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
+        // Bees work from spring to autumn, twice as hard in summer.
+        if self.has(Building::Beehive) && self.season() != Season::Winter {
+            self.agent.honey += if self.season() == Season::Summer { 2 } else { 1 };
+        }
+        // Rocks surface now and then, so stone never runs out for good.
+        for _ in 0..2 {
+            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Rock); }
+        }
+        self.tend_chickens();
+        let flowers = if self.season() == Season::Winter { 0 } else { 3 };
+        for _ in 0..flowers {
+            let (x, y) = self.random_tile();
+            if self.tile(x, y) == Tile::Grass { self.set((x, y), Tile::Flower); }
+        }
+    }
+
     pub fn step(&mut self, dt: f32) {
         self.time += dt as f64;
 
-        // New day: weather, food spoilage, flowers spread a little.
-        if self.day() != self.last_day {
-            let first = self.last_day == 0;
-            if !first { self.report = Some(self.report_row()); self.write_diary(); }
-            self.last_day = self.day();
-            if !first && (self.day() - 1) % SEASON_DAYS == 0 {
-                let msg = format!("{} basladi.", self.season().label());
-                self.say(&msg);
-            }
-            self.weather = self.roll_weather();
-            self.agent.memory.scared_today = false;
-            if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
-            // Stored carrots spoil slowly; the cold of winter preserves them.
-            if self.season() != Season::Winter && !self.has(Building::Chest) {
-                let lost = self.agent.carrots / 20;
-                self.agent.carrots -= lost;
-                let lost = self.agent.potatoes / 40; // potatoes keep longer
-                self.agent.potatoes -= lost;
-            }
-            if self.season() == Season::Spring {
-                let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
-                if self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > 3.0 {
-                    self.set((x, y), Tile::Tree);
-                }
-            }
-            self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
-            // Bees work from spring to autumn, twice as hard in summer.
-            if self.has(Building::Beehive) && self.season() != Season::Winter {
-                self.agent.honey += if self.season() == Season::Summer { 2 } else { 1 };
-            }
-        // Rocks surface now and then, so stone never runs out for good.
-            for _ in 0..2 {
-                let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
-                if self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > 3.0 { self.set((x, y), Tile::Rock); }
-            }
-        self.tend_chickens();
-            let flowers = if self.season() == Season::Winter { 0 } else { 3 };
-            for _ in 0..flowers {
-                let (x, y) = ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H);
-                if self.tile(x, y) == Tile::Grass { self.set((x, y), Tile::Flower); }
-            }
-        }
+        if self.day() != self.last_day { self.start_day(); }
 
         // Crops grow with season and rain; ripe crops left too long rot.
         let season = if self.season() == Season::Winter && self.has(Building::Greenhouse) { 0.5 } else { self.season().growth() };
