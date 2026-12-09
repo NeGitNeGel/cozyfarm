@@ -179,3 +179,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: test that starvation fear counts once a day and caps at 0.4 (no behaviour change)
 - [x] Visuals: pollen motes rise from the flower beds on warm dry days, spring and summer (render-only, clippy clean, not verified on a display)
 - [x] Visuals: the lantern glow flickers slightly at night (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, eighth session)
+- [x] Visuals: bats flit across summer/autumn dusk skies, dew glitters on the grass at dawn (render-only, clippy clean, not verified on a display)

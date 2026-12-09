@@ -641,6 +641,33 @@ async fn main() {
             }
         }
 
+        // bats flit across the dusk sky on warm evenings; dew glitters on the grass at dawn
+        {
+            let t = get_time() as f32;
+            let ph = world.phase();
+            if matches!(world.season(), Season::Summer | Season::Autumn) && (0.78..0.9).contains(&ph) && !world.raining_now() {
+                for i in 0..4 {
+                    let h = hash(i, 811) as f32;
+                    let x = (t * (60.0 + h % 30.0) + h).rem_euclid(screen_width() + 80.0) - 40.0;
+                    let y = wy + wh * (0.15 + (h * 0.01 % 0.3)) + (t * 3.0 + h).sin() * 14.0;
+                    let flap = (t * 14.0 + h).sin() * 2.0 * scale;
+                    let c = Color::new(0.08, 0.06, 0.12, 0.85);
+                    draw_rectangle(x, y, 2.0 * scale, 1.5 * scale, c);
+                    draw_triangle(vec2(x, y), vec2(x - 4.0 * scale, y - flap), vec2(x - 1.0 * scale, y + scale), c);
+                    draw_triangle(vec2(x + 2.0 * scale, y), vec2(x + 6.0 * scale, y - flap), vec2(x + 3.0 * scale, y + scale), c);
+                }
+            }
+            if (0.25..0.36).contains(&ph) && !world.raining_now() && world.weather != Weather::Snow {
+                let fade = 1.0 - (ph as f32 - 0.25) / 0.11;
+                for i in 0..30 {
+                    let h = hash(i, 823);
+                    let (x, y) = ((h % 1000) as f32 / 1000.0 * screen_width(), wy + wh * (0.35 + ((h >> 10) % 1000) as f32 / 1000.0 * 0.6));
+                    let tw = ((t * 2.0 + i as f32 * 1.7).sin() * 0.5 + 0.5) * 0.7;
+                    draw_rectangle(x, y, scale, scale, Color::new(1.0, 1.0, 1.0, tw * fade * 0.8));
+                }
+            }
+        }
+
         // spring petals drift on the breeze, summer butterflies flutter over the field by day
         if dark < 0.2 && !world.raining_now() {
             let t = get_time() as f32;
