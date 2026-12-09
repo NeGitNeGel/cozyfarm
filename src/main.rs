@@ -131,6 +131,13 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     draw_rectangle(cx, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
     draw_rectangle(cx + cw * 0.8, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
     draw_rectangle(cx + cw * world.phase() as f32 - 1., 98., 3., 12., GOLD);
+    // coin goal progress: fills as coins approach the price of the next house/tool/flag goal
+    if world.next_building().is_none() && a.upgrades() < MAX_UPGRADES {
+        let price = upgrade_cost(a.upgrades()).0;
+        draw_rectangle(200., 100., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
+        draw_rectangle(200., 100., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
+        draw_text(format!("{}/{} altin", a.coins, price), 386., 108., 16., GOLD);
+    }
     let m = a.memory;
     draw_text(format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
         10., 180., 18., GRAY);
