@@ -49,7 +49,7 @@ const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize =
 const S_WATER: usize = 22; // 22, 23 = two ripple frames
 const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
 const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
-const S_PATH: usize = 34; const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
+const S_PATH: usize = 34; const S_DOG: usize = 35; const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
     Conf {
@@ -87,7 +87,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -106,6 +106,8 @@ async fn main() {
     }
     let mut shot_day = 0u32;
     let mut fullscreen = true;
+    let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
+    let mut dog_flip = false;
 
     loop {
         if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
@@ -215,6 +217,22 @@ async fn main() {
             draw_ellipse(a.x * ts - cam_x, a.y * ts + HUD_H - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             draw(S_FARMER + frame, fx, fy, a.flip);
+        }
+
+        // the dog trots after the farmer and waits by the door while they sleep
+        {
+            let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (a.x - if a.flip { -0.9 } else { 0.9 }, a.y + 0.2) };
+            let (ddx, ddy) = (gx - dog.0, gy - dog.1);
+            let dd = (ddx * ddx + ddy * ddy).sqrt();
+            let running = dd > 0.35;
+            if running {
+                let step = (4.2 * get_frame_time()).min(dd);
+                dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
+                if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
+            }
+            let bob = if running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
+            draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + HUD_H - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
+            draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + HUD_H - cam_y - bob, dog_flip);
         }
 
         // fishing line and bobber

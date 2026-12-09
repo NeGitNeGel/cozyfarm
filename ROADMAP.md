@@ -98,3 +98,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Fish cap 6 -> 4 when not saving: tried, fish 30% -> 23% but wander 4% -> 8-9% (idle time just moves), reverted
 - [x] Visuals/HUD: pond ripples (more in rain, none when frozen), birds crossing the sky on clear days, HUD shows paved path count Yol n/16 (render-only, not verified on a display; binary 1,021,272 -> 1,025,440 B incl. path sprite)
 - [x] Flower garden gives sleep bonus up to +20% (scaled by beds laid, GARDEN_BOOST), test; sleep vs previous step 23.3/23.5/24.0% (late-game only, effect small, kept: gives the garden a purpose)
+- [x] Visuals: a dog companion (new sprite) trots after the farmer, waits at the door while they sleep (render-only, not part of the sim or save, not verified on a display)

@@ -281,3 +281,11 @@ pub const PATH: [&str; 16] = [
     "..xxXxxxzxxxXx..", ".xXxxzxxxXxxxx..", "..xxxXxxxxzxx...", ".xzxxxxXxxxxxx..",
     "..xxXxxxXxxXx...", "................", "................", "................",
 ];
+
+/// Small brown dog, facing right.
+pub const DOG: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "................", ".............oo.", "...........ooHHo",
+    "..o.ooooooooHHHo", ".oHooHHHHHHHeHHo", "..oHHHHHHHHHHooo", "...oHHHHHHHHHo..",
+    "...oHooHHooHHo..", "...ohoohhoohho..", "...oo.oo.oo.oo..", "................",
+];
