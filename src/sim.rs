@@ -1752,6 +1752,17 @@ mod tests {
     }
 
     #[test]
+    fn different_seeds_differ_and_zero_dt_is_a_no_op() {
+        let mut a = World::new(1);
+        let b = World::new(2);
+        assert_ne!(a.save(), b.save(), "the seed must shape the world");
+        run_days(&mut a, 2.0);
+        let before = a.save();
+        for _ in 0..50 { a.step(0.0); }
+        assert_eq!(before, a.save(), "a zero time step must change nothing");
+    }
+
+    #[test]
     fn flower_garden_makes_sleep_more_restful() {
         let rest = |beds: u32| {
             let mut w = World::new(7);
