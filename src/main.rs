@@ -264,6 +264,19 @@ async fn main() {
         let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);
         if warm > 0.0 { draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.55, 0.2, 0.2 * warm)); }
 
+        // low mist hangs over the ground at dawn on cool or damp mornings
+        {
+            let mist = (1.0 - (p - 0.28).abs() / 0.1).max(0.0);
+            if mist > 0.0 && (world.weather != Weather::Sunny || matches!(world.season(), Season::Autumn | Season::Winter)) {
+                let t = get_time() as f32;
+                for i in 0..6 {
+                    let y = wy + wh * (0.45 + i as f32 * 0.09);
+                    let off = (t * 6.0 + i as f32 * 140.0) % (screen_width() + 300.0) - 150.0;
+                    draw_ellipse(off, y, 260.0, 18.0 * scale, 0.0, Color::new(0.92, 0.94, 1.0, 0.10 * mist));
+                }
+            }
+        }
+
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));

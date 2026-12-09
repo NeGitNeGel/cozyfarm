@@ -1289,6 +1289,18 @@ mod tests {
     }
 
     #[test]
+    fn hud_text_is_ascii() {
+        // The default font has no Turkish glyphs: labels, log lines and the diary must stay ASCII.
+        for a in ALL_ACTS { assert!(a.label().is_ascii(), "{a:?}"); }
+        for b in ALL_BUILDINGS { assert!(b.label().is_ascii(), "{b:?}"); }
+        for w in [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow] { assert!(w.label().is_ascii()); }
+        let mut w = World::new(5);
+        run_days(&mut w, 60.0);
+        for line in w.log.iter().chain(w.diary.iter()).chain(w.new_events.iter()) { assert!(line.is_ascii(), "{line}"); }
+        assert!(!w.diary.is_empty());
+    }
+
+    #[test]
     fn writes_a_diary_entry_each_day() {
         let mut w = World::new(7);
         run_days(&mut w, 3.0);
