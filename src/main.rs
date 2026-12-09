@@ -607,6 +607,29 @@ async fn main() {
             }
         }
 
+        // lily pads float on the pond from spring to autumn; now and then a fish leaps
+        if world.season() != Season::Winter {
+            let t = get_time() as f32;
+            let (px0, py0, pw, ph) = POND;
+            let at = |fx: f32, fy: f32| ((px0 as f32 + fx * pw as f32) * ts - cam_x, (py0 as f32 + fy * ph as f32) * ts + HUD_H - cam_y);
+            for i in 0..5 {
+                let h = hash(i, 733) as f32;
+                let (cx, cy) = at((h % 90.0) / 100.0 + 0.05, (h * 0.37 % 80.0) / 100.0 + 0.1);
+                let bob = (t * 0.8 + h).sin() * 0.4 * scale;
+                draw_ellipse(cx, cy + bob, 0.16 * ts, 0.09 * ts, 0.0, Color::new(0.2, 0.55, 0.25, 0.95));
+                if i % 2 == 0 && world.season() == Season::Summer { draw_circle(cx + 0.04 * ts, cy + bob - scale, scale * 1.2, Color::new(1.0, 0.7, 0.8, 1.0)); }
+            }
+            let leap = (t / 9.0).fract() * 9.0 / 0.9; // 0..1 during the first 0.9 s of every 9 s cycle
+            if leap < 1.0 && dark < 0.5 {
+                let cyc = (t / 9.0) as u32;
+                let h = hash(cyc as usize, 911) as f32;
+                let (cx, cy) = at((h % 70.0) / 100.0 + 0.15, (h * 0.31 % 60.0) / 100.0 + 0.2);
+                let rise = (leap * std::f32::consts::PI).sin();
+                draw_ellipse(cx + (leap - 0.5) * 0.5 * ts, cy - rise * 0.5 * ts, 0.1 * ts, 0.045 * ts, 0.0, Color::new(0.8, 0.85, 0.9, 1.0));
+                if !(0.15..=0.85).contains(&leap) { draw_circle_lines(cx + (leap - 0.5) * 0.5 * ts, cy, 0.18 * ts, scale * 0.6, Color::new(0.85, 0.95, 1.0, 0.8)); }
+            }
+        }
+
         // a few birds cross the sky on clear days
         if dark < 0.2 && world.weather == Weather::Sunny {
             let t = get_time() as f32;
