@@ -787,6 +787,16 @@ async fn main() {
                 draw_rectangle(cx + 0.17 * ts, cy - 0.06 * ts, 0.07 * ts, scale * 0.8, Color::new(0.9, 0.7, 0.2, 1.0));
             }
         }
+        // yellow pollen motes rise from the flower beds on warm, dry days
+        if world.agent.beds > 0 && dark < 0.2 && matches!(world.season(), Season::Spring | Season::Summer) && !world.raining_now() {
+            let t = get_time() as f32;
+            for i in 0..world.agent.beds.min(8) {
+                let (bx, by) = bed_site(i);
+                let age = (t * 0.3 + hash(i as usize, 41) as f32 * 0.07).fract();
+                let (px, py) = ((bx as f32 + 0.5 + (age * 7.0 + i as f32).sin() * 0.25) * ts - cam_x, (by as f32 + 0.4 - age * 0.9) * ts + HUD_H - cam_y);
+                draw_rectangle(px, py, scale, scale, Color::new(1.0, 0.9, 0.3, 0.8 * (1.0 - age)));
+            }
+        }
         // on trader days a little covered cart stands beside the market stall
         if world.trader_today() && world.has(Building::Market) && !world.is_night() {
             let (mx, my) = Building::Market.site();
