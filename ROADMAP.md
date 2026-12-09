@@ -123,3 +123,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Perf/quality: crow raids and storms share crop_count()/flatten_crop() (no per-night Vec of crop indices, duplicate code removed); 3-seed analyzer output byte-identical
 - [x] Visuals: rain splash rings on the ground (more in storms) and snow caps on the house, coop and market roofs in winter (render-only, compile-checked, not verified on a display)
 - [x] Flagpole: fifth and last coin goal (250 coins, 6 wood, 4 stone, after steel tools): a waving flag on the roof, HUD goal `bayrak`, saved as extension field 13 (old saves load); test. The longer coin goal keeps the market busy: fish 30.1/30.4/28.5% -> 26.9/27.8/28.2%, wander 1.9/3.3/3.6% -> 3.2/3.3/2.8%; it pushed farming XP to the old cap by day 20, so skill cap 8 -> 10 (analyzer follows). No findings, no faints
+
+## Next (auto run 2026-12-09, sixth session)
+- [x] Quality: tests for pure helpers (fish_price, level, skill_speed, season_of, upgrade_cost) and the field-goal larder cap (2 new tests, no behaviour change)

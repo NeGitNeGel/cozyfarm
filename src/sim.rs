@@ -2057,4 +2057,26 @@ mod tests {
         w.agent.wood = 0;
         assert!(!w.goal_ready(), "short of wood again");
     }
+    #[test]
+    fn pure_helpers_behave() {
+        assert_eq!((fish_price(1), fish_price(3), fish_price(9)), (3, 4, 6));
+        assert_eq!((level(0.0), level(10.0), level(1e9)), (1, 2, MAX_LEVEL));
+        assert!(skill_speed(1) == 1.0 && skill_speed(MAX_LEVEL) < skill_speed(2), "higher levels work faster");
+        assert_eq!((season_of(0), season_of(1), season_of(8), season_of(15), season_of(22), season_of(29)),
+                   (Season::Spring, Season::Spring, Season::Summer, Season::Autumn, Season::Winter, Season::Spring));
+        let costs: Vec<_> = (0..MAX_UPGRADES).map(upgrade_cost).collect();
+        assert!(costs.windows(2).all(|c| c[1].0 > c[0].0), "coin price rises with every goal");
+    }
+
+    #[test]
+    fn full_larder_caps_the_field_goal() {
+        let mut w = World::new(1);
+        w.agent.harvested = 200;
+        let open = w.field_goal();
+        w.agent.carrots = 25;
+        let some = w.field_goal();
+        w.agent.carrots = 45;
+        let full = w.field_goal();
+        assert!(open > some && some > full && full == 12, "{open} {some} {full}");
+    }
 }
