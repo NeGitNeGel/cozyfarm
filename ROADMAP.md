@@ -130,3 +130,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals/quality: the farmer bobs while working (dig, plant, harvest, chop, mine, fish, garden, build); removed a duplicated `prints.retain` line in main.rs (render-only, builds clean, not verified on a display)
 - [x] Size: release opt-level "z" -> "s": binary 1,032,936 -> 957,584 B (-7.3%), tests 0.28s -> 0.24s, same behaviour
 - [x] HUD: gold progress bar (coins / price of the next coin goal) beside the day clock once all buildings stand (render-only, builds clean, not verified on a display)
+- [ ] Drought (heat-wave days slow crops 0.8x without a well): tried, 3-seed analyzer output byte-identical (the well stands before the first summer heat wave matters), reverted
