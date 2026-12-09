@@ -1787,7 +1787,7 @@ mod tests {
         assert!(!w.storm_now());
         let mut hot = 0;
         for d in 0..4 * SEASON_DAYS * 2 {
-            w.time = d as f64 * DAY as f64;
+            w.time = d as f64 * DAY;
             if w.heat_wave() { hot += 1; assert_eq!(w.season(), Season::Summer); }
         }
         assert!(hot > 0, "some summer days are heat waves");

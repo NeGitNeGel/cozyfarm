@@ -1,0 +1,65 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  # Size budget for the native release binary (bytes); see the development plan, item 5.6.
+  MAX_BINARY_BYTES: "1153434"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - name: System libraries for macroquad
+        run: sudo apt-get update -q && sudo apt-get install -yq libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        run: cargo test --release
+      - name: Clippy (no warnings)
+        run: cargo clippy --release --all-targets -- -D warnings
+      - name: Web build
+        run: cargo build --release --target wasm32-unknown-unknown
+      - name: Native build and size budget
+        run: |
+          cargo build --release
+          size=$(stat -c %s target/release/cozyfarm)
+          echo "Native binary: $size bytes (budget $MAX_BINARY_BYTES)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$size" -le "$MAX_BINARY_BYTES"
+  telemetry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: System libraries for macroquad
+        run: sudo apt-get update -q && sudo apt-get install -yq libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+      - uses: Swatinem/rust-cache@v2
+      - name: 60-day headless runs, seeds 7 / 1 / 42
+        run: |
+          mkdir -p telemetry
+          for s in 7 1 42; do
+            COZY_SEED=$s cargo test --release -q export_headless -- --ignored > /dev/null
+            cp logs/headless_days.csv telemetry/days_seed$s.csv
+            cp logs/headless_events.log telemetry/events_seed$s.log
+            {
+              echo "### Seed $s"
+              echo '```'
+              python3 tools/analyze.py logs/headless_days.csv logs/headless_events.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telemetry
+          path: telemetry
