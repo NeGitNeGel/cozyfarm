@@ -485,6 +485,13 @@ async fn main() {
                 let tw = ((t * 1.5 + i as f32).sin() * 0.5 + 0.5) * 0.6 + 0.3;
                 draw_rectangle(x, y, scale.max(2.0) * 0.6, scale.max(2.0) * 0.6, Color::new(1.0, 1.0, 0.9, tw * fade));
             }
+            // now and then a shooting star streaks across the sky
+            let (slot, f) = ((t / 6.0) as usize, (t / 6.0).fract());
+            if hash(slot, 91).is_multiple_of(4) && f < 0.12 {
+                let h = hash(slot, 92);
+                let (sx, sy) = ((h % 700) as f32 / 1000.0 * screen_width() + 0.2 * screen_width() * f * 8.0, wy + ((h >> 8) % 300) as f32 / 1000.0 * wh + 90.0 * f * 8.0);
+                for k in 0..6 { draw_rectangle(sx - k as f32 * 7.0, sy - k as f32 * 3.5, 3.0, 3.0, Color::new(1.0, 1.0, 0.9, (1.0 - k as f32 / 6.0) * (1.0 - f / 0.12) * fade)); }
+            }
             let mx = screen_width() * (0.15 + 0.7 * ((world.phase() as f32 + 0.2) % 1.0 / 0.4).min(1.0));
             draw_circle(mx, wy + wh * 0.12, 5.0 * scale, Color::new(0.95, 0.95, 0.8, 0.85 * fade));
             draw_circle(mx + 2.0 * scale, wy + wh * 0.12 - scale, 4.5 * scale, Color::new(0.02, 0.03, 0.12, 0.9 * fade));
