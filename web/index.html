@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozy Farm</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #1d2b1f; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #note { position: fixed; bottom: 6px; right: 10px; color: #cfe3c8; font: 12px sans-serif; opacity: .7; }
+</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<div id="note">Cozy Farm - ciftci kendi kendine oynar, sen izle</div>
+<script src="mq_js_bundle.js"></script>
+<script>load("cozyfarm.wasm");</script>
+</body>
+</html>

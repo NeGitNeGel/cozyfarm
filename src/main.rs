@@ -741,7 +741,8 @@ async fn main() {
 ");
             append(&format!("{LOG_DIR}/events.log"), &lines);
         }
-        if world.phase() > 0.5 && world.day() != shot_day && !show_diary {
+        // screenshots need a disk; the web build has none
+        if cfg!(not(target_arch = "wasm32")) && world.phase() > 0.5 && world.day() != shot_day && !show_diary {
             shot_day = world.day();
             get_screen_data().export_png(&format!("{LOG_DIR}/shots/day_{:04}.png", shot_day));
             if shot_day > KEEP_SHOTS {
