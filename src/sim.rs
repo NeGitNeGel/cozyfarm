@@ -1232,6 +1232,19 @@ mod tests {
         }
     }
 
+    /// Four years in: every special day, orchard harvest and coin goal has run repeatedly without a faint,
+    /// and the farmer is still thriving (not hoarding or idling) at the end.
+    #[test]
+    fn survives_four_years() {
+        for seed in [1, 7, 42] {
+            let mut w = World::new(seed);
+            run_days(&mut w, (SEASON_DAYS * 16) as f64 + 1.0);
+            assert_eq!(w.agent.faints, 0, "seed {seed}: fainted within four years");
+            assert!(w.agent.harvested > 100, "seed {seed}: farming stalled ({} harvests)", w.agent.harvested);
+            assert!(w.agent.trees >= 6, "seed {seed}: the orchard never grew ({} trees)", w.agent.trees);
+        }
+    }
+
     #[test]
     fn gathers_materials_and_crafts_tools() {
         let mut w = World::new(7);
