@@ -686,6 +686,20 @@ async fn main() {
             }
         }
 
+        // dark fish shadows glide slowly under the pond surface by day (not under winter ice)
+        if world.season() != Season::Winter && dark < 0.4 {
+            let t = get_time() as f32;
+            let (px0, py0, pw, ph) = POND;
+            for i in 0..3 {
+                let h = hash(i, 389) as f32;
+                let u = (t * (0.03 + i as f32 * 0.01) + h * 0.01).fract(); // 0..1 across the pond
+                let cx = (px0 as f32 + (0.1 + 0.8 * u) * pw as f32) * ts - cam_x;
+                let cy = (py0 as f32 + (0.25 + (h % 50.0) / 100.0 + (t * 0.5 + h).sin() * 0.04) * ph as f32) * ts + HUD_H - cam_y;
+                draw_ellipse(cx, cy, 0.14 * ts, 0.05 * ts, 0.0, Color::new(0.02, 0.1, 0.2, 0.28));
+                draw_triangle(vec2(cx - 0.12 * ts, cy), vec2(cx - 0.2 * ts, cy - 0.04 * ts), vec2(cx - 0.2 * ts, cy + 0.04 * ts), Color::new(0.02, 0.1, 0.2, 0.28));
+            }
+        }
+
         // on clear nights the moon glitters in short silver dashes on the open water
         if dark > 0.3 && world.weather == Weather::Sunny && world.season() != Season::Winter {
             let t = get_time() as f32;
