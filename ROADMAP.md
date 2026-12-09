@@ -163,3 +163,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: test that fainting wakes the farmer beside the house with reset needs and that health regrows when fed (1 new test, no behaviour change)
 - [x] Visuals: moon glitter on the pond on clear nights, spring to autumn (render-only, clippy clean, not verified on a display)
 - [x] Autumn mushrooms: foraging a flower in autumn gives a 1-in-3 chance of a 12-food snack on the spot (no save change); test. Seeds 7/1/42: fish 16.8/15.7/16.4% -> 17.0/15.3/16.7%, late-game sleep 45/45/46% -> 46/46/44%, wander 0.0%, no findings, no faints
+- [x] Visuals: an owl perches on the market roof on calm nights and blinks (render-only, clippy clean, not verified on a display)

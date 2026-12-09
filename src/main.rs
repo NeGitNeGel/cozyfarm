@@ -755,6 +755,20 @@ async fn main() {
                 draw_triangle(vec2(x + 1.0, y), vec2(x + 5.0 * scale / 2.0, y - flap), vec2(x + 2.0, y + 2.0), c);
             }
         }
+        // an owl perches on the market roof on calm nights and blinks now and then
+        if dark > 0.4 && !world.raining_now() && world.has(Building::Market) {
+            let (mx, my) = Building::Market.site();
+            let (ox, oy) = ((mx as f32 + 0.55) * ts - cam_x, (my as f32 + 0.02) * ts + HUD_H - cam_y);
+            let t = get_time() as f32;
+            let blink = (t * 0.4).fract() < 0.04;
+            draw_rectangle(ox, oy - 3.0 * scale, 3.0 * scale, 4.0 * scale, Color::new(0.45, 0.35, 0.25, 1.0));
+            draw_rectangle(ox, oy - 4.0 * scale, scale, scale, Color::new(0.45, 0.35, 0.25, 1.0));
+            draw_rectangle(ox + 2.0 * scale, oy - 4.0 * scale, scale, scale, Color::new(0.45, 0.35, 0.25, 1.0));
+            if !blink {
+                draw_rectangle(ox, oy - 3.0 * scale, scale, scale, Color::new(1.0, 0.9, 0.3, 1.0));
+                draw_rectangle(ox + 2.0 * scale, oy - 3.0 * scale, scale, scale, Color::new(1.0, 0.9, 0.3, 1.0));
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
