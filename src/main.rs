@@ -337,6 +337,35 @@ async fn main() {
             }
         }
 
+        // ripples spread over the pond; rain makes many, a calm day a few
+        {
+            let t = get_time() as f32;
+            let n = if world.raining_now() { 7 } else { 3 };
+            let (px0, py0, pw, ph) = POND;
+            for i in 0..n {
+                let h = hash(i, 419) as f32;
+                let age = (t * 0.5 + h * 0.13).fract();
+                let cx = (px0 as f32 + (h % 100.0) / 100.0 * pw as f32) * ts - cam_x;
+                let cy = (py0 as f32 + (h * 0.7 % 100.0) / 100.0 * ph as f32) * ts + HUD_H - cam_y;
+                if world.season() == Season::Winter { break; } // frozen
+                draw_circle_lines(cx, cy, age * 0.45 * ts, scale * 0.6, Color::new(0.85, 0.95, 1.0, 0.7 * (1.0 - age)));
+            }
+        }
+
+        // a few birds cross the sky on clear days
+        if dark < 0.2 && world.weather == Weather::Sunny {
+            let t = get_time() as f32;
+            for i in 0..3 {
+                let h = hash(i, 523) as f32;
+                let x = (t * (30.0 + h % 17.0) + h * 3.0) % (screen_width() + 80.0) - 40.0;
+                let y = HUD_H + 30.0 + (h % 60.0) + (t * 0.8 + h).sin() * 6.0;
+                let flap = (t * 8.0 + h).sin() * 2.5 * scale;
+                let c = Color::new(0.1, 0.1, 0.12, 0.8);
+                draw_line(x - 4.0 * scale, y + flap, x, y, scale * 0.7, c);
+                draw_line(x, y, x + 4.0 * scale, y + flap, scale * 0.7, c);
+            }
+        }
+
         // bees circle the hive by day
         if world.has(Building::Beehive) && dark < 0.2 && world.season() != Season::Winter {
             let (bx0, by0) = Building::Beehive.site();
@@ -412,8 +441,8 @@ async fn main() {
             },
         };
         draw_text(format!("Odun: {}{}  Tas: {}  Aletler: {}   {}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sonuk!)" } else { "" }, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
-        draw_text(format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Karga: {}",
-            level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, world.crow_losses), 10., 160., 20., GOLD);
+        draw_text(format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Yol: {}/{}  Karga: {}",
+            level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, a.paved, PATH_LEN, world.crow_losses), 10., 160., 20., GOLD);
         // day clock: a strip that fills through the day, dark during the night hours
         let (cx, cw) = (10., 180.);
         draw_rectangle(cx, 100., cw, 8., Color::new(0.2, 0.2, 0.2, 1.));

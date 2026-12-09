@@ -96,3 +96,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Cobbled paths (day 14+, 1 stone each, 16 tiles from the house door to the dock): walking on them is 1.4x faster; new Path tile + sprite, saved (tile 22 + extension field 11). Time use: fish 30.2/30.0/30.2% -> 29.2/29.5/30.3%, no new findings (seeds 7/1/42)
 - [x] Quality: 3 new tests: planned sites (house, buildings, beds, orchard, paths) never overlap (caught a duplicate path tile, fixed: path now 4 down + 6 west + 6 east, fish 29.1/29.4/29.0%), truncated/corrupt saves never panic, same seed = identical world
 - [ ] Fish cap 6 -> 4 when not saving: tried, fish 30% -> 23% but wander 4% -> 8-9% (idle time just moves), reverted
+- [x] Visuals/HUD: pond ripples (more in rain, none when frozen), birds crossing the sky on clear days, HUD shows paved path count Yol n/16 (render-only, not verified on a display; binary 1,021,272 -> 1,025,440 B incl. path sprite)
