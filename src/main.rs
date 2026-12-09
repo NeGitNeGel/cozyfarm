@@ -330,6 +330,13 @@ async fn main() {
             }
             let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
             draw(S_FARMER + frame, fx, fy - bob, a.flip);
+            // out in the rain the farmer holds up a little red umbrella
+            if world.raining_now() && !busy {
+                let (ux, uy) = (fx + (if a.flip { 5.0 } else { 11.0 }) * scale, fy - bob);
+                draw_line(ux, uy + 4.0 * scale, ux, uy + 10.0 * scale, scale * 0.8, Color::new(0.3, 0.2, 0.15, 1.0));
+                draw_triangle(vec2(ux - 6.0 * scale, uy + 4.0 * scale), vec2(ux + 6.0 * scale, uy + 4.0 * scale), vec2(ux, uy - 1.0 * scale), Color::new(0.85, 0.2, 0.2, 1.0));
+                draw_line(ux - 6.0 * scale, uy + 4.0 * scale, ux + 6.0 * scale, uy + 4.0 * scale, scale * 0.8, Color::new(0.95, 0.85, 0.85, 1.0));
+            }
         }
 
         // a snowman stands by the house all winter
