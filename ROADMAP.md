@@ -8,6 +8,21 @@ finish it fully (code + tests), then check it off here.
 - Utility AI in `src/sim.rs` makes every decision; rendering in `src/main.rs` only draws.
 - Cozy 16x16 pixel art, one shared palette.
 
+## Development plan (2026-12-09), phases 0-6
+The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers below follow it.
+- [x] 0.1 PR #5 merged; 0.2-0.3 CI runs tests, clippy -D warnings, wasm build, 1.1 MB size budget and 3-seed telemetry on every PR
+- [x] 0.4-0.5 `tools/shots.js` screenshots 23 moments of the web build; fixed: WebGL "deleted texture" spam (sleeping z's grew the font atlas every frame), HUD overlaps (scores/log/coin bar/minimap)
+- [x] 1.1 Browser save (localStorage); 1.2 clickable/touch HUD buttons; 1.3 welcome card; 1.4 HUD scales on narrow screens; 1.5 URL options (?seed=&day=&phase=&weather=&speed=&new=&quiet=); 1.7 page meta + favicon
+- [ ] 1.6 Feedback form: needs a Google Form from the owner (FORM_URL / ENTRY in web/index.html)
+- [x] 2.1 Kitchen (from house level 1): fish+potato stew, apple+honey pie, egg+carrot pastry; meals keep, fill 60, sell 12
+- [x] 2.3 Village orders every third day from day 10 (6+day/3 crops, max 24, 5 days, 3-4 coins each); open orders raise the larder and field goals
+- [x] 2.7 Decor coin goals after the weathervane: bench, birdhouse, fountain, statue (500/650/800/1000 coins), new sprites
+- [x] 2.9 Ripe crops only age by day (rot was mostly overnight): rot 9/27 -> 0/0 (seeds 7/42)
+- [x] 2.10 Analyzer: variety score, coin-goal days, orders/meals/decor, finding for idle coins and for a year-2 stall
+  - Result (seeds 7/1/42, 60 days): year-2 harvest/day 0.6/0.8/0.5 -> 21.4/24.5/21.8; last coin goal day 21 -> 50/51/48;
+    late-game fish 24% -> 8-12%, forage 17% -> <5%; min food 23 -> 14 (no faints); old baseline now flags "228 coins unspent"
+- [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.6 barn + cow, 2.8 evening crafts
+
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
 - [x] Utility-AI farmer: needs (food, energy, health), till / plant / harvest / forage / eat / sleep

@@ -291,11 +291,88 @@ pub const DOG: [&str; 16] = [
 ];
 
 /// Every sprite in atlas order; the indices are the `S_*` constants in main.rs.
+pub const BENCH: [&str; 16] = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".oooooooooooooo.",
+    ".owwwwwwwwwwwwo.",
+    ".onnnnnnnnnnnno.",
+    ".oooooooooooooo.",
+    ".owwwwwwwwwwwwo.",
+    ".oooooooooooooo.",
+    "..on........no..",
+    "..on........no..",
+    "..on........no..",
+    "..oo........oo..",
+];
+
+pub const BIRDHOUSE: [&str; 16] = [
+    "................",
+    "......oooo......",
+    ".....okkkko.....",
+    "....okkkkkko....",
+    "...okkKKKKkko...",
+    "..ooooooooooo...",
+    "...owwwwwwwo....",
+    "...owwoeowwo....",
+    "...owwoeowwo....",
+    "...owwwwwwwo....",
+    "...oooonoooo....",
+    ".......n........",
+    ".......n........",
+    ".......n........",
+    "......onno......",
+    "......oooo......",
+];
+
+pub const FOUNTAIN: [&str; 16] = [
+    "................",
+    ".......AA.......",
+    "......A..A......",
+    ".......aa.......",
+    ".......xx.......",
+    "......oxxo......",
+    "....ooxXXxoo....",
+    "...oAaaaaaaAo...",
+    "..oxAaaaaaaAxo..",
+    "..oxxxxxxxxxxo..",
+    "..oXXXXXXXXXXo..",
+    "...oxxxxxxxxo...",
+    "....oXXXXXXo....",
+    "....oxxxxxxo....",
+    "...ozzzzzzzzo...",
+    "...oooooooooo...",
+];
+
+pub const STATUE: [&str; 16] = [
+    "......oooo......",
+    ".....oxxxxo.....",
+    ".....oxXxXo.....",
+    ".....oxxxxo.....",
+    "......oxxo......",
+    "....oxxxxxxo....",
+    "...oxxXxxXxxo...",
+    "...oxoxxxxoxo...",
+    "...oo.oxxo.oo...",
+    "......oxxo......",
+    "......oxxo......",
+    ".....oxooxo.....",
+    "...ooooooooooo..",
+    "...oyyyyyyyyyo..",
+    "...oXXXXXXXXXo..",
+    "...ooooooooooo..",
+];
+
 pub fn sheet() -> Vec<Vec<&'static str>> {
     vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
         farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
+        BENCH.to_vec(), BIRDHOUSE.to_vec(), FOUNTAIN.to_vec(), STATUE.to_vec(),
     ]
 }
 

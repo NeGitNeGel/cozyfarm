@@ -5,11 +5,12 @@ Defaults to logs/days.csv (real play) and falls back to logs/headless_days.csv.
 Prints per-season summaries plus flagged problems worth fixing next.
 """
 import csv
+import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard"]
+ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard", "cook"]
 
 
 def load(path):
@@ -74,6 +75,16 @@ def main():
         h = sum(r["harvested_today"] for r in ys) / len(ys)
         print(f"  Yil {y // 28 + 1}: days={len(ys):<3} harvest/day={h:5.1f} end_coins={ys[-1]['coins']:.0f} buildings={ys[-1]['buildings']:.0f} min_food={min(r['min_food'] for r in ys):.0f}")
 
+    # Variety: how evenly awake time spreads over actions (1.0 = perfectly even), and the goal timeline.
+    awake = {a: t for a, t in tot.items() if a != "sleep" and t > 0}
+    at = sum(awake.values()) or 1
+    ent = -sum(t / at * math.log(t / at) for t in awake.values()) / math.log(len(ACTS) - 1)
+    goals = [f"{int(r['day'])}" for i, r in enumerate(rows) if i and r.get("house", 0) > rows[i - 1].get("house", 0)]
+    print(f"\n## Variety and goals\n  action variety (awake) {ent:.2f}; coin goals reached on days {', '.join(goals) or '-'}")
+    if "orders_done" in rows[-1]:
+        end = rows[-1]
+        print(f"  village orders delivered {end['orders_done']:.0f}, meals in the kitchen {end.get('meals', 0):.0f}, decor {end.get('decor', 0):.0f}")
+
     print("\n## Findings")
     findings = []
     last = rows[-1]
@@ -103,6 +114,17 @@ def main():
         findings.append(f"One activity ({top}) takes {100 * top_t / total:.0f}% of the time: the day lacks variety.")
     if last["farm_lvl"] >= 10 and rows[len(rows) // 3]["farm_lvl"] >= 10:
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
+    # Goals: the day the last coin goal (house, tools, flag, vane, decor) was reached, and idle coins after it.
+    ups = [r.get("house", 0) for r in rows]
+    last_goal_day = next((r["day"] for r in rows if r.get("house", 0) == ups[-1]), None)
+    idle_days = len(rows) - (last_goal_day or len(rows))
+    if idle_days > 10 and last["coins"] > 150:
+        findings.append(f"No coin goal since day {last_goal_day:.0f} ({idle_days:.0f} days) and {last['coins']:.0f} coins unspent: add a coin sink.")
+    # Year-2 farming stall is a problem, not a note, once orders exist to drive it.
+    for y in range(28, len(rows) - 27, 28):
+        ys = rows[y:y + 28]
+        if sum(r["harvested_today"] for r in ys) / len(ys) < 1.0 and "orders_done" in ys[-1]:
+            findings.append(f"Yil {y // 28 + 1}: farming stalled although village orders exist.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
 

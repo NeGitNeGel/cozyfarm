@@ -51,7 +51,10 @@ const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize =
 const S_WATER: usize = 22; // 22, 23 = two ripple frames
 const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
 const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
-const S_PATH: usize = 34; const S_DOG: usize = 35; const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
+const S_PATH: usize = 34; const S_DOG: usize = 35;
+/// Garden decor bought after the weathervane, in DECOR order: bench, birdhouse, fountain, statue.
+const S_DECOR: usize = 36;
+const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
     Conf {
@@ -207,8 +210,8 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);
     bar(10., 78., "Saglik", a.health, RED);
-    draw_text(format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
-        a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.coins, a.house_lvl, a.harvested, world.withered,
+    draw_text(format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Yemek: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+        a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.meals, a.coins, a.house_lvl, a.harvested, world.withered,
         world.field_size(),
         world.field_goal()), 10., 120., 20., WHITE);
     let tools = match (a.hoe, a.axe) {
@@ -217,7 +220,7 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     let goal = match world.next_building() {
         Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
-            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else if !a.flag { "bayrak".to_string() } else { "yelkovan".to_string() }, c.0, c.1, c.2),
+            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else if !a.flag { "bayrak".to_string() } else if !a.vane { "yelkovan".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
             None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve agaci {}/{} (2 odun)", a.trees, MAX_TREES),
             None => "Hedef: her sey tamam".to_string(),
         },
@@ -244,6 +247,11 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
         draw_rectangle(560., 174., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
         draw_rectangle(560., 174., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
         draw_text(format!("{}/{} altin", a.coins, price), 746., 182., 16., GOLD);
+    }
+    if let Some(o) = world.order {
+        let what = if o.kind == CropKind::Carrot { "havuc" } else { "patates" };
+        let left = (o.due + 1).saturating_sub(world.day());
+        draw_text(format!("Siparis: {} {} ({}/{}), {} gun, {} altin", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
     }
     let m = a.memory;
     draw_text(format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
@@ -436,6 +444,16 @@ async fn main() {
                         }
                     }
                 }
+            }
+        }
+
+        // garden decor the farmer bought after the weathervane; the fountain sparkles
+        for i in 0..world.agent.decor as usize {
+            let (dx, dy) = decor_site(i);
+            let (px, py) = (dx as f32 * ts - cam_x, dy as f32 * ts + hud_h - cam_y);
+            draw(S_DECOR + i, px, py, false);
+            if i == 2 && world.season() != Season::Winter && (get_time() * 3.0).fract() < 0.5 {
+                draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
             }
         }
 
@@ -1305,7 +1323,7 @@ mod tests {
     #[test]
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
-        assert_eq!(sheet.len(), S_DOG + 1, "the last atlas constant must be the last sprite");
+        assert_eq!(sheet.len(), S_DECOR + DECOR.len(), "the decor sprites must be the last ones");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }
