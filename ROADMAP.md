@@ -83,3 +83,4 @@ finish it fully (code + tests), then check it off here.
 ## Next (auto run 2026-12-09, second session)
 - [x] Quality: clippy-clean (0 warnings, was 20): is_multiple_of, needless borrows, `Candidate` type alias in decide(); 3-seed analyzer output byte-identical
 - [x] Visuals: spring petals drift by day, summer butterflies flutter over the field (render-only, not verified on a display; binary 1,017,608 -> 1,020,344 B)
+- [x] Winter firewood: the stove burns 1 wood a day in winter; with none, sleep restores 0.6x energy and the farmer chops (priority 0.45 when wood < 3). Wander 5.0/4.4/5.5% -> 3.6/4.5/4.6% (seeds 7/1/42), min winter food 54/54/56 -> 52/56/53, no new findings

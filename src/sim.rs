@@ -66,6 +66,8 @@ pub const WINDMILL_BOOST: f32 = 1.3;
 /// Coins per jar of honey at the market.
 pub const HONEY_PRICE: u32 = 5;
 /// First day crows threaten the field.
+/// Sleep recovery multiplier in winter when the stove has no wood.
+const COLD_HOUSE_REST: f32 = 0.6;
 const CROW_DAY: u32 = 10;
 /// Flower beds the farmer can lay out north of the house; one more unlocks each day after day 18.
 pub const MAX_BEDS: u32 = 36;
@@ -513,7 +515,7 @@ impl World {
             } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
-            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.wood < 12 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if a.wood < 12 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
             (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 12 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
@@ -853,6 +855,10 @@ impl World {
         if self.season() == Season::Spring {
             if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Tree); }
         }
+        // Winter: the stove burns one log a day; a cold house makes sleep less restful.
+        if self.season() == Season::Winter {
+            if self.agent.wood > 0 { self.agent.wood -= 1; } else { self.say("Odun bitti, ev soguk."); }
+        }
         self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
         self.agent.apples = self.agent.apples.min(4);
         self.grow_orchard();
@@ -899,10 +905,12 @@ impl World {
             && dist(self.agent.x, self.agent.y, HOUSE) < 0.2;
 
         // Needs
-        let cold = if self.season() == Season::Winter { 1.3 } else { 1.0 };
+        let winter = self.season() == Season::Winter;
+        let cold = if winter { 1.3 } else { 1.0 };
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
-        if sleeping { a.energy = (a.energy + dt * (1.0 + BED_BOOST * a.house_lvl as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
+        let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
+        if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
         else { a.energy = (a.energy - dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
         if a.health <= 0.0 {
@@ -1736,6 +1744,28 @@ mod tests {
         let w2 = World::load(&w.save()).unwrap();
         assert_eq!((w2.agent.apples, w2.agent.trees), (1, 3));
         assert_eq!(w2.count(|t| matches!(t, Tile::Apple { .. })), 3);
+    }
+
+    #[test]
+    fn winter_stove_burns_wood_and_cold_house_rests_worse() {
+        let mut w = World::new(7);
+        w.time = DAY * (3.0 * SEASON_DAYS as f64 + 0.3); // winter day 1
+        w.agent.wood = 5;
+        w.step(0.1);
+        assert_eq!(w.season(), Season::Winter);
+        assert_eq!(w.agent.wood, 4, "one log burned at dawn");
+        // same sleep, warm vs cold
+        let rest = |wood: u32| {
+            let mut w = World::new(7);
+            w.time = DAY * (3.0 * SEASON_DAYS as f64 + 0.9);
+            w.step(0.01);
+            w.agent.wood = wood; w.agent.energy = 10.0;
+            w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
+            w.agent.task = Some(Task { act: Act::Sleep, target: HOUSE, work: 0.0 });
+            for _ in 0..50 { w.step(0.1); }
+            w.agent.energy
+        };
+        assert!(rest(3) > rest(0) + 1.0, "no wood, worse sleep");
     }
 
     #[test]
