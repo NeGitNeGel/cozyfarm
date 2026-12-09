@@ -169,6 +169,9 @@ impl Act {
     }
 }
 
+/// One scored candidate action in decide(): act, utility, optional target tile.
+type Candidate = (Act, f32, Option<(usize, usize)>);
+
 #[derive(Clone, Copy, Debug)]
 pub struct Task { pub act: Act, pub target: (usize, usize), pub work: f32 }
 
@@ -284,7 +287,7 @@ impl World {
                 else if (x, y) == HOUSE { Tile::House }
                 else if !near_house && h % 17 == 3 { Tile::Tree }
                 else if !near_house && h % 31 == 5 { Tile::Rock }
-                else if h % 11 == 0 { Tile::Flower }
+                else if h.is_multiple_of(11) { Tile::Flower }
                 else { Tile::Grass }
             })
             .collect();
@@ -302,7 +305,7 @@ impl World {
     pub fn day(&self) -> u32 { (self.time / DAY) as u32 + 1 }
     /// 0..1 through the day; 0.25 = morning, 0.75 = dusk.
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
-    pub fn is_night(&self) -> bool { let p = self.phase(); p > 0.8 || p < 0.2 }
+    pub fn is_night(&self) -> bool { let p = self.phase(); !(0.2..=0.8).contains(&p) }
 
     pub fn season(&self) -> Season { season_of(self.day()) }
     /// Storms only rage for part of the day (midday to afternoon).
@@ -497,7 +500,7 @@ impl World {
         let bed = self.next_bed();
         let (pick, sapling) = (self.ripe_apple(), self.next_sapling());
 
-        let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
+        let mut opts: Vec<Candidate> = vec![
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             (Act::Sleep, tired * tired * 1.2 + night * tired * 0.9, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
@@ -601,11 +604,11 @@ impl World {
         let fed = self.chickens.min(self.agent.seeds);
         self.agent.seeds -= fed;
         self.agent.eggs = (self.agent.eggs + fed).min(12); // eggs don't keep
-        if fed == self.chickens && self.chickens < MAX_CHICKENS && self.day() % 3 == 0 {
+        if fed == self.chickens && self.chickens < MAX_CHICKENS && self.day().is_multiple_of(3) {
             self.chickens += 1;
             self.say("Bir civciv dogdu!");
         }
-        if !self.has(Building::Fence) && self.rand() % 5 == 0 {
+        if !self.has(Building::Fence) && self.rand().is_multiple_of(5) {
             self.chickens -= 1;
             self.agent.memory.fox_lessons += 1;
             self.say("Gece bir tilki tavuk kapti! Cit yapmayi aklina yazdi.");
@@ -677,7 +680,7 @@ impl World {
                 // Higher farming skill: better chance of extra seeds and food.
                 let lvl = level(self.agent.farm_xp);
                 let bonus = if self.rand() % 6 < 1 + lvl { 2 } else { 1 };
-                let extra = if lvl >= 4 && self.rand() % 4 == 0 { 1 } else { 0 };
+                let extra = if lvl >= 4 && self.rand().is_multiple_of(4) { 1 } else { 0 };
                 let first_potato = kind == CropKind::Potato && self.agent.potatoes == 0;
                 let a = &mut self.agent;
                 match kind {
@@ -704,12 +707,12 @@ impl World {
             Act::Till if t == Tile::Grass => {
                 self.set(task.target, Tile::Soil);
                 let field = self.field_size();
-                if field % 5 == 0 { self.say(&format!("Tarlayi {field} kareye buyuttu.")); }
+                if field.is_multiple_of(5) { self.say(&format!("Tarlayi {field} kareye buyuttu.")); }
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
                 // Wild flowers sometimes hide a potato seed.
-                if self.rand() % 4 == 0 {
+                if self.rand().is_multiple_of(4) {
                     if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Yabani bir patates tohumu buldu!"); }
                     self.agent.potato_seeds += 1;
                 } else {
@@ -805,7 +808,7 @@ impl World {
     fn raid_crows(&mut self) {
         if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
         let crops: Vec<usize> = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).collect();
-        if crops.is_empty() || self.rand() % 2 == 0 { return; }
+        if crops.is_empty() || self.rand().is_multiple_of(2) { return; }
         let idx = crops[self.rand() as usize % crops.len()];
         self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
         self.crow_losses += 1;
@@ -819,8 +822,8 @@ impl World {
         for i in 0..MAX_TREES {
             let site = orchard_site(i);
             let next = match self.tile(site.0, site.1) {
-                Tile::Sapling if self.rand() % 3 == 0 => Tile::Apple { ripe: false },
-                Tile::Apple { ripe: false } if season == Season::Autumn && self.rand() % 2 == 0 => Tile::Apple { ripe: true },
+                Tile::Sapling if self.rand().is_multiple_of(3) => Tile::Apple { ripe: false },
+                Tile::Apple { ripe: false } if season == Season::Autumn && self.rand().is_multiple_of(2) => Tile::Apple { ripe: true },
                 Tile::Apple { ripe: true } if season == Season::Winter => Tile::Apple { ripe: false },
                 t => t,
             };
@@ -833,7 +836,7 @@ impl World {
         let first = self.last_day == 0;
         if !first { self.report = Some(self.report_row()); self.write_diary(); }
         self.last_day = self.day();
-        if !first && (self.day() - 1) % SEASON_DAYS == 0 {
+        if !first && (self.day() - 1).is_multiple_of(SEASON_DAYS) {
             let msg = format!("{} basladi.", self.season().label());
             self.say(&msg);
         }

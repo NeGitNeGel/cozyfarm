@@ -179,7 +179,7 @@ async fn main() {
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
                     Tile::Windmill => {
                         // Blades turn on real time so they stay smooth at any game speed.
-                        let frame = if (get_time() * 3.0) as u64 % 2 == 0 { S_WINDMILL } else { S_WINDMILL_B };
+                        let frame = if ((get_time() * 3.0) as u64).is_multiple_of(2) { S_WINDMILL } else { S_WINDMILL_B };
                         draw(S_GRASS, px, py, false);
                         draw(frame, px, py, false);
                     }
@@ -271,7 +271,7 @@ async fn main() {
         // storms: now and then lightning lights up the whole view
         if world.storm_now() {
             let (slot, f) = ((get_time() / 4.0) as usize, (get_time() as f32 / 4.0).fract());
-            if hash(slot, 7) % 3 == 0 && f < 0.1 { draw_rectangle(0., wy, screen_width(), wh, Color::new(0.95, 0.95, 1.0, 0.45 * (1.0 - f * 10.0))); }
+            if hash(slot, 7).is_multiple_of(3) && f < 0.1 { draw_rectangle(0., wy, screen_width(), wh, Color::new(0.95, 0.95, 1.0, 0.45 * (1.0 - f * 10.0))); }
         }
 
         // stars twinkle and a moon rides the night sky on clear nights
@@ -349,13 +349,13 @@ async fn main() {
         let hours = (world.phase() * 24.0) as u32;
         let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
         let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-        draw_text(&format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
+        draw_text(format!("Gun {}  {:02}:{:02}  {}  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
             world.day(), hours, mins, world.season().label(), world.weather.label(), spd), 10., 22., 22., WHITE);
 
         bar(10., 34., "Tokluk", a.food, ORANGE);
         bar(10., 56., "Enerji", a.energy, SKYBLUE);
         bar(10., 78., "Saglik", a.health, RED);
-        draw_text(&format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+        draw_text(format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
             a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.coins, a.house_lvl, a.harvested, world.withered,
             world.field_size(),
             world.field_goal()), 10., 120., 20., WHITE);
@@ -370,8 +370,8 @@ async fn main() {
                 None => "Hedef: her sey tamam".to_string(),
             },
         };
-        draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
-        draw_text(&format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Karga: {}",
+        draw_text(format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
+        draw_text(format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Karga: {}",
             level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, world.crow_losses), 10., 160., 20., GOLD);
         // day clock: a strip that fills through the day, dark during the night hours
         let (cx, cw) = (10., 180.);
@@ -380,7 +380,7 @@ async fn main() {
         draw_rectangle(cx + cw * 0.8, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
         draw_rectangle(cx + cw * world.phase() as f32 - 1., 98., 3., 12., GOLD);
         let m = a.memory;
-        draw_text(&format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
+        draw_text(format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
             10., 180., 18., GRAY);
 
         // decision scores: why it chose what it chose
@@ -389,7 +389,7 @@ async fn main() {
         draw_text("Karar puanlari:", 260., 48., 18., GRAY);
         for (i, (act, s)) in scores.iter().take(4).enumerate() {
             let c = if i == 0 { YELLOW } else { LIGHTGRAY };
-            draw_text(&format!("{:<15} {:.2}", act.label(), s), 260., 68. + i as f32 * 18., 18., c);
+            draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 68. + i as f32 * 18., 18., c);
         }
 
         draw_text("Gunluk:", 560., 48., 18., GRAY);

@@ -79,3 +79,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: lightning flashes during storms (render-only, same caveat)
 - [x] HUD: goal line turns green when the farmer holds all materials, and shows the orchard (trees n/12) once everything else stands (render-only, goal_ready() tested)
 - [x] Analyzer: 'no long-term goals' now means no goal work in the last 14 days (orchard/garden/build/upgrade); new finding when one non-sleep activity exceeds 35% of time. 3 seeds: 'No problems flagged'
+
+## Next (auto run 2026-12-09, second session)
+- [x] Quality: clippy-clean (0 warnings, was 20): is_multiple_of, needless borrows, `Candidate` type alias in decide(); 3-seed analyzer output byte-identical
