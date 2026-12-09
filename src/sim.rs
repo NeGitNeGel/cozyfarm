@@ -236,6 +236,15 @@ pub struct Agent {
 /// Days left in the current season, counting today (7 on its first day, 1 on its last).
 pub fn season_days_left(day: u32) -> u32 { SEASON_DAYS - (day.max(1) - 1) % SEASON_DAYS }
 
+/// The next yearly festival strictly after `day`: (ASCII label, days until it).
+pub fn next_festival(day: u32) -> (&'static str, u32) {
+    let year = 4 * SEASON_DAYS;
+    let pos = (day - 1) % year + 1; // 1..=year
+    let list = [("Cicek", SEASON_DAYS), ("Balik", 2 * SEASON_DAYS), ("Hasat", 3 * SEASON_DAYS)];
+    for (n, d) in list { if d > pos { return (n, d - pos); } }
+    (list[0].0, year - pos + list[0].1)
+}
+
 pub fn season_of(day: u32) -> Season {
     [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((day.max(1) - 1) / SEASON_DAYS % 4) as usize]
 }
@@ -2490,6 +2499,21 @@ mod tests {
         assert_eq!(season_days_left(SEASON_DAYS), 1);
         assert_eq!(season_days_left(SEASON_DAYS + 1), SEASON_DAYS);
         for d in 1..100 { assert_ne!(season_of(d + season_days_left(d)), season_of(d), "day {d}"); }
+    }
+
+    #[test]
+    fn next_festival_counts_to_the_following_one() {
+        assert_eq!(next_festival(1), ("Cicek", SEASON_DAYS - 1));
+        assert_eq!(next_festival(SEASON_DAYS), ("Balik", SEASON_DAYS));
+        assert_eq!(next_festival(3 * SEASON_DAYS), ("Cicek", 2 * SEASON_DAYS));
+        assert_eq!(next_festival(4 * SEASON_DAYS), ("Cicek", SEASON_DAYS));
+        for d in 1..200 {
+            let (_, n) = next_festival(d);
+            assert!((1..=4 * SEASON_DAYS).contains(&n));
+            let w = World::new(1);
+            let mut w = w; w.time = (d + n - 1) as f64 * DAY;
+            assert!(w.festival_today() || w.fishing_festival_today() || w.flower_festival_today(), "day {}", d + n);
+        }
     }
 
     #[test]

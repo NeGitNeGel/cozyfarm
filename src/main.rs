@@ -170,6 +170,8 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT SENLIGI", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARISMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("CICEK SENLIGI", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGIN TUCCAR", SKYBLUE)) } else { None };
     if let Some((t, c)) = tag { draw_text(t, screen_width() - 160., 44., 18., c); }
+    let (fname, fdays) = next_festival(world.day());
+    draw_text(format!("Senlik: {} ({})", fname, fdays), screen_width() - 160., 62., 16., LIGHTGRAY);
 
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);

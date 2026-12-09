@@ -203,3 +203,4 @@ finish it fully (code + tests), then check it off here.
 ## Next (auto run 2026-12-09, twelfth session)
 - [x] Visuals: a moth circles the lantern at night, frogs sit on the pond bank in warm rain, sun glints sparkle on winter snow (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that scan() agrees with a brute-force nearest-tile search and exact field/crop/soil counts (1 new test, no behaviour change)
+- [x] HUD: "Senlik: Balik (5)" countdown to the next yearly festival under the day tag, from a tested next_festival() helper (render-only part not verified on a display)
