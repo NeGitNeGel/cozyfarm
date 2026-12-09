@@ -204,3 +204,5 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: a moth circles the lantern at night, frogs sit on the pond bank in warm rain, sun glints sparkle on winter snow (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that scan() agrees with a brute-force nearest-tile search and exact field/crop/soil counts (1 new test, no behaviour change)
 - [x] HUD: "Senlik: Balik (5)" countdown to the next yearly festival under the day tag, from a tested next_festival() helper (render-only part not verified on a display)
+- [x] Visuals: windfall apples lie in the grass under bearing apple trees in autumn (render-only, clippy clean, not verified on a display)
+- [x] Note: "second field" needs no code: the till action picks the grass tile nearest FIELD_ANCHOR, so the field already spreads (up to 40 tiles, field_goal). Closed as already covered

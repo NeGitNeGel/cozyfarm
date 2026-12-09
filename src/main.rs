@@ -1000,6 +1000,21 @@ async fn main() {
                 draw_rectangle(x, y, scale, scale, Color::new(1.0, 1.0, 1.0, 0.9 * tw));
             }
         }
+        // windfall: a few apples lie in the grass under every bearing apple tree in autumn
+        if world.season() == Season::Autumn {
+            for i in 0..12u32 {
+                let (ox, oy) = orchard_site(i);
+                if !matches!(world.tile(ox, oy), Tile::Apple { .. }) { continue; }
+                let h = hash(ox, oy);
+                for k in 0..2u32 {
+                    let hk = h.wrapping_add(k * 7919);
+                    let x = (ox as f32 + 0.15 + (hk % 7) as f32 / 10.0) * ts - cam_x;
+                    let y = (oy as f32 + 0.8 + (hk / 7 % 2) as f32 / 10.0) * ts + HUD_H - cam_y;
+                    draw_circle(x, y, scale * 1.1, Color::new(0.8, 0.15, 0.1, 1.0));
+                    draw_rectangle(x - scale * 0.2, y - scale * 1.6, scale * 0.4, scale * 0.6, Color::new(0.3, 0.2, 0.1, 1.0));
+                }
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
