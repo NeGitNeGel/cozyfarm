@@ -113,3 +113,6 @@ finish it fully (code + tests), then check it off here.
 - [x] HUD readability: need bars get quarter ticks and a pulsing red outline below 25 (render-only, builds clean, not visually verified)
 - [x] Visuals: floating z's rise from the house while the farmer sleeps (render-only, same caveat)
 - [x] Quality: doc comments of COLD_HOUSE_REST / CROW_DAY were swapped; fixed
+
+## Next (auto run 2026-12-09, fifth session)
+- [x] Harvest festival on the last autumn day (day 21 of each year): prize 5 + stock/10 coins if the farmer ever harvested; no save change; test. Analyzer output on seeds 7/1/42 identical (coins only matter during coin goals)

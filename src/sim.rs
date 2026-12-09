@@ -885,6 +885,12 @@ impl World {
             let msg = format!("{} basladi.", self.season().label());
             self.say(&msg);
         }
+        // Harvest festival on the last day of autumn: a full larder wins a purse of coins.
+        if self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS && self.agent.harvested > 0 {
+            let prize = 5 + self.agent.stock() / 10;
+            self.agent.coins += prize;
+            self.say(&format!("Hasat senliginde {prize} altin odul aldi."));
+        }
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
         if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
@@ -1600,6 +1606,17 @@ mod tests {
             w.agent.energy
         };
         assert!(rest(MAX_BEDS) > rest(0) * 1.1, "{} vs {}", rest(MAX_BEDS), rest(0));
+    }
+
+    #[test]
+    fn harvest_festival_pays_a_prize_on_the_last_autumn_day() {
+        let mut w = World::new(7);
+        w.agent.harvested = 5;
+        run_days(&mut w, 19.5);
+        assert!(!w.log.iter().any(|l| l.contains("senligi")), "too early");
+        run_days(&mut w, 1.0); // day 21 starts
+        let hit = w.log.iter().filter(|l| l.contains("senligi")).count();
+        assert_eq!(hit, 1);
     }
 
     #[test]
