@@ -1098,6 +1098,19 @@ async fn main() {
                 }
             }
         }
+        // an owl sits on the house roof on clear nights and blinks now and then
+        if dark > 0.6 && world.weather == Weather::Sunny {
+            let (ox, oy) = ((HOUSE.0 as f32 + 0.15) * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H - cam_y + scale * 1.5);
+            let body = Color::new(0.45, 0.33, 0.22, 1.0);
+            draw_rectangle(ox, oy, scale * 3.0, scale * 4.0, body);
+            draw_rectangle(ox + scale * 0.4, oy + scale * 0.7, scale * 2.2, scale * 1.0, Color::new(0.8, 0.7, 0.5, 1.0));
+            let blink = (get_time() * 0.5).fract() < 0.06;
+            let eye = Color::new(1.0, 0.9, 0.3, 1.0);
+            if !blink {
+                draw_rectangle(ox + scale * 0.5, oy + scale * 0.9, scale * 0.8, scale * 0.8, eye);
+                draw_rectangle(ox + scale * 1.8, oy + scale * 0.9, scale * 0.8, scale * 0.8, eye);
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
