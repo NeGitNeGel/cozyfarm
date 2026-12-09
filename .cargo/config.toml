@@ -2,3 +2,7 @@
 # linklibs/libimm32.a is a copy of winapi's import library for the same DLL.
 [target.x86_64-pc-windows-gnu]
 rustflags = ["-L", "linklibs", "-C", "link-arg=-mwindows"]
+
+# The web page supplies the feedback imports (web/index.html), so let them stay undefined at link time.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--allow-undefined"]

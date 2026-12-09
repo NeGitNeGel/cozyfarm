@@ -85,6 +85,26 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
     for q in 1..4 { draw_rectangle(x + 70. + 30. * q as f32, y + 2., 1., 14., Color::new(0., 0., 0., 0.45)); }
 }
 
+/// Opt-in anonymous feedback. The web page (web/index.html) owns the form address and the
+/// consent flag; with no address configured nothing is ever sent. Native builds send nothing.
+#[cfg(target_arch = "wasm32")]
+mod feedback {
+    extern "C" { fn cozy_fb_enabled() -> i32; fn cozy_fb_consent() -> i32; fn cozy_fb_set_consent(v: i32); fn cozy_fb_send(ptr: *const u8, len: usize); }
+    /// A feedback form is configured on the page.
+    pub fn available() -> bool { unsafe { cozy_fb_enabled() != 0 } }
+    /// 0 = not asked yet, 1 = yes, 2 = no.
+    pub fn consent() -> i32 { unsafe { cozy_fb_consent() } }
+    pub fn set_consent(v: i32) { unsafe { cozy_fb_set_consent(v) } }
+    pub fn send(text: &str) { unsafe { cozy_fb_send(text.as_ptr(), text.len()) } }
+}
+#[cfg(not(target_arch = "wasm32"))]
+mod feedback {
+    pub fn available() -> bool { false }
+    pub fn consent() -> i32 { 2 }
+    pub fn set_consent(_: i32) {}
+    pub fn send(_: &str) {}
+}
+
 fn append(path: &str, line: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
@@ -735,7 +755,10 @@ async fn main() {
         }
 
         // Telemetry for offline review: daily stats row, event log, and a noon screenshot.
-        if let Some(row) = world.report.take() { append(&stats_path, &row); }
+        if let Some(row) = world.report.take() {
+            append(&stats_path, &row);
+            if feedback::available() && feedback::consent() == 1 { feedback::send(&row); }
+        }
         if !world.new_events.is_empty() {
             let lines = world.new_events.drain(..).collect::<Vec<_>>().join("
 ");
@@ -750,6 +773,17 @@ async fn main() {
             }
         }
 
+        // first visit on the web: ask once whether anonymous daily summaries may be sent
+        if feedback::available() && feedback::consent() == 0 {
+            draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.75));
+            let (cx, cy) = (screen_width() / 2., screen_height() / 2.);
+            for (i, l) in ["Gelistirmeye yardim etmek ister misin?", "Her oyun gunu sonunda anonim bir sayi satiri gonderilir", "(zaman dagilimi, tokluk, bayilma). Kisisel veri yok.", "", "[E] Evet, gonder      [H] Hayir"].iter().enumerate() {
+                let w = measure_text(l, None, 28, 1.0).width;
+                draw_text(l, cx - w / 2., cy - 60. + i as f32 * 34., 28., WHITE);
+            }
+            if is_key_pressed(KeyCode::E) { feedback::set_consent(1); }
+            if is_key_pressed(KeyCode::H) { feedback::set_consent(2); }
+        }
         next_frame().await
     }
 }

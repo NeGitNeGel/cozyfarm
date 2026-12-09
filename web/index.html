@@ -14,6 +14,25 @@
 <canvas id="glcanvas" tabindex="1"></canvas>
 <div id="note">Cozy Farm - ciftci kendi kendine oynar, sen izle</div>
 <script src="mq_js_bundle.js"></script>
+<script>
+// Optional anonymous feedback. Fill in FORM_URL and ENTRY (Google Form formResponse URL and the
+// entry.NNN field id) to switch it on; left empty, the game never sends anything.
+const FEEDBACK = { FORM_URL: "", ENTRY: "" };
+miniquad_add_plugin({
+  register_plugin: function (importObject) {
+    const id = () => { let v = localStorage.getItem("cozy_id"); if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem("cozy_id", v); } return v; };
+    importObject.env.cozy_fb_enabled = () => (FEEDBACK.FORM_URL && FEEDBACK.ENTRY) ? 1 : 0;
+    importObject.env.cozy_fb_consent = () => parseInt(localStorage.getItem("cozy_consent") || "0");
+    importObject.env.cozy_fb_set_consent = (v) => localStorage.setItem("cozy_consent", String(v));
+    importObject.env.cozy_fb_send = (ptr, len) => {
+      if (!FEEDBACK.FORM_URL || localStorage.getItem("cozy_consent") !== "1") return;
+      const row = UTF8ToString(ptr, len);
+      fetch(FEEDBACK.FORM_URL, { method: "POST", mode: "no-cors", body: new URLSearchParams({ [FEEDBACK.ENTRY]: id() + "," + row }) }).catch(() => {});
+    };
+  },
+  version: "0.1.0", name: "cozy_feedback"
+});
+</script>
 <script>load("cozyfarm.wasm");</script>
 </body>
 </html>
