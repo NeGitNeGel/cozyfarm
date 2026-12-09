@@ -165,3 +165,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Autumn mushrooms: foraging a flower in autumn gives a 1-in-3 chance of a 12-food snack on the spot (no save change); test. Seeds 7/1/42: fish 16.8/15.7/16.4% -> 17.0/15.3/16.7%, late-game sleep 45/45/46% -> 46/46/44%, wander 0.0%, no findings, no faints
 - [x] Visuals: an owl perches on the market roof on calm nights and blinks (render-only, clippy clean, not verified on a display)
 - [x] HUD: season countdown "Kis (3)" in the top line, from a tested season_days_left() helper (render-only part not verified on a display)
+- [x] Visuals: chickens roam less as dusk falls and huddle by the coop door at night (render-only, clippy clean, not verified on a display)

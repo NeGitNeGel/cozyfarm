@@ -318,11 +318,13 @@ async fn main() {
         }
 
         // chickens peck around the coop
+        // (at dusk they roam less and less and huddle by the coop door through the night)
         let (cx, cy) = Building::Coop.site();
+        let roam = 1.0 - darkness(world.phase());
         for i in 0..world.chickens as usize {
             let t = world.time as f32 * 0.4 + i as f32 * 2.1;
-            let ox = (t.sin() * 0.9 + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
-            let oy = ((t * 0.7).cos() * 0.6 + 0.9) * ts;
+            let ox = (t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
+            let oy = (((t * 0.7).cos() * 0.6 * roam) + 0.9) * ts;
             draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + HUD_H + oy - cam_y, t.cos() < 0.0);
         }
 
