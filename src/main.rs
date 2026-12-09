@@ -117,7 +117,7 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     let goal = match world.next_building() {
         Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
-            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else { "bayrak".to_string() }, c.0, c.1, c.2),
+            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else if !a.flag { "bayrak".to_string() } else { "yelkovan".to_string() }, c.0, c.1, c.2),
             None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve agaci {}/{} (2 odun)", a.trees, MAX_TREES),
             None => "Hedef: her sey tamam".to_string(),
         },
@@ -235,6 +235,14 @@ async fn main() {
                             for i in 0..5 {
                                 draw_rectangle(px + (4 + i) as f32 * scale, py - 6.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
                             }
+                        }
+                        if world.agent.vane {
+                            // weathervane: a cock that swings slowly with the wind
+                            let sway = (get_time() as f32 * 0.7).sin();
+                            let c = Color::new(0.2, 0.2, 0.25, 1.0);
+                            draw_rectangle(px + 12.0 * scale, py - 3.0 * scale, scale, 5.0 * scale, c);
+                            draw_rectangle(px + (10.0 + sway) * scale, py - 4.0 * scale, 5.0 * scale, scale, c);
+                            draw_rectangle(px + (14.0 + sway) * scale, py - 5.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
                         }
                     }
                     Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px, py, false); }
