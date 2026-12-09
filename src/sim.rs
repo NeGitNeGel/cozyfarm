@@ -2233,4 +2233,17 @@ mod tests {
             assert!(w.agent.eggs <= 12);
         }
     }
+    /// With a market but no coin goal pending, the farmer keeps its surplus instead of selling it.
+    #[test]
+    fn market_stays_idle_without_a_coin_goal() {
+        let mut w = World::new(1);
+        let (x, y) = Building::Market.site();
+        w.map[y * MAP_W + x] = Building::Market.tile();
+        w.agent.carrots = 60; w.agent.fish = 6; w.agent.eggs = 8; w.agent.honey = 4;
+        w.agent.house_lvl = 3; w.agent.steel = true; w.agent.flag = true; w.agent.vane = true; // every coin goal done
+        assert!(w.upgrade_goal().is_none());
+        w.decide();
+        let sell = w.agent.scores.iter().find(|s| s.0 == Act::Sell).unwrap().1;
+        assert_eq!(sell, 0.0, "nothing to save for, nothing to sell");
+    }
 }

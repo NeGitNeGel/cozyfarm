@@ -150,7 +150,14 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     draw_rectangle(cx, 100., cw, 8., Color::new(0.2, 0.2, 0.2, 1.));
     draw_rectangle(cx, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
     draw_rectangle(cx + cw * 0.8, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
-    draw_rectangle(cx + cw * world.phase() as f32 - 1., 98., 3., 12., GOLD);
+    // a sun by day, a pale moon at night rides along the strip
+    let (mx, my) = (cx + cw * world.phase() as f32, 104.);
+    if world.is_night() {
+        draw_circle(mx, my, 5., Color::new(0.85, 0.88, 1.0, 1.));
+        draw_circle(mx + 2., my - 1., 4., Color::new(0.1, 0.1, 0.3, 1.));
+    } else {
+        draw_circle(mx, my, 5., GOLD);
+    }
     // coin goal progress: fills as coins approach the price of the next house/tool/flag goal
     if world.next_building().is_none() && a.upgrades() < MAX_UPGRADES {
         let price = upgrade_cost(a.upgrades()).0;
