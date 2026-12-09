@@ -630,6 +630,12 @@ async fn main() {
             for (tx, ty) in [HOUSE, Building::Coop.site(), Building::Market.site()] {
                 let (px, py) = (tx as f32 * ts - cam_x, ty as f32 * ts + HUD_H - cam_y);
                 draw_rectangle(px + 2.0 * scale, py + 1.0 * scale, 12.0 * scale, 2.0 * scale, Color::new(0.97, 0.98, 1.0, 0.9));
+                // icicles hang from the snow on a few spots, longer on colder (snowy) days
+                let len = if world.weather == Weather::Snow { 3.0 } else { 2.0 };
+                for k in 0..4 {
+                    let ix = px + (3.0 + k as f32 * 3.0) * scale;
+                    draw_rectangle(ix, py + 3.0 * scale, scale, (len - (k % 2) as f32) * scale, Color::new(0.75, 0.9, 1.0, 0.85));
+                }
             }
         }
         // heat wave: a hazy yellow veil with shimmering bands
