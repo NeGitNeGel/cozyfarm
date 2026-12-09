@@ -377,6 +377,25 @@ async fn main() {
             }
         }
 
+        // rain splashes: tiny rings pop up on random ground tiles and fade
+        if world.raining_now() {
+            let t = get_time() as f32;
+            let n = if world.storm_now() { 40 } else { 18 };
+            for i in 0..n {
+                let slot = (t * 3.0) as usize + i * 7;
+                let age = (t * 3.0).fract();
+                let h = hash(slot, i + 91);
+                let (x, y) = (h as f32 % screen_width(), wy + (h >> 12) as f32 % wh);
+                draw_circle_lines(x, y, (1.0 + age * 3.0) * scale / 2.0, 1.0, Color::new(0.8, 0.9, 1.0, 0.5 * (1.0 - age)));
+            }
+        }
+        // snow settles on the roofs in winter
+        if world.season() == Season::Winter {
+            for (tx, ty) in [HOUSE, Building::Coop.site(), Building::Market.site()] {
+                let (px, py) = (tx as f32 * ts - cam_x, ty as f32 * ts + HUD_H - cam_y);
+                draw_rectangle(px + 2.0 * scale, py + 1.0 * scale, 12.0 * scale, 2.0 * scale, Color::new(0.97, 0.98, 1.0, 0.9));
+            }
+        }
         // heat wave: a hazy yellow veil with shimmering bands
         if world.heat_wave() && p_day_ok(world.phase()) {
             draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.85, 0.3, 0.10));
