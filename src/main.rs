@@ -117,7 +117,7 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     let goal = match world.next_building() {
         Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
-            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else { "celik alet".to_string() }, c.0, c.1, c.2),
+            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else { "bayrak".to_string() }, c.0, c.1, c.2),
             None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve agaci {}/{} (2 odun)", a.trees, MAX_TREES),
             None => "Hedef: her sey tamam".to_string(),
         },
@@ -228,6 +228,14 @@ async fn main() {
                     Tile::House => {
                         draw(S_GRASS, px, py, false); draw(S_HOUSE, px, py, false);
                         for l in 0..world.agent.house_lvl as usize { draw(S_HOUSE_UP + l, px, py, false); }
+                        if world.agent.flag {
+                            // flagpole on the roof, the cloth ripples in the wind
+                            let t = get_time() as f32 * 4.0;
+                            draw_rectangle(px + 3.0 * scale, py - 6.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
+                            for i in 0..5 {
+                                draw_rectangle(px + (4 + i) as f32 * scale, py - 6.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
+                            }
+                        }
                     }
                     Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px, py, false); }
                     Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }

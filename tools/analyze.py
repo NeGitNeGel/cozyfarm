@@ -94,7 +94,7 @@ def main():
     top, top_t = tot.most_common(1)[0]
     if top not in ("sleep",) and 100 * top_t / total > 35:
         findings.append(f"One activity ({top}) takes {100 * top_t / total:.0f}% of the time: the day lacks variety.")
-    if last["farm_lvl"] >= 8 and rows[len(rows) // 3]["farm_lvl"] >= 8:
+    if last["farm_lvl"] >= 10 and rows[len(rows) // 3]["farm_lvl"] >= 10:
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
