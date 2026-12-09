@@ -85,3 +85,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: spring petals drift by day, summer butterflies flutter over the field (render-only, not verified on a display; binary 1,017,608 -> 1,020,344 B)
 - [x] Winter firewood: the stove burns 1 wood a day in winter; with none, sleep restores 0.6x energy and the farmer chops (priority 0.45 when wood < 3). Wander 5.0/4.4/5.5% -> 3.6/4.5/4.6% (seeds 7/1/42), min winter food 54/54/56 -> 52/56/53, no new findings
 - [ ] Ice fishing (winter casts 1.6x slower): tried, fish share rose 30.2/30.0/30.2% -> 31.7/33.0/32.8% (same casts, longer), reverted. A real fix needs a lower fish utility or a cap on casts per day, not slower casts
+- [x] Quality: late-game save test (day 45) checks coins, house, steel, honey, beds, trees, apples, crow lessons, fish xp survive a save and the loaded world keeps thriving (resume path is not identical: the current task is not saved)

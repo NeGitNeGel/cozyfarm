@@ -1267,6 +1267,23 @@ mod tests {
     }
 
     #[test]
+    fn late_game_save_keeps_every_extension_field() {
+        let mut w = World::new(7);
+        run_days(&mut w, 45.0);
+        let a = &w.agent;
+        assert!(a.beds > 0 && a.trees > 0 && a.house_lvl > 0, "late run should have reached the long goals");
+        let mut l = World::load(&w.save()).expect("valid save must load");
+        let (b, c) = (&w.agent, &l.agent);
+        assert_eq!((b.coins, b.house_lvl, b.steel, b.honey, b.beds, b.trees, b.apples, b.memory.crow_lessons),
+                   (c.coins, c.house_lvl, c.steel, c.honey, c.beds, c.trees, c.apples, c.memory.crow_lessons));
+        assert_eq!(b.fish_xp as u32, c.fish_xp as u32);
+        // the current task is not saved, so the paths may differ, but the loaded world keeps thriving
+        run_days(&mut l, 3.0);
+        assert_eq!(l.agent.faints, 0);
+        assert!(l.agent.beds >= w.agent.beds);
+    }
+
+    #[test]
     fn writes_a_diary_entry_each_day() {
         let mut w = World::new(7);
         run_days(&mut w, 3.0);
