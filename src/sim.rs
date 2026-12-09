@@ -2216,6 +2216,24 @@ mod tests {
     }
 
     #[test]
+    fn starvation_fear_counts_once_a_day_and_caps() {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        w.agent.food = 5.0;
+        w.step(0.05);
+        w.agent.food = 5.0;
+        w.step(0.05);
+        assert!((w.agent.memory.hunger_scare - 0.1).abs() < 1e-6, "twice in one day still counts once");
+        for _ in 0..8 {
+            w.agent.memory.scared_today = false;
+            w.agent.food = 5.0;
+            w.step(0.05);
+        }
+        assert!((w.agent.memory.hunger_scare - 0.4).abs() < 1e-6, "fear tops out at 0.4, got {}", w.agent.memory.hunger_scare);
+    }
+
+    #[test]
     fn full_larder_caps_the_field_goal() {
         let mut w = World::new(1);
         w.agent.harvested = 200;
