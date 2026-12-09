@@ -49,7 +49,7 @@ const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize =
 const S_WATER: usize = 22; // 22, 23 = two ripple frames
 const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
 const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
-const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
+const S_PATH: usize = 34; const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
     Conf {
@@ -87,7 +87,7 @@ async fn main() {
     let sheet: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(),
     ];
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one.
@@ -173,6 +173,7 @@ async fn main() {
                     Tile::Beehive => { draw(S_GRASS, px, py, false); draw(S_BEEHIVE, px, py, false); }
                     Tile::Garden => { draw(S_GRASS, px, py, false); draw(S_GARDEN, px, py, false); }
                     Tile::Scarecrow => { draw(S_GRASS, px, py, false); draw(S_SCARECROW, px, py, false); }
+                    Tile::Path => { draw(S_GRASS, px, py, false); draw(S_PATH, px, py, false); }
                     Tile::Sapling => { draw(S_GRASS, px, py, false); draw(S_SAPLING, px, py, false); }
                     Tile::Apple { ripe } => { draw(S_GRASS, px, py, false); draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px, py, false); }
                     Tile::Market => { draw(S_GRASS, px, py, false); draw(S_MARKET, px, py, false); }

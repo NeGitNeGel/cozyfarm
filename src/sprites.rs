@@ -273,3 +273,11 @@ pub const APPLE_RIPE: [&str; 16] = [
     "..oGGgbggGGGGo..", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
     "......o45o......", "......o45o......", ".....oo44oo.....", "................",
 ];
+
+/// Cobbled path tile, drawn over grass.
+pub const PATH: [&str; 16] = [
+    "................", "................", "..xxxXxxxXxx....", ".xXXzxxXXzxxX...",
+    ".xxxxXxxxxXxxx..", "..XzxxxXzxxxx...", ".xxxXxxxXxzxxx..", ".xzxxxXxxxXxx...",
+    "..xxXxxxzxxxXx..", ".xXxxzxxxXxxxx..", "..xxxXxxxxzxx...", ".xzxxxxXxxxxxx..",
+    "..xxXxxxXxxXx...", "................", "................", "................",
+];

@@ -33,7 +33,7 @@ pub const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow, Sapling, Apple { ripe: bool } }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow, Sapling, Apple { ripe: bool }, Path }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -81,6 +81,16 @@ pub fn orchard_site(i: u32) -> (usize, usize) {
     (HOUSE.0 + 4 + (i % 6) as usize, HOUSE.1 - 3 - 2 * (i / 6) as usize)
 }
 const BED_START_DAY: u32 = 18;
+pub const PATH_LEN: u32 = 16;
+const PATH_START_DAY: u32 = 14;
+/// Walking on a paved tile is this much faster.
+pub const PATH_SPEED: f32 = 1.4;
+
+/// The i-th planned path tile: down from the house door, then along the pond-to-field row.
+pub fn path_site(i: u32) -> (usize, usize) {
+    if i < 5 { (HOUSE.0, HOUSE.1 + 1 + i as usize) } else { (DOCK.0 + 1 + (i - 5) as usize, DOCK.1) }
+}
+
 
 /// The i-th planned bed site: three rows of twelve north-west of the house.
 pub fn bed_site(i: u32) -> (usize, usize) {
@@ -198,7 +208,7 @@ pub struct Agent {
     pub x: f32, pub y: f32, // position in tiles
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
-    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub honey: u32, pub beds: u32, pub apples: u32, pub trees: u32, pub coins: u32, pub house_lvl: u32,
+    pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub honey: u32, pub beds: u32, pub paved: u32, pub apples: u32, pub trees: u32, pub coins: u32, pub house_lvl: u32,
     pub steel: bool, // steel hoe and axe, the last coin goal
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
@@ -301,7 +311,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
@@ -457,6 +467,13 @@ impl World {
         (0..MAX_BEDS).map(bed_site).find(|&(x, y)| self.tile(x, y) == Tile::Grass)
     }
 
+    /// Next path tile to pave (1 stone each, one per day from day 14 once the buildings stand).
+    fn next_path(&self) -> Option<(usize, usize)> {
+        let due = self.day().saturating_sub(PATH_START_DAY).min(PATH_LEN);
+        if self.agent.paved >= due || self.agent.stone < 1 || self.next_building().is_some() { return None; }
+        (0..PATH_LEN).map(path_site).find(|&(x, y)| self.tile(x, y) == Tile::Grass)
+    }
+
     /// True when the farmer holds everything for its current goal (the HUD turns the goal green).
     pub fn goal_ready(&self) -> bool { self.can_build().is_some() || self.can_upgrade() }
 
@@ -504,7 +521,7 @@ impl World {
         let fish_cap = if saving { 14 } else { 6 };
         let harvest_prio = 0.65 + (a.memory.rot_lessons as f32 / 200.0).min(0.15);
         let build = self.can_build();
-        let bed = self.next_bed();
+        let bed = self.next_bed().or(self.next_path());
         let (pick, sapling) = (self.ripe_apple(), self.next_sapling());
 
         let mut opts: Vec<Candidate> = vec![
@@ -754,6 +771,11 @@ impl World {
                 let msg = ["Evi genisletti. Yatak daha rahat.", "Eve guzel bir sundurma ekledi.", "Evi tamamladi. Artik cok rahat uyuyor.", "Celik capa ve balta yapti. Isler cok hizli."][a.upgrades() as usize - 1];
                 self.say(msg);
             }
+            Act::Garden if t == Tile::Grass && (0..PATH_LEN).any(|i| path_site(i) == task.target) && self.agent.stone >= 1 => {
+                self.agent.stone -= 1;
+                self.agent.paved += 1;
+                self.set(task.target, Tile::Path);
+            }
             Act::Garden if t == Tile::Grass && self.agent.wood >= 1 => {
                 self.agent.wood -= 1;
                 self.agent.beds += 1;
@@ -949,7 +971,8 @@ impl World {
         let d = (dx * dx + dy * dy).sqrt();
         a.moving = d > 0.05;
         if a.moving {
-            let step = (WALK_SPEED * dt).min(d);
+            let on_path = a.x >= 0.0 && a.y >= 0.0 && self.map[a.y as usize * MAP_W + (a.x as usize).min(MAP_W - 1)] == Tile::Path;
+            let step = (WALK_SPEED * if on_path { PATH_SPEED } else { 1.0 } * dt).min(d);
             a.x += dx / d * step;
             a.y += dy / d * step;
             if dx.abs() > 0.01 { a.flip = dx < 0.0; }
@@ -1015,7 +1038,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22),
             }
         }
         let a = &self.agent;
@@ -1027,7 +1050,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(10);
+        w.u8(11);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -1038,6 +1061,7 @@ impl World {
         w.u32(a.fish_xp as u32);
         w.u32(a.apples);
         w.u32(a.trees);
+        w.u32(a.paved);
         w.0
     }
 
@@ -1055,7 +1079,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true },
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path,
                 _ => return None,
             };
         }
@@ -1076,7 +1100,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, _ => w.agent.trees = v }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, 9 => w.agent.trees = v, _ => w.agent.paved = v }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1466,7 +1490,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 10 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 11 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1479,6 +1503,37 @@ mod tests {
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 1e9 });
         run_days(&mut w, 3.0);
         assert!(w.count(|t| t == Tile::Rock) > 0, "no rock respawned in 3 days");
+    }
+
+    #[test]
+    fn paves_paths_that_speed_up_walking() {
+        let mut w = World::new(7);
+        w.time = DAY * 20.0;
+        w.last_day = w.day();
+        for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+        w.agent.stone = 5;
+        assert!(w.next_path().is_some());
+        w.agent.task = Some(Task { act: Act::Garden, target: path_site(0), work: 0.0 });
+        w.agent.x = path_site(0).0 as f32 + 0.5; w.agent.y = path_site(0).1 as f32 + 0.5;
+        w.step(0.1);
+        assert_eq!((w.tile(path_site(0).0, path_site(0).1), w.agent.paved, w.agent.stone), (Tile::Path, 1, 4));
+        // walking on the path is faster than on grass
+        let walk = |x: f32, y: f32, tx: usize, ty: usize| {
+            let mut v = World::new(7);
+            v.agent.x = x; v.agent.y = y;
+            v.agent.task = Some(Task { act: Act::Wander, target: (tx, ty), work: 1e9 });
+            v.step(0.1);
+            (v.agent.x - x).abs() + (v.agent.y - y).abs()
+        };
+        let grass = walk(2.5, 2.5, 10, 2);
+        let mut v = World::new(7);
+        v.set((2, 2), Tile::Path);
+        v.agent.x = 2.5; v.agent.y = 2.5;
+        v.agent.task = Some(Task { act: Act::Wander, target: (10, 2), work: 1e9 });
+        v.step(0.1);
+        assert!((v.agent.x - 2.5) > grass * 1.3, "path walk {} vs grass {}", v.agent.x - 2.5, grass);
+        // saved
+        assert_eq!(World::load(&w.save()).unwrap().agent.paved, 1);
     }
 
     #[test]
