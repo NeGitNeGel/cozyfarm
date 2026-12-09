@@ -210,3 +210,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: wind streaks sweep the screen in storms, a small bird perches on the scarecrow on calm days (render-only, clippy clean, not verified on a display)
 - [x] Analyzer: a "Notes" section (not findings) reports full years with under 1 harvest/day; seed 7 year 2 shows 0.6 (the year-2 goal sink question stays open). Findings output unchanged
 - [x] Visuals: mushrooms sprout beside trees on damp autumn days (render-only, clippy clean, not verified on a display; binary 975,400 -> 980,696 B over this session, seed 7 CSV byte-identical)
+
+## Next (auto run 2026-12-09, thirteenth session)
+- [x] Visuals: summer dandelion fluff drifts across the screen by day (render-only, clippy clean, not verified on a display)

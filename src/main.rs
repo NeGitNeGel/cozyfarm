@@ -1047,6 +1047,17 @@ async fn main() {
                 }
             }
         }
+        // summer: dandelion fluff drifts on the breeze by day
+        if world.season() == Season::Summer && dark < 0.3 && !world.raining_now() {
+            let t = get_time() as f32;
+            for i in 0..8 {
+                let h = hash(i, 313) as f32;
+                let x = ((t * 18.0 + h * 7.0) % (screen_width() + 40.0)) - 20.0;
+                let y = wy + (h * 0.11 + (t * 0.8 + h).sin() * 8.0 + t * 3.0).rem_euclid(wh);
+                draw_circle(x, y, scale * 0.6, Color::new(1.0, 1.0, 0.95, 0.7));
+                draw_line(x, y, x - scale * 1.5, y + scale, scale * 0.3, Color::new(1.0, 1.0, 1.0, 0.3));
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
