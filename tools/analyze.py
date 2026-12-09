@@ -67,6 +67,13 @@ def main():
         stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"] + rs[-1].get("fish", 0)
         print(f"  {season:<9} days={n:<3} harvest/day={harvest:5.1f} rot/day={rot:4.1f} min_food={minf:3.0f} end_stock={stock:.0f}")
 
+    # Year by year (28 days): shows whether later years stall (coins, buildings, harvest pace).
+    print("\n## By year")
+    for y in range(0, len(rows), 28):
+        ys = rows[y:y + 28]
+        h = sum(r["harvested_today"] for r in ys) / len(ys)
+        print(f"  Yil {y // 28 + 1}: days={len(ys):<3} harvest/day={h:5.1f} end_coins={ys[-1]['coins']:.0f} buildings={ys[-1]['buildings']:.0f} min_food={min(r['min_food'] for r in ys):.0f}")
+
     print("\n## Findings")
     findings = []
     last = rows[-1]
@@ -98,6 +105,18 @@ def main():
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
+
+    # Notes are informational (not problems): things worth a look when planning the next change.
+    notes = []
+    for y in range(28, len(rows) - 27, 28):
+        ys = rows[y:y + 28]
+        h = sum(r["harvested_today"] for r in ys) / len(ys)
+        if h < 1.0:
+            notes.append(f"Yil {y // 28 + 1}: farming has stalled ({h:.1f} harvests/day); the larder stays full.")
+    if notes:
+        print("\n## Notes")
+        for n in notes:
+            print(f"- {n}")
 
     if events_path.exists():
         print(f"\n## Most common events ({events_path.name})")

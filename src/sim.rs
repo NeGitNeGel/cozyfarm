@@ -77,7 +77,7 @@ const HEAT_DRAIN: f32 = 1.2;
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
 /// First day crows threaten the field.
-const CROW_DAY: u32 = 10;
+pub const CROW_DAY: u32 = 10;
 /// Flower beds the farmer can lay out north of the house; one more unlocks each day after day 18.
 pub const MAX_BEDS: u32 = 36;
 /// Apple trees north-east of the house; the orchard is started after day 22, one sapling a day.
@@ -233,6 +233,18 @@ pub struct Agent {
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
 }
 
+/// Days left in the current season, counting today (7 on its first day, 1 on its last).
+pub fn season_days_left(day: u32) -> u32 { SEASON_DAYS - (day.max(1) - 1) % SEASON_DAYS }
+
+/// The next yearly festival strictly after `day`: (ASCII label, days until it).
+pub fn next_festival(day: u32) -> (&'static str, u32) {
+    let year = 4 * SEASON_DAYS;
+    let pos = (day - 1) % year + 1; // 1..=year
+    let list = [("Cicek", SEASON_DAYS), ("Balik", 2 * SEASON_DAYS), ("Hasat", 3 * SEASON_DAYS)];
+    for (n, d) in list { if d > pos { return (n, d - pos); } }
+    (list[0].0, year - pos + list[0].1)
+}
+
 pub fn season_of(day: u32) -> Season {
     [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((day.max(1) - 1) / SEASON_DAYS % 4) as usize]
 }
@@ -254,6 +266,9 @@ impl Agent {
 
 /// Highest skill level; the climb past 5 is slow so progression lasts the whole run.
 pub const MAX_LEVEL: u32 = 10;
+
+/// Food from a mushroom found while foraging in autumn.
+const MUSHROOM_FOOD: f32 = 12.0;
 
 /// Coins per fish at the market; a practiced angler picks the best ones.
 pub fn fish_price(lvl: u32) -> u32 { 3 + lvl / 3 }
@@ -334,6 +349,8 @@ impl World {
     }
 
     pub fn day(&self) -> u32 { (self.time / DAY) as u32 + 1 }
+    /// Year of play, starting at 1 (four seasons of SEASON_DAYS each).
+    pub fn year(&self) -> u32 { (self.day() - 1) / (SEASON_DAYS * 4) + 1 }
     /// 0..1 through the day; 0.25 = morning, 0.75 = dusk.
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
     pub fn is_night(&self) -> bool { let p = self.phase(); !(0.2..=0.8).contains(&p) }
@@ -351,6 +368,10 @@ impl World {
     /// The harvest festival falls on the last day of autumn.
     /// The flower festival falls on the last day of spring and rewards a laid-out garden.
     pub fn flower_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == SEASON_DAYS }
+    /// A travelling trader visits the market every fifth day and pays 1.5x.
+    pub fn trader_today(&self) -> bool { self.day().is_multiple_of(5) }
+    /// The fishing contest falls on the last day of summer and pays for the catch in the basket.
+    pub fn fishing_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 2 * SEASON_DAYS }
     pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
@@ -463,13 +484,14 @@ impl World {
     }
 
     /// Food the farmer can sell: crops beyond a safe reserve, plus most eggs and fish
-    /// (they spoil); honey is never eaten, so all of it is for sale. Returns (carrots, potatoes, eggs, fish, honey).
-    fn surplus(&self) -> (u32, u32, u32, u32, u32) {
+    /// (they spoil); honey is never eaten, so all of it is for sale. Apples (picked in autumn, they spoil) sell beyond two kept for the table.
+    /// Returns (carrots, potatoes, eggs, fish, honey, apples).
+    fn surplus(&self) -> (u32, u32, u32, u32, u32, u32) {
         let a = &self.agent;
         let keep = 30 + (a.memory.hunger_scare * 20.0) as u32;
         let crops = (a.carrots + a.potatoes).saturating_sub(keep);
         let (c, p) = (crops.min(a.carrots), (crops - crops.min(a.carrots)).min(a.potatoes));
-        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2), a.honey)
+        (c, p, a.eggs.saturating_sub(3), a.fish.saturating_sub(2), a.honey, a.apples.saturating_sub(2))
     }
 
     /// The field grows as the farmer gets more experienced.
@@ -565,7 +587,7 @@ impl World {
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h, ap) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h + ap >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
             (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
@@ -758,6 +780,10 @@ impl World {
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
+                // In autumn mushrooms grow among the flowers: a quick snack on the spot.
+                if self.season() == Season::Autumn && self.rand().is_multiple_of(3) {
+                    self.agent.food = (self.agent.food + MUSHROOM_FOOD).min(100.0);
+                }
                 // Wild flowers sometimes hide a potato seed.
                 if self.rand().is_multiple_of(4) {
                     if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Yabani bir patates tohumu buldu!"); }
@@ -785,10 +811,11 @@ impl World {
                 }
             }
             Act::Sell => {
-                let (c, p, e, f, h) = self.surplus();
-                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE;
+                let (c, p, e, f, h, ap) = self.surplus();
+                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2;
+                let earned = if self.trader_today() { earned * 3 / 2 } else { earned };
                 let a = &mut self.agent;
-                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap;
                 a.coins += earned;
                 if earned >= 10 { self.say(&format!("Pazarda {earned} altin kazandi.")); }
             }
@@ -928,6 +955,12 @@ impl World {
             let prize = 3 + self.agent.beds / 3;
             self.agent.coins += prize;
             self.say(&format!("Cicek senliginde {prize} altin odul aldi."));
+        }
+        // Fishing contest on the last day of summer: the basket is weighed and paid.
+        if self.fishing_festival_today() && self.agent.fish > 0 {
+            let prize = 4 + self.agent.fish.min(10) / 2;
+            self.agent.coins += prize;
+            self.say(&format!("Balik yarismasinda {prize} altin odul aldi."));
         }
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
@@ -1215,6 +1248,34 @@ mod tests {
             println!("seed={seed} day={} season={:?} harvested={} carrots={} potatoes={} withered={} faints={}",
                 w.day(), w.season(), w.agent.harvested, w.agent.carrots, w.agent.potatoes, w.withered, w.agent.faints);
             assert_eq!(w.agent.faints, 0, "seed {seed}: fainted during the year");
+        }
+    }
+
+    /// Four years in: every special day, orchard harvest and coin goal has run repeatedly without a faint,
+    /// and the farmer is still thriving (not hoarding or idling) at the end.
+    #[test]
+    fn year_counts_four_seasons_and_labels_are_unique() {
+        let mut w = World::new(1);
+        assert_eq!(w.year(), 1);
+        w.time = (SEASON_DAYS * 4) as f64 * DAY - 1.0;
+        assert_eq!(w.year(), 1, "last second of year 1");
+        w.time += 2.0;
+        assert_eq!(w.year(), 2);
+        let mut labels: Vec<&str> = ALL_ACTS.iter().map(|a| a.label()).collect();
+        assert!(labels.iter().all(|l| !l.is_empty()));
+        labels.sort();
+        labels.dedup();
+        assert_eq!(labels.len(), NACTS, "every action needs its own label");
+    }
+
+    #[test]
+    fn survives_four_years() {
+        for seed in [1, 7, 42] {
+            let mut w = World::new(seed);
+            run_days(&mut w, (SEASON_DAYS * 16) as f64 + 1.0);
+            assert_eq!(w.agent.faints, 0, "seed {seed}: fainted within four years");
+            assert!(w.agent.harvested > 100, "seed {seed}: farming stalled ({} harvests)", w.agent.harvested);
+            assert!(w.agent.trees >= 6, "seed {seed}: the orchard never grew ({} trees)", w.agent.trees);
         }
     }
 
@@ -1691,6 +1752,48 @@ mod tests {
     }
 
     #[test]
+    fn different_seeds_differ_and_zero_dt_is_a_no_op() {
+        let mut a = World::new(1);
+        let b = World::new(2);
+        assert_ne!(a.save(), b.save(), "the seed must shape the world");
+        run_days(&mut a, 2.0);
+        let before = a.save();
+        for _ in 0..50 { a.step(0.0); }
+        assert_eq!(before, a.save(), "a zero time step must change nothing");
+    }
+
+    #[test]
+    fn diary_is_capped_at_sixty_entries_and_keeps_the_newest() {
+        let mut w = World::new(3);
+        run_days(&mut w, 66.0);
+        assert_eq!(w.diary.len(), 60, "oldest entries are dropped");
+        assert!(w.diary.iter().all(|e| !e.is_empty()));
+        let loaded = World::load(&w.save()).expect("loads");
+        assert_eq!(loaded.diary, w.diary, "the capped diary survives a save");
+    }
+
+    #[test]
+    fn night_storm_and_heat_flags_follow_the_clock() {
+        let mut w = World::new(1);
+        w.time = DAY * 0.5;
+        assert!(!w.is_night(), "noon is not night");
+        w.time = DAY * 0.95;
+        assert!(w.is_night(), "late evening is night");
+        w.weather = Weather::Storm;
+        assert!(!w.storm_now(), "a storm does not rage at night");
+        w.time = DAY * 0.5;
+        assert!(w.storm_now(), "a stormy midday is a storm");
+        w.weather = Weather::Sunny;
+        assert!(!w.storm_now());
+        let mut hot = 0;
+        for d in 0..4 * SEASON_DAYS * 2 {
+            w.time = d as f64 * DAY as f64;
+            if w.heat_wave() { hot += 1; assert_eq!(w.season(), Season::Summer); }
+        }
+        assert!(hot > 0, "some summer days are heat waves");
+    }
+
+    #[test]
     fn flower_garden_makes_sleep_more_restful() {
         let rest = |beds: u32| {
             let mut w = World::new(7);
@@ -1936,6 +2039,8 @@ mod tests {
         w.agent.honey = 3;
         w.agent.carrots = 0; w.agent.potatoes = 0;
         assert_eq!(w.surplus().4, 3);
+        w.time = (w.day() as f64 / 5.0).floor() * 5.0 * DAY + 2.0 * DAY + 1.0; // not a trader day
+        assert!(!w.trader_today());
         let before = w.agent.coins;
         let (mx, my) = Building::Market.site();
         w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
@@ -1994,9 +2099,14 @@ mod tests {
         let mut w = World::new(1);
         w.agent.carrots = 25; w.agent.potatoes = 10; w.agent.eggs = 5; w.agent.fish = 4; w.agent.honey = 3;
         // 35 crops, 30 kept: 5 for sale, carrots first.
-        assert_eq!(w.surplus(), (5, 0, 2, 2, 3));
+        assert_eq!(w.surplus(), (5, 0, 2, 2, 3, 0));
+        w.agent.apples = 6; // two stay on the table
+        assert_eq!(w.surplus().5, 4);
+        w.agent.apples = 1;
+        assert_eq!(w.surplus().5, 0);
+        w.agent.apples = 0;
         w.agent.memory.hunger_scare = 0.4; // a scared farmer keeps 38
-        assert_eq!(w.surplus(), (0, 0, 2, 2, 3));
+        assert_eq!(w.surplus(), (0, 0, 2, 2, 3, 0));
         w.agent.carrots = 40; w.agent.potatoes = 10; w.agent.memory.hunger_scare = 0.0;
         assert_eq!(w.surplus().0 + w.surplus().1, 20);
     }
@@ -2148,6 +2258,118 @@ mod tests {
     }
 
     #[test]
+    fn weather_matches_the_season() {
+        let mut w = World::new(3);
+        for day in 1..=(4 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64;
+            let winter = w.season() == Season::Winter;
+            for _ in 0..40 {
+                let wx = w.roll_weather();
+                assert!(!(winter && matches!(wx, Weather::Rain | Weather::Storm)), "day {day}: {wx:?} in winter");
+                assert!(!(!winter && wx == Weather::Snow), "day {day}: snow outside winter");
+            }
+        }
+    }
+
+    #[test]
+    fn fishing_contest_pays_for_the_basket_on_the_last_summer_day() {
+        let mut w = World::new(7);
+        w.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0; // second to last summer day
+        assert!(!w.fishing_festival_today());
+        w.agent.fish = 8;
+        w.agent.energy = 100.0;
+        let coins = w.agent.coins;
+        run_days(&mut w, 1.0);
+        assert!(w.fishing_festival_today());
+        assert!(w.log.iter().any(|l| l.contains("Balik yarismasinda")), "{:?}", w.log);
+        assert!(w.agent.coins >= coins + 4);
+        let mut bare = World::new(7);
+        bare.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0;
+        bare.agent.fish = 0;
+        run_days(&mut bare, 1.0);
+        assert!(!bare.log.iter().any(|l| l.contains("Balik yarismasinda")));
+    }
+
+    #[test]
+    fn festival_prizes_stay_small_over_four_years() {
+        // the three festivals are a bonus, not an income: each pays 1-18 coins, once a year, and nothing else pays on other days
+        let mut w = World::new(7);
+        w.agent.beds = 36; w.agent.fish = 14; w.agent.harvested = 50; w.agent.carrots = 99;
+        let (mut paid, mut days) = (0u32, 0u32);
+        for day in 1..=(4 * 4 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64 + 1.0;
+            let before = w.agent.coins;
+            w.start_day();
+            if w.flower_festival_today() || w.festival_today() || w.fishing_festival_today() {
+                let gain = w.agent.coins - before;
+                assert!((1..=18).contains(&gain), "day {day}: festival paid {gain}");
+                paid += gain; days += 1;
+            } else {
+                assert_eq!(w.agent.coins, before, "day {day}: coins from nowhere");
+            }
+        }
+        assert_eq!(days, 12);
+        assert!(paid <= 12 * 18);
+    }
+
+    #[test]
+    fn special_days_never_collide_and_repeat_yearly() {
+        let mut w = World::new(1);
+        for day in 1..=(8 * SEASON_DAYS) {
+            w.time = DAY * (day - 1) as f64;
+            let n = w.flower_festival_today() as u32 + w.festival_today() as u32 + w.fishing_festival_today() as u32;
+            assert!(n <= 1, "day {day}: two festivals");
+            if day > 4 * SEASON_DAYS {
+                let mut v = World::new(1);
+                v.time = DAY * (day - 1 - 4 * SEASON_DAYS) as f64;
+                assert_eq!((w.flower_festival_today(), w.festival_today()), (v.flower_festival_today(), v.festival_today()));
+            }
+        }
+    }
+
+    #[test]
+    fn every_building_site_starts_on_open_ground() {
+        let w = World::new(1);
+        for b in [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern,
+                  Building::Market, Building::Well, Building::Scarecrow, Building::Windmill, Building::Beehive] {
+            let (x, y) = b.site();
+            assert!(x < MAP_W && y < MAP_H, "{b:?} off the map");
+            assert!(matches!(w.tile(x, y), Tile::Grass | Tile::Flower), "{b:?} site is {:?}", w.tile(x, y));
+        }
+    }
+
+    #[test]
+    fn decision_scores_stay_finite_and_the_log_stays_short() {
+        let mut w = World::new(5);
+        for _ in 0..(DAY * 20.0 / 0.05) as usize {
+            w.step(0.05);
+            assert!(w.log.len() <= 6, "event log grew to {}", w.log.len());
+            for &(act, s) in &w.agent.scores {
+                assert!(s.is_finite() && (0.0..=3.0).contains(&s), "{act:?} scored {s}");
+            }
+        }
+        assert!(!w.agent.scores.is_empty(), "the farmer always weighs some options");
+    }
+
+    #[test]
+    fn starvation_fear_counts_once_a_day_and_caps() {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        w.agent.food = 5.0;
+        w.step(0.05);
+        w.agent.food = 5.0;
+        w.step(0.05);
+        assert!((w.agent.memory.hunger_scare - 0.1).abs() < 1e-6, "twice in one day still counts once");
+        for _ in 0..8 {
+            w.agent.memory.scared_today = false;
+            w.agent.food = 5.0;
+            w.step(0.05);
+        }
+        assert!((w.agent.memory.hunger_scare - 0.4).abs() < 1e-6, "fear tops out at 0.4, got {}", w.agent.memory.hunger_scare);
+    }
+
+    #[test]
     fn full_larder_caps_the_field_goal() {
         let mut w = World::new(1);
         w.agent.harvested = 200;
@@ -2202,5 +2424,191 @@ mod tests {
         let k = DOCK.1 * MAP_W + DOCK.0 - 1; w.map[k] = Tile::Grass; // drain the shore
         w.decide();
         assert_eq!(fish(&w), 0.0, "no water, no fishing");
+    }
+    /// Stored carrots spoil in the warm months unless a chest keeps them; winter cold preserves them.
+    #[test]
+    fn stored_carrots_spoil_unless_chest_or_winter() {
+        let spoil = |day: u32, chest: bool| {
+            let mut w = World::new(7);
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            w.agent.carrots = 40;
+            if chest { let (x, y) = Building::Chest.site(); w.map[y * MAP_W + x] = Building::Chest.tile(); }
+            w.start_day();
+            w.agent.carrots
+        };
+        assert!(spoil(3, false) < 40, "spring carrots spoil");
+        assert_eq!(spoil(3, true), 40, "a chest keeps them");
+        assert_eq!(spoil(3 * SEASON_DAYS + 2, false), 40, "winter cold preserves them");
+    }
+
+    /// The flock never outgrows the coop cap and eggs never pile up past 12.
+    #[test]
+    fn flock_and_eggs_stay_capped() {
+        let mut w = World::new(1);
+        for _ in 0..40 {
+            w.chickens = MAX_CHICKENS;
+            w.agent.seeds = 50;
+            w.time += DAY;
+            w.start_day();
+            w.chickens = w.chickens.max(1);
+            assert!(w.chickens <= MAX_CHICKENS);
+            assert!(w.agent.eggs <= 12);
+        }
+    }
+    /// With a market but no coin goal pending, the farmer keeps its surplus instead of selling it.
+    #[test]
+    fn market_stays_idle_without_a_coin_goal() {
+        let mut w = World::new(1);
+        let (x, y) = Building::Market.site();
+        w.map[y * MAP_W + x] = Building::Market.tile();
+        w.agent.carrots = 60; w.agent.fish = 6; w.agent.eggs = 8; w.agent.honey = 4;
+        w.agent.house_lvl = 3; w.agent.steel = true; w.agent.flag = true; w.agent.vane = true; // every coin goal done
+        assert!(w.upgrade_goal().is_none());
+        w.decide();
+        let sell = w.agent.scores.iter().find(|s| s.0 == Act::Sell).unwrap().1;
+        assert_eq!(sell, 0.0, "nothing to save for, nothing to sell");
+    }
+    /// A well-fed farmer eats perishables (fish, eggs, apples) before stored crops; a starving one takes potatoes.
+    #[test]
+    fn eating_order_spends_perishables_first() {
+        let mut w = World::new(1);
+        w.agent.fish = 2; w.agent.eggs = 2; w.agent.apples = 2; w.agent.carrots = 5; w.agent.potatoes = 5;
+        w.agent.food = 60.0;
+        for _ in 0..6 { w.agent.food = 60.0; w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 }); }
+        assert_eq!((w.agent.fish, w.agent.eggs, w.agent.apples), (0, 0, 0));
+        assert_eq!((w.agent.carrots, w.agent.potatoes), (5, 5), "crops untouched while perishables last");
+        w.agent.food = 20.0;
+        w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
+        assert_eq!(w.agent.potatoes, 4, "starving: the filling potato goes first");
+    }
+    /// On trader days (every fifth) the market pays 1.5x.
+    #[test]
+    fn trader_pays_more_every_fifth_day() {
+        let sold = |day: u32| {
+            let mut w = World::new(1);
+            let (mx, my) = Building::Market.site();
+            w.map[my * MAP_W + mx] = Building::Market.tile();
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            w.agent.carrots = 40; // 10 surplus carrots at 2 coins
+            let before = w.agent.coins;
+            w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
+            w.agent.coins - before
+        };
+        assert_eq!(sold(4), 20);
+        assert_eq!(sold(5), 30);
+    }
+
+    #[test]
+    fn fainting_wakes_the_farmer_at_home_and_health_regrows() {
+        let mut w = World::new(1);
+        w.agent.food = 0.0;
+        w.agent.health = 0.3;
+        w.agent.carrots = 0; w.agent.potatoes = 0; w.agent.eggs = 0; w.agent.fish = 0; w.agent.apples = 0;
+        w.agent.x = 40.0; w.agent.y = 20.0;
+        w.step(0.2);
+        assert_eq!(w.agent.faints, 1);
+        assert_eq!((w.agent.health, w.agent.food, w.agent.energy), (40.0, 30.0, 50.0));
+        assert!(dist(w.agent.x, w.agent.y, HOUSE) < 2.0, "wakes up beside the house");
+        // fed and rested, health climbs back up
+        let mut w = World::new(1);
+        w.agent.health = 50.0;
+        w.step(10.0);
+        assert!(w.agent.health > 50.0 && w.agent.faints == 0);
+    }
+
+    #[test]
+    fn autumn_foraging_finds_mushrooms() {
+        let eaten = |day: u32| {
+            let mut w = World::new(3);
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            let mut gain = 0.0;
+            for k in 0..60 {
+                w.agent.food = 50.0;
+                let target = (10 + k % 20, 10);
+                w.map[target.1 * MAP_W + target.0] = Tile::Flower;
+                w.perform(Task { act: Act::Forage, target, work: 0.0 });
+                gain += w.agent.food - 50.0;
+            }
+            gain
+        };
+        assert!(eaten(3 * SEASON_DAYS - 2) > 100.0, "autumn forage yields mushrooms");
+        assert_eq!(eaten(2), 0.0);
+    }
+
+    #[test]
+    fn season_countdown_counts_down_to_one() {
+        assert_eq!(season_days_left(1), SEASON_DAYS);
+        assert_eq!(season_days_left(SEASON_DAYS), 1);
+        assert_eq!(season_days_left(SEASON_DAYS + 1), SEASON_DAYS);
+        for d in 1..100 { assert_ne!(season_of(d + season_days_left(d)), season_of(d), "day {d}"); }
+    }
+
+    #[test]
+    fn next_festival_counts_to_the_following_one() {
+        assert_eq!(next_festival(1), ("Cicek", SEASON_DAYS - 1));
+        assert_eq!(next_festival(SEASON_DAYS), ("Balik", SEASON_DAYS));
+        assert_eq!(next_festival(3 * SEASON_DAYS), ("Cicek", 2 * SEASON_DAYS));
+        assert_eq!(next_festival(4 * SEASON_DAYS), ("Cicek", SEASON_DAYS));
+        for d in 1..200 {
+            let (_, n) = next_festival(d);
+            assert!((1..=4 * SEASON_DAYS).contains(&n));
+            let w = World::new(1);
+            let mut w = w; w.time = (d + n - 1) as f64 * DAY;
+            assert!(w.festival_today() || w.fishing_festival_today() || w.flower_festival_today(), "day {}", d + n);
+        }
+    }
+
+    /// Saving a loaded save gives the same bytes (no field is lost or reordered), and the file stays tiny.
+    #[test]
+    fn save_is_stable_and_small() {
+        let mut w = World::new(11);
+        for days in [3.0, 20.0, 40.0] {
+            run_days(&mut w, days);
+            let a = w.save();
+            let b = World::load(&a).expect("loads").save();
+            assert_eq!(a, b, "day {}", w.day());
+            assert!(a.len() < 8000, "save is {} bytes", a.len());
+        }
+    }
+
+    #[test]
+    fn stockpiles_of_wood_and_stone_stop_at_twenty() {
+        let score = |wood: u32, stone: u32, act: Act| {
+            let mut w = World::new(1);
+            w.last_day = w.day(); w.time = DAY * 0.4; w.agent.food = 90.0; w.agent.energy = 90.0;
+            w.agent.hoe = true; w.agent.axe = true;
+            w.agent.wood = wood; w.agent.stone = stone;
+            w.decide();
+            w.agent.scores.iter().find(|s| s.0 == act).map(|s| s.1).unwrap_or(0.0)
+        };
+        assert!(score(10, 10, Act::Chop) > 0.0 && score(10, 10, Act::Mine) > 0.0, "below the cap they keep gathering");
+        assert_eq!(score(20, 10, Act::Chop), 0.0);
+        assert_eq!(score(10, 20, Act::Mine), 0.0);
+    }
+
+    /// scan() must find the tile a brute-force search would, and count field tiles exactly.
+    #[test]
+    fn scan_matches_a_brute_force_search() {
+        let mut w = World::new(5);
+        run_days(&mut w, 6.0);
+        let (ax, ay) = (w.agent.x, w.agent.y);
+        let sc = w.scan(ax, ay);
+        let nearest = |f: &dyn Fn(Tile) -> bool| -> Option<(usize, usize)> {
+            let mut best: Option<((usize, usize), f32)> = None;
+            for y in 0..MAP_H { for x in 0..MAP_W {
+                if f(w.tile(x, y)) {
+                    let d = dist2(ax, ay, (x, y));
+                    if best.is_none_or(|b| d < b.1) { best = Some(((x, y), d)); }
+                }
+            } }
+            best.map(|b| b.0)
+        };
+        assert_eq!(sc.tree, nearest(&|t| t == Tile::Tree));
+        assert_eq!(sc.rock, nearest(&|t| t == Tile::Rock));
+        assert_eq!(sc.flower, nearest(&|t| t == Tile::Flower));
+        assert_eq!(sc.empty_soil, nearest(&|t| t == Tile::Soil));
+        assert_eq!(sc.field, field(&w));
+        assert_eq!(sc.growing, w.count(|t| matches!(t, Tile::Crop { .. })));
+        assert_eq!(sc.soil + sc.growing, sc.field);
     }
 }

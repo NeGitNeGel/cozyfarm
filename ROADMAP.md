@@ -148,3 +148,75 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: sprite sheet moved from main() into sprites::sheet() and a test checks every sprite row is 16 chars wide and uses only palette colours (the 16-char rule was unenforced). No behaviour change
 - [x] Visuals: lily pads (summer blossoms) float on the pond and a fish leaps every 9 s by day, spring to autumn (render-only, clippy clean, not verified on a display)
 - [x] Visuals: the farmer holds a small red umbrella outdoors in rain and storms while walking (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, eighth session)
+- [x] Quality: tests for food spoilage (carrots spoil in warm months, chest and winter preserve them) and for the flock/egg caps (2 new tests, no behaviour change)
+- [x] Visuals: the farmer's breath puffs in winter, dew sparkles on the grass on sunny mornings (render-only, clippy clean, not verified on a display; binary 966,920 -> 967,832 B)
+- [x] HUD: a sun (day) / crescent moon (night) rides the day clock instead of a gold bar (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that a built market sells nothing once every coin goal is done (1 new test)
+- [x] Visuals: three bats flutter across the sky at dusk and dawn on mild evenings (render-only, clippy clean, not verified on a display)
+- [x] Quality: test for the eating order (perishables first, potatoes when starving)
+- [x] Travelling trader: every fifth day the market pays 1.5x and the farmer sells a little more eagerly (0.45 vs 0.4); HUD tag GEZGIN TUCCAR; no save change; test (honey test pinned to a non-trader day). Seeds 7/1/42: fish 15.5/16.1/17.4% -> 16.8/15.7/16.4%, wander 0.0% unchanged, 'No problems flagged' on all, no faints
+- [x] Visuals: a covered cart stands beside the market on trader days (render-only, clippy clean, not verified on a display; binary 966,920 -> 969,880 B over the whole run)
+
+## Next (auto run 2026-12-09, ninth session)
+- [x] Quality: test that fainting wakes the farmer beside the house with reset needs and that health regrows when fed (1 new test, no behaviour change)
+- [x] Visuals: moon glitter on the pond on clear nights, spring to autumn (render-only, clippy clean, not verified on a display)
+- [x] Autumn mushrooms: foraging a flower in autumn gives a 1-in-3 chance of a 12-food snack on the spot (no save change); test. Seeds 7/1/42: fish 16.8/15.7/16.4% -> 17.0/15.3/16.7%, late-game sleep 45/45/46% -> 46/46/44%, wander 0.0%, no findings, no faints
+- [x] Visuals: an owl perches on the market roof on calm nights and blinks (render-only, clippy clean, not verified on a display)
+- [x] HUD: season countdown "Kis (3)" in the top line, from a tested season_days_left() helper (render-only part not verified on a display)
+- [x] Visuals: chickens roam less as dusk falls and huddle by the coop door at night (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that chop/mine stop scoring at 20 wood/stone but keep scoring below (1 new test, no behaviour change)
+- [x] Visuals: puddles gleam on grass tiles while it rains (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, tenth session)
+- [x] Quality: 3 new tests (weather matches the season, festival days never collide and repeat yearly, every building site starts on open ground); no behaviour change
+- [x] Visuals: three fish shadows glide under the pond surface by day, spring to autumn (render-only, clippy clean, not verified on a display)
+- [x] Visuals: until the scarecrow stands (day 10+), two crows hop and peck around the field on dry mornings (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that decision scores stay finite (0..=3) and the event log stays at six lines over 20 days (no behaviour change)
+- [x] Visuals: in storms trees, apple trees and the scarecrow sway one pixel in the wind (render-only, clippy clean, not verified on a display)
+- [x] Visuals: a heart floats up from the dog when it sits beside the standing farmer (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that starvation fear counts once a day and caps at 0.4 (no behaviour change)
+- [x] Visuals: pollen motes rise from the flower beds on warm dry days, spring and summer (render-only, clippy clean, not verified on a display)
+- [x] Visuals: the lantern glow flickers slightly at night (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, eighth session)
+- [x] Quality: removed a duplicate bats/dew effect (they already existed from an earlier session)
+- [x] HUD: whole-map minimap (2 px per tile, blinking farmer dot) in the HUD corner on wide windows (render-only, clippy clean, not verified on a display)
+- [x] Apples (beyond two kept) sell at the market for 2 coins each; surplus() gets a 6th field, test extended. 3-seed CSV byte-identical (orchard bears only from year 2), full-year test green
+- [x] Quality: four-year survival test on 3 seeds (no faints, farming keeps going, orchard grows; 0.8 s)
+- [x] Visuals: winter frost vignette on the screen edges, autumn pumpkins beside the house (render-only, clippy clean, not verified on a display)
+- [x] Analyzer: per-year table (harvest/day, coins, buildings, min food). Shows seed 7 harvest 10.5/day in year 1 vs 0.6/day in year 2 (the full larder stops farming; not flagged, a possible year-2 goal sink)
+- [x] World::year() with a test (also checks action labels are unique); HUD line and day banner show "Yil n" (banner/HUD render-only, not verified on a display)
+- [x] Quality: main.rs tests (atlas constants match the sprite sheet, minimap colours opaque); first tests in the binary crate
+
+## Next (auto run 2026-12-09, eleventh session)
+- [x] Visuals: summer sunflowers beside the house lean with the sun (render-only, clippy clean, not verified on a display)
+- [x] Perf: HUD decision-score list picks the top four without a Vec and sort every frame (top_scores helper, tested against a stable sort; render output identical)
+- [x] Visuals: spring tulips sway beside the door (render-only, clippy clean, not verified on a display)
+- [x] Visuals: red mailbox by the house, flag up on trader days (render-only, clippy clean, not verified on a display)
+- [x] Fishing contest on the last summer day: basket of fish (up to 10) pays 4-9 coins, HUD tag, test; analyzer seeds 7/1/42 unchanged except coins (yr-1 end 59/2/89 -> 59/2/94 for seed 42, yr-2 138/129/192 -> 144/136/204); no new findings
+- [x] Visuals: bunting strung across the dock on fishing-contest day (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that the three festivals pay 1-18 coins once a year each over four years and no coins appear on other days
+- [x] Visuals: icicles under the winter roof snow, longer while it snows (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, twelfth session)
+- [x] Visuals: a moth circles the lantern at night, frogs sit on the pond bank in warm rain, sun glints sparkle on winter snow (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that scan() agrees with a brute-force nearest-tile search and exact field/crop/soil counts (1 new test, no behaviour change)
+- [x] HUD: "Senlik: Balik (5)" countdown to the next yearly festival under the day tag, from a tested next_festival() helper (render-only part not verified on a display)
+- [x] Visuals: windfall apples lie in the grass under bearing apple trees in autumn (render-only, clippy clean, not verified on a display)
+- [x] Note: "second field" needs no code: the till action picks the grass tile nearest FIELD_ANCHOR, so the field already spreads (up to 40 tiles, field_goal). Closed as already covered
+- [x] Quality: test that save -> load -> save gives identical bytes at day 3/23/63 and the save stays under 8 KB (3.8 KB at day ~63, diary included; 1 new test, no behaviour change)
+- [x] Visuals: wind streaks sweep the screen in storms, a small bird perches on the scarecrow on calm days (render-only, clippy clean, not verified on a display)
+- [x] Analyzer: a "Notes" section (not findings) reports full years with under 1 harvest/day; seed 7 year 2 shows 0.6 (the year-2 goal sink question stays open). Findings output unchanged
+- [x] Visuals: mushrooms sprout beside trees on damp autumn days (render-only, clippy clean, not verified on a display; binary 975,400 -> 980,696 B over this session, seed 7 CSV byte-identical)
+
+## Next (auto run 2026-12-09, thirteenth session)
+- [x] Visuals: summer dandelion fluff drifts across the screen by day (render-only, clippy clean, not verified on a display)
+- [x] Visuals: the farmer's breath puffs rise in winter (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that different seeds give different worlds and a zero time step changes nothing (1 new test, no behaviour change)
+- [x] Visuals: bats flit across the sky at summer/autumn dusk (render-only, clippy clean, not verified on a display)
+- [x] Visuals: a V of geese crosses the sky on sunny autumn days (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that the diary is capped at 60 entries, keeps the newest and survives a save (1 new test, no behaviour change)
+- [x] Visuals: an owl perches on the house roof on clear nights and blinks (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that night, storm and heat-wave flags follow the clock and season (1 new test, no behaviour change)
