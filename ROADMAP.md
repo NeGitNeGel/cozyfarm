@@ -209,3 +209,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: test that save -> load -> save gives identical bytes at day 3/23/63 and the save stays under 8 KB (3.8 KB at day ~63, diary included; 1 new test, no behaviour change)
 - [x] Visuals: wind streaks sweep the screen in storms, a small bird perches on the scarecrow on calm days (render-only, clippy clean, not verified on a display)
 - [x] Analyzer: a "Notes" section (not findings) reports full years with under 1 harvest/day; seed 7 year 2 shows 0.6 (the year-2 goal sink question stays open). Findings output unchanged
+- [x] Visuals: mushrooms sprout beside trees on damp autumn days (render-only, clippy clean, not verified on a display; binary 975,400 -> 980,696 B over this session, seed 7 CSV byte-identical)

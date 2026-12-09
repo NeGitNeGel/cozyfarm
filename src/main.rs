@@ -1034,6 +1034,19 @@ async fn main() {
             draw_rectangle(bx - scale, by - scale * 0.5, scale * 1.2, scale, Color::new(0.55, 0.4, 0.3, 1.0));
             draw_rectangle(bx - scale * 1.4, by - scale * 0.2, scale * 0.5, scale * 0.4, Color::new(0.95, 0.7, 0.2, 1.0));
         }
+        // red-capped mushrooms sprout beside the trees on damp autumn grass
+        if world.season() == Season::Autumn && world.weather != Weather::Sunny {
+            let (c0, c1) = (((cam_x / ts) as usize).saturating_sub(1), ((cam_x + screen_width()) / ts) as usize + 1);
+            let (r0, r1) = (((cam_y / ts) as usize).saturating_sub(1), ((cam_y + wh) / ts) as usize + 1);
+            for ty in r0..r1.min(MAP_H) {
+                for tx in c0..c1.min(MAP_W) {
+                    if world.tile(tx, ty) != Tile::Tree || !hash(tx, ty).is_multiple_of(3) { continue; }
+                    let (x, y) = ((tx as f32 + 0.75) * ts - cam_x, (ty as f32 + 0.95) * ts + HUD_H - cam_y);
+                    draw_rectangle(x, y - scale, scale, scale, Color::new(0.9, 0.85, 0.75, 1.0));
+                    draw_rectangle(x - scale * 0.5, y - scale * 2.0, scale * 2.0, scale, Color::new(0.85, 0.2, 0.15, 1.0));
+                }
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
