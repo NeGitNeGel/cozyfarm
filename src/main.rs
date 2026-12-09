@@ -184,6 +184,7 @@ async fn main() {
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
     let mut dog_flip = false;
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
+    let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
 
     loop {
         if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
@@ -334,6 +335,20 @@ async fn main() {
             draw(S_FARMER + frame, fx, fy - bob, a.flip);
         }
 
+        // a snowman stands by the house all winter
+        if world.season() == Season::Winter {
+            let (sx, sy) = ((HOUSE.0 as f32 - 1.2) * ts - cam_x, (HOUSE.1 as f32 + 1.9) * ts + HUD_H - cam_y);
+            let snow = Color::new(0.96, 0.98, 1.0, 1.0);
+            draw_ellipse(sx, sy + 0.05 * ts, 0.3 * ts, 0.07 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.18));
+            draw_circle(sx, sy - 0.12 * ts, 0.2 * ts, snow);
+            draw_circle(sx, sy - 0.42 * ts, 0.14 * ts, snow);
+            let u = scale;
+            draw_rectangle(sx - 2.0 * u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
+            draw_rectangle(sx + u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
+            draw_rectangle(sx - u * 0.5, sy - 0.42 * ts, 3.0 * u, u, Color::new(1.0, 0.5, 0.1, 1.0));
+            draw_rectangle(sx - 3.0 * u, sy - 0.58 * ts, 6.0 * u, u, Color::new(0.2, 0.2, 0.25, 1.0));
+        }
+
         // the dog trots after the farmer and waits by the door while they sleep
         {
             let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (a.x - if a.flip { -0.9 } else { 0.9 }, a.y + 0.2) };
@@ -452,6 +467,28 @@ async fn main() {
                 draw_rectangle(x, y, 3.0, 5.0, c);
             }
         }
+        // a rainbow arches over the field when the sun returns after rain
+        if world.raining_now() { last_rain = world.time; }
+        {
+            let since = (world.time - last_rain) as f32;
+            if world.weather == Weather::Sunny && since < DAY as f32 * 0.3 && world.season() != Season::Winter && darkness(world.phase()) < 0.2 {
+                let fade = (1.0 - since / (DAY as f32 * 0.3)).min(1.0) * 0.35;
+                let (cx, cy) = (screen_width() * 0.62, wy + wh * 0.7);
+                let bands = [(1.0, 0.2, 0.2), (1.0, 0.6, 0.1), (1.0, 0.95, 0.2), (0.3, 0.8, 0.3), (0.3, 0.5, 1.0), (0.6, 0.3, 0.9)];
+                for (k, (r, g, b)) in bands.iter().enumerate() {
+                    let rad = (180.0 - k as f32 * 6.0) * scale;
+                    let c = Color::new(*r, *g, *b, fade);
+                    let mut prev = (cx - rad, cy);
+                    for j in 1..=24 {
+                        let ang = std::f32::consts::PI * (1.0 - j as f32 / 24.0);
+                        let pt = (cx + rad * ang.cos(), cy - rad * ang.sin() * 0.8);
+                        draw_line(prev.0, prev.1, pt.0, pt.1, 1.6 * scale, c);
+                        prev = pt;
+                    }
+                }
+            }
+        }
+
         // warm light at dawn and dusk
         let p = world.phase() as f32;
         let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);

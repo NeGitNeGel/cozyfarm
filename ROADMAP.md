@@ -134,3 +134,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: shooting stars streak across clear night skies (render-only, clippy and build clean, not verified on a display)
 - [x] Visuals: work debris (dirt, wood chips, stone dust, water drops) flies from the target tile while the farmer works (render-only, clippy clean, not verified on a display)
 - [x] Quality: test for fishing rules (no night fishing without a lantern, lantern allows it, full basket stops it)
+
+## Next (auto run 2026-12-09, seventh session)
+- [x] Visuals: a rainbow arches over the field when the sun returns after rain (fades over 0.3 day), a snowman stands by the house all winter (render-only, clippy clean, not verified on a display)
