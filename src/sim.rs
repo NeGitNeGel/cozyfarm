@@ -86,9 +86,10 @@ const PATH_START_DAY: u32 = 14;
 /// Walking on a paved tile is this much faster.
 pub const PATH_SPEED: f32 = 1.4;
 
-/// The i-th planned path tile: down from the house door, then along the pond-to-field row.
+/// The i-th planned path tile: down from the house door, then along the dock row west to the pond and east to the field.
 pub fn path_site(i: u32) -> (usize, usize) {
-    if i < 5 { (HOUSE.0, HOUSE.1 + 1 + i as usize) } else { (DOCK.0 + 1 + (i - 5) as usize, DOCK.1) }
+    let i = i as usize;
+    if i < 4 { (HOUSE.0, HOUSE.1 + 1 + i) } else if i < 10 { (HOUSE.0 - (i - 4), DOCK.1) } else { (HOUSE.0 + 1 + (i - 10), DOCK.1) }
 }
 
 
@@ -1534,6 +1535,38 @@ mod tests {
         assert!((v.agent.x - 2.5) > grass * 1.3, "path walk {} vs grass {}", v.agent.x - 2.5, grass);
         // saved
         assert_eq!(World::load(&w.save()).unwrap().agent.paved, 1);
+    }
+
+    #[test]
+    fn planned_sites_never_overlap() {
+        let mut seen = std::collections::HashMap::new();
+        let mut claim = |p: (usize, usize), what: &str| {
+            assert!(p.0 < MAP_W && p.1 < MAP_H, "{what} {p:?} off the map");
+            if let Some(prev) = seen.insert(p, what.to_string()) { panic!("{what} and {prev} both want {p:?}"); }
+        };
+        claim(HOUSE, "house");
+        for b in ALL_BUILDINGS { claim(b.site(), b.label()); }
+        for i in 0..MAX_BEDS { claim(bed_site(i), "bed"); }
+        for i in 0..MAX_TREES { claim(orchard_site(i), "orchard"); }
+        for i in 0..PATH_LEN { claim(path_site(i), "path"); }
+    }
+
+    #[test]
+    fn truncated_or_corrupt_saves_never_panic() {
+        let mut w = World::new(3);
+        run_days(&mut w, 4.0);
+        let bytes = w.save();
+        for n in (0..bytes.len()).step_by(7) { let _ = World::load(&bytes[..n]); }
+        let mut bad = bytes.clone();
+        for i in (0..bad.len()).step_by(11) { bad[i] = bad[i].wrapping_mul(31).wrapping_add(7); }
+        let _ = World::load(&bad);
+        assert!(World::load(&bytes).is_some());
+    }
+
+    #[test]
+    fn same_seed_gives_the_same_world() {
+        let run = || { let mut w = World::new(5); run_days(&mut w, 12.0); w.save() };
+        assert_eq!(run(), run(), "simulation must be deterministic");
     }
 
     #[test]
