@@ -542,6 +542,18 @@ async fn main() {
             }
         }
 
+        // summer sunflowers stand tall beside the house and turn their faces with the sun
+        if world.season() == Season::Summer {
+            for i in 0..3 {
+                let (px, py) = (HOUSE.0 as f32 + 1.7 + i as f32 * 0.5, HOUSE.1 as f32 + 1.1 + (i % 2) as f32 * 0.1);
+                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                draw_rectangle(sx - 0.5 * scale, sy - 7. * scale, scale, 7. * scale, Color::new(0.25, 0.5, 0.15, 1.0));
+                let lean = (world.phase() as f32 - 0.5) * 2.0 * scale;
+                draw_circle(sx + lean, sy - 8. * scale, 3. * scale, Color::new(0.98, 0.78, 0.1, 1.0));
+                draw_circle(sx + lean, sy - 8. * scale, 1.4 * scale, Color::new(0.35, 0.2, 0.08, 1.0));
+            }
+        }
+
         // puddles gleam on the ground while it rains
         if world.raining_now() {
             for i in 0..14 {

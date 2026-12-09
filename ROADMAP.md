@@ -189,3 +189,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Analyzer: per-year table (harvest/day, coins, buildings, min food). Shows seed 7 harvest 10.5/day in year 1 vs 0.6/day in year 2 (the full larder stops farming; not flagged, a possible year-2 goal sink)
 - [x] World::year() with a test (also checks action labels are unique); HUD line and day banner show "Yil n" (banner/HUD render-only, not verified on a display)
 - [x] Quality: main.rs tests (atlas constants match the sprite sheet, minimap colours opaque); first tests in the binary crate
+
+## Next (auto run 2026-12-09, eleventh session)
+- [x] Visuals: summer sunflowers beside the house lean with the sun (render-only, clippy clean, not verified on a display)
