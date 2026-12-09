@@ -77,7 +77,7 @@ const HEAT_DRAIN: f32 = 1.2;
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
 /// First day crows threaten the field.
-const CROW_DAY: u32 = 10;
+pub const CROW_DAY: u32 = 10;
 /// Flower beds the farmer can lay out north of the house; one more unlocks each day after day 18.
 pub const MAX_BEDS: u32 = 36;
 /// Apple trees north-east of the house; the orchard is started after day 22, one sapling a day.

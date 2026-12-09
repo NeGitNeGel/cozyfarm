@@ -758,6 +758,20 @@ async fn main() {
                 draw_rectangle(x, y, scale * 0.8, scale * 0.8, Color::new(1.0, 1.0, 0.9, 0.8 * blink));
             }
         }
+        // until a scarecrow stands, two crows hop and peck around the field in the morning
+        if world.day() >= CROW_DAY && !world.has(Building::Scarecrow) && (0.22..0.5).contains(&world.phase()) && !world.raining_now() {
+            let t = get_time() as f32;
+            let ink = Color::new(0.07, 0.07, 0.1, 1.0);
+            for i in 0..2 {
+                let h = hash(i, 271) as f32;
+                let hop = (t * 1.6 + h).sin().max(0.0) * 0.12; // little hops between pecks
+                let (gx, gy) = (FIELD_ANCHOR.0 + (h % 5.0) - 2.0 + (t * 0.15 + h).sin() * 0.8, FIELD_ANCHOR.1 + (h * 0.3 % 3.0) - 1.0);
+                let (cx, cy) = (gx * ts - cam_x, gy * ts + HUD_H - cam_y - hop * ts);
+                draw_ellipse(cx, cy, 0.14 * ts, 0.09 * ts, 0.0, ink);
+                draw_circle(cx + 0.12 * ts, cy - 0.06 * ts, 0.06 * ts, ink);
+                draw_rectangle(cx + 0.17 * ts, cy - 0.06 * ts, 0.07 * ts, scale * 0.8, Color::new(0.9, 0.7, 0.2, 1.0));
+            }
+        }
         // on trader days a little covered cart stands beside the market stall
         if world.trader_today() && world.has(Building::Market) && !world.is_night() {
             let (mx, my) = Building::Market.site();
