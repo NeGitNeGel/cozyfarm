@@ -233,6 +233,9 @@ pub struct Agent {
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
 }
 
+/// Days left in the current season, counting today (7 on its first day, 1 on its last).
+pub fn season_days_left(day: u32) -> u32 { SEASON_DAYS - (day.max(1) - 1) % SEASON_DAYS }
+
 pub fn season_of(day: u32) -> Season {
     [Season::Spring, Season::Summer, Season::Autumn, Season::Winter][((day.max(1) - 1) / SEASON_DAYS % 4) as usize]
 }
@@ -2323,5 +2326,13 @@ mod tests {
         };
         assert!(eaten(3 * SEASON_DAYS - 2) > 100.0, "autumn forage yields mushrooms");
         assert_eq!(eaten(2), 0.0);
+    }
+
+    #[test]
+    fn season_countdown_counts_down_to_one() {
+        assert_eq!(season_days_left(1), SEASON_DAYS);
+        assert_eq!(season_days_left(SEASON_DAYS), 1);
+        assert_eq!(season_days_left(SEASON_DAYS + 1), SEASON_DAYS);
+        for d in 1..100 { assert_ne!(season_of(d + season_days_left(d)), season_of(d), "day {d}"); }
     }
 }
