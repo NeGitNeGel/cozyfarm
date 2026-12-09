@@ -1017,3 +1017,26 @@ async fn main() {
         next_frame().await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Atlas indices in main.rs must point at real sprites, and none may be left unused at the end.
+    #[test]
+    fn atlas_indices_match_the_sheet() {
+        let sheet = sprites::sheet();
+        assert_eq!(sheet.len(), S_DOG + 1, "the last atlas constant must be the last sprite");
+        for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
+            assert!(i < sheet.len());
+        }
+    }
+
+    /// Every tile kind has a minimap colour that is opaque.
+    #[test]
+    fn minimap_colours_are_opaque() {
+        for t in [Tile::Grass, Tile::Soil, Tile::Tree, Tile::Rock, Tile::Pond, Tile::Path, Tile::Fence, Tile::House, Tile::Apple { ripe: true }] {
+            assert_eq!(minimap_color(t).a, 1.0);
+        }
+    }
+}
