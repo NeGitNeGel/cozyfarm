@@ -323,6 +323,17 @@ async fn main() {
             }
         }
 
+        // soft cloud shadows drift across the ground on sunny days
+        if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 {
+            let t = get_time() as f32;
+            for i in 0..5 {
+                let h = hash(i, 733) as f32;
+                let x = (t * (9.0 + h % 7.0) + h * 5.0) % (screen_width() + 600.0) - 300.0;
+                let y = HUD_H + (h * 0.37 % 1.0) * (screen_height() - HUD_H) * 0.9 + (t * 0.3 + h).sin() * 12.0;
+                draw_ellipse(x, y, 130.0 + h % 50.0, 36.0 + h % 14.0, 0.0, Color::new(0.0, 0.05, 0.15, 0.07));
+            }
+        }
+
         // season tint and weather over the world
         let (wy, wh) = (HUD_H, screen_height() - HUD_H);
         let tint = match world.season() {
