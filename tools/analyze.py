@@ -77,8 +77,13 @@ def main():
     if 100 * tot["sleep"] / total > 45:
         findings.append(f"Sleeping takes {100 * tot['sleep'] / total:.0f}% of the time.")
     done_day = next((r["day"] for r in rows if r["buildings"] >= 10 and r.get("house", 3) >= 3), None)
-    if done_day:
-        findings.append(f"All buildings finished by day {done_day:.0f}; after that there are no long-term goals.")
+    late = rows[-14:]
+    late_goal_time = sum(r.get("t_orchard", 0) + r.get("t_garden", 0) + r.get("t_build", 0) + r.get("t_upgrade", 0) for r in late)
+    if done_day and late_goal_time == 0:
+        findings.append(f"All buildings finished by day {done_day:.0f}; the last 14 days had no goal work (orchard, garden, building).")
+    top, top_t = tot.most_common(1)[0]
+    if top not in ("sleep",) and 100 * top_t / total > 35:
+        findings.append(f"One activity ({top}) takes {100 * top_t / total:.0f}% of the time: the day lacks variety.")
     if last["farm_lvl"] >= 8 and rows[len(rows) // 3]["farm_lvl"] >= 8:
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
     for f in findings or ["No problems flagged."]:
