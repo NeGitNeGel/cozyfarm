@@ -215,3 +215,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: summer dandelion fluff drifts across the screen by day (render-only, clippy clean, not verified on a display)
 - [x] Visuals: the farmer's breath puffs rise in winter (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that different seeds give different worlds and a zero time step changes nothing (1 new test, no behaviour change)
+- [x] Visuals: bats flit across the sky at summer/autumn dusk (render-only, clippy clean, not verified on a display)

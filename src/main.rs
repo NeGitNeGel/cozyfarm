@@ -1067,6 +1067,20 @@ async fn main() {
                 draw_circle(bx, by, scale * (0.8 + age * 1.6), Color::new(1.0, 1.0, 1.0, 0.35 * (1.0 - age)));
             }
         }
+        // dusk: a few bats flit across the sky on warm evenings
+        if dark > 0.2 && dark < 0.7 && matches!(world.season(), Season::Summer | Season::Autumn) && world.weather == Weather::Sunny {
+            let t = get_time() as f32;
+            for i in 0..4 {
+                let h = hash(i, 419) as f32;
+                let x = ((t * 55.0 + h * 11.0) % (screen_width() + 80.0)) - 40.0;
+                let y = wy + wh * 0.25 + (t * 3.0 + h).sin() * 14.0 + (h % 40.0);
+                let flap = if (t * 14.0 + h).sin() > 0.0 { scale } else { -scale };
+                let c = Color::new(0.08, 0.06, 0.1, 0.9);
+                draw_rectangle(x - scale * 0.5, y, scale, scale, c);
+                draw_line(x, y, x - scale * 2.5, y - flap, scale * 0.7, c);
+                draw_line(x, y, x + scale * 2.5, y - flap, scale * 0.7, c);
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
