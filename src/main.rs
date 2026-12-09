@@ -467,6 +467,7 @@ async fn main() {
                 draw_rectangle(x, y, 3.0, 5.0, c);
             }
         }
+        let p = world.phase() as f32;
         // a rainbow arches over the field when the sun returns after rain
         if world.raining_now() { last_rain = world.time; }
         {
@@ -489,8 +490,23 @@ async fn main() {
             }
         }
 
+        // slanting sunbeams fall through the morning haze on clear spring to autumn days
+        {
+            let beam = (1.0 - (p - 0.33).abs() / 0.09).max(0.0);
+            if beam > 0.0 && world.weather == Weather::Sunny && world.season() != Season::Winter {
+                let t = get_time() as f32;
+                for i in 0..4 {
+                    let x0 = screen_width() * (0.12 + i as f32 * 0.24) + (t * 0.3 + i as f32).sin() * 12.0;
+                    let a = (0.05 + 0.02 * (t * 0.5 + i as f32 * 2.0).sin()) * beam;
+                    let w = 34.0 * scale;
+                    let (x1, y1) = (x0 + wh * 0.35, wy + wh);
+                    draw_triangle(vec2(x0, wy), vec2(x0 + w, wy), vec2(x1 + w * 0.6, y1), Color::new(1.0, 0.95, 0.7, a));
+                    draw_triangle(vec2(x0, wy), vec2(x1 + w * 0.6, y1), vec2(x1, y1), Color::new(1.0, 0.95, 0.7, a));
+                }
+            }
+        }
+
         // warm light at dawn and dusk
-        let p = world.phase() as f32;
         let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);
         if warm > 0.0 { draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.55, 0.2, 0.2 * warm)); }
 
