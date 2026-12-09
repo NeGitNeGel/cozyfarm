@@ -110,3 +110,5 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: soft cloud shadows drift over the ground on sunny days (render-only, builds clean, not visually verified on a display)
 - [x] Fix + test: the low-food boost (+0.3) revived blocked actions (winter planting without a greenhouse, fishing in a storm or in the dark); it now only boosts actions that already score > 0. New test basic_priorities_hold also covers eat/sleep priorities. 3-seed analyzer output byte-identical
 - [x] Survival pressure: awake energy drains 1.25x in rain or snow (new test). Seeds 7/1/42 sleep 22.7/23.8/23.1% -> 24.3/24.7/24.2%, wander unchanged (2.0/3.4/3.2 -> 1.9/3.3/3.6%), no findings, no faints
+- [x] HUD readability: need bars get quarter ticks and a pulsing red outline below 25 (render-only, builds clean, not visually verified)
+- [x] Visuals: floating z's rise from the house while the farmer sleeps (render-only, same caveat)

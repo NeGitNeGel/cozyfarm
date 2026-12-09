@@ -73,6 +73,13 @@ fn bar(x: f32, y: f32, label: &str, v: f32, col: Color) {
     draw_text(label, x, y + 14., 20., WHITE);
     draw_rectangle(x + 70., y + 2., 120., 14., Color::new(0.2, 0.2, 0.2, 1.));
     draw_rectangle(x + 70., y + 2., 120. * v / 100., 14., col);
+    // a bar below 25 pulses red-white so a worrying need is noticed at a glance
+    if v < 25. {
+        let pulse = (get_time() as f32 * 6.0).sin() * 0.5 + 0.5;
+        draw_rectangle_lines(x + 70., y + 2., 120., 14., 2., Color::new(1.0, 0.3 + 0.7 * pulse, 0.3 + 0.7 * pulse, 1.0));
+    }
+    // quarter ticks make the level easier to read
+    for q in 1..4 { draw_rectangle(x + 70. + 30. * q as f32, y + 2., 1., 14., Color::new(0., 0., 0., 0.45)); }
 }
 
 fn append(path: &str, line: &str) {
@@ -299,6 +306,16 @@ async fn main() {
             let bob = if running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
             draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + HUD_H - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
             draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + HUD_H - cam_y - bob, dog_flip);
+        }
+
+        // while the farmer sleeps, little z's float up from the chimney side of the house
+        if sleeping_inside {
+            let t = get_time() as f32;
+            for i in 0..3 {
+                let age = (t * 0.5 + i as f32 / 3.0).fract();
+                let (zx, zy) = ((HOUSE.0 as f32 + 0.9) * ts - cam_x + (age * 5.0).sin() * 3.0 * scale, HOUSE.1 as f32 * ts + HUD_H - cam_y - age * 1.6 * ts);
+                draw_text("z", zx, zy, (10.0 + age * 12.0) * scale / 2.0 + 10.0, Color::new(1.0, 1.0, 1.0, 1.0 - age));
+            }
         }
 
         // fishing line and bobber
