@@ -45,6 +45,16 @@ def main():
     for a, t in tot.most_common():
         print(f"  {a:<8} {100 * t / total:5.1f}%")
 
+    late = rows[30:]
+    if late:
+        lt = Counter()
+        for r in late:
+            for a in ACTS:
+                lt[a] += r.get(f"t_{a}", 0)
+        ltotal = sum(lt.values()) or 1
+        top = ", ".join(f"{a} {100 * t / ltotal:.0f}%" for a, t in lt.most_common(4))
+        print(f"\n## Late game (day 31+, {len(late)} days): {top}")
+
     print("\n## By season")
     by = defaultdict(list)
     for r in rows:
