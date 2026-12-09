@@ -2335,4 +2335,19 @@ mod tests {
         assert_eq!(season_days_left(SEASON_DAYS + 1), SEASON_DAYS);
         for d in 1..100 { assert_ne!(season_of(d + season_days_left(d)), season_of(d), "day {d}"); }
     }
+
+    #[test]
+    fn stockpiles_of_wood_and_stone_stop_at_twenty() {
+        let score = |wood: u32, stone: u32, act: Act| {
+            let mut w = World::new(1);
+            w.last_day = w.day(); w.time = DAY * 0.4; w.agent.food = 90.0; w.agent.energy = 90.0;
+            w.agent.hoe = true; w.agent.axe = true;
+            w.agent.wood = wood; w.agent.stone = stone;
+            w.decide();
+            w.agent.scores.iter().find(|s| s.0 == act).map(|s| s.1).unwrap_or(0.0)
+        };
+        assert!(score(10, 10, Act::Chop) > 0.0 && score(10, 10, Act::Mine) > 0.0, "below the cap they keep gathering");
+        assert_eq!(score(20, 10, Act::Chop), 0.0);
+        assert_eq!(score(10, 20, Act::Mine), 0.0);
+    }
 }
