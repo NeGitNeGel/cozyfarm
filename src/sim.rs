@@ -67,6 +67,9 @@ pub const WELL_BOOST: f32 = 1.25;
 pub const WINDMILL_BOOST: f32 = 1.3;
 /// Coins per jar of honey at the market.
 pub const HONEY_PRICE: u32 = 5;
+/// Rare golden catch: from this fishing level, 1 cast in 20 pays a purse of coins.
+const GOLDEN_FISH_LEVEL: u32 = 3;
+const GOLDEN_FISH_COINS: u32 = 12;
 /// First day crows threaten the field.
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
@@ -212,6 +215,7 @@ pub struct Agent {
     pub food: f32, pub energy: f32, pub health: f32, // 0..100
     pub seeds: u32, pub carrots: u32, pub harvested: u32, pub faints: u32,
     pub potato_seeds: u32, pub potatoes: u32, pub eggs: u32, pub fish: u32, pub honey: u32, pub beds: u32, pub paved: u32, pub apples: u32, pub trees: u32, pub coins: u32, pub house_lvl: u32,
+    pub golden: u32, // golden fish caught
     pub steel: bool, // steel hoe and axe, the last coin goal
     pub wood: u32, pub stone: u32,
     pub hoe: bool, // halves farming work time
@@ -314,7 +318,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
@@ -757,6 +761,12 @@ impl World {
             Act::Fish => {
                 // A bite is not guaranteed; calm weather helps a little.
                 if self.rand() % 10 < if self.weather == Weather::Sunny { 8 } else { 6 } { self.agent.fish += 1; }
+                // A practiced angler now and then lands a golden fish that sells for a purse of coins.
+                if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand() % 20 == 0 {
+                    self.agent.coins += GOLDEN_FISH_COINS;
+                    self.agent.golden += 1;
+                    self.say("Altin bir balik yakaladi!");
+                }
             }
             Act::Sell => {
                 let (c, p, e, f, h) = self.surplus();
@@ -1053,7 +1063,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(11);
+        w.u8(12);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -1065,6 +1075,7 @@ impl World {
         w.u32(a.apples);
         w.u32(a.trees);
         w.u32(a.paved);
+        w.u32(a.golden);
         w.0
     }
 
@@ -1103,7 +1114,7 @@ impl World {
                 let n = r.u8()?;
                 for i in 0..n {
                     let v = r.u32()?;
-                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, 9 => w.agent.trees = v, _ => w.agent.paved = v }
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, 9 => w.agent.trees = v, 10 => w.agent.paved = v, 11 => w.agent.golden = v, _ => {} }
                 }
                 if !r.0.is_empty() { return None; }
             }
@@ -1493,7 +1504,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 11 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 12 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1851,6 +1862,20 @@ mod tests {
         assert!(level(w.agent.fish_xp) >= 4, "90 casts should reach level 4, got {}", level(w.agent.fish_xp));
         assert_eq!(World::load(&w.save()).unwrap().agent.fish_xp, 90.0);
         assert!(fish_price(level(w.agent.fish_xp)) > fish_price(1), "a practiced angler sells dearer");
+    }
+
+    /// A beginner never lands a golden fish; a practiced angler sometimes does, and the count is saved.
+    #[test]
+    fn golden_fish_need_skill_and_pay_coins() {
+        let mut w = World::new(3);
+        for _ in 0..39 { w.perform(Task { act: Act::Fish, target: DOCK, work: 0.0 }); }
+        assert_eq!((level(w.agent.fish_xp), w.agent.golden), (GOLDEN_FISH_LEVEL - 1, 0), "a beginner catches none");
+        let mut v = World::new(3);
+        v.agent.fish_xp = 1000.0;
+        for _ in 0..200 { v.perform(Task { act: Act::Fish, target: DOCK, work: 0.0 }); }
+        assert!(v.agent.golden >= 3, "200 casts should land a few, got {}", v.agent.golden);
+        assert_eq!(v.agent.coins, v.agent.golden * GOLDEN_FISH_COINS);
+        assert_eq!(World::load(&v.save()).unwrap().agent.golden, v.agent.golden);
     }
 
     /// Orchard: saplings grow into trees, bear fruit only in autumn, and the farmer picks and eats it.

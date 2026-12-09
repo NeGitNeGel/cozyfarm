@@ -101,3 +101,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: a dog companion (new sprite) trots after the farmer, waits at the door while they sleep (render-only, not part of the sim or save, not verified on a display)
 - [x] Visuals: farmer carries a warm lantern glow at night once the lantern stands; fading footprints in winter snow (render-only, not verified on a display)
 - [x] Analyzer prints a late-game (day 31+) time-use line; stockpile cap for wood/stone 12 -> 20 (more path/bed/orchard material): wander 3.6/4.5/4.6% -> 2.9/4.3/3.1% (seeds 7/1/42), no new findings
+
+## Next (auto run 2026-12-09, second pass)
+- [x] Golden fish: from fishing level 3, 1 cast in 20 lands a golden fish worth 12 coins; counted and saved (extension field 12, old saves load). 60-day sims: 12/12/22 catches, no new analyzer findings (fish time 30.2/29.0/30.8% -> 30.6/29.3/31.4%)
