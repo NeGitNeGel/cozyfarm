@@ -29,6 +29,10 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 3.4 Richer diary: the day's notable moments (orders, goals, storms, foxes) and a trait-coloured closing line
 - [x] 3.5 Year summary on the first day banner and in the diary (harvest, orders, goals, coins).
   Seeds 7/1/42 (60 days): no findings, no faints, year-2 harvest/day 24.4/23.1/24.5, late fish 2-13% (angler seed 1 highest)
+- [x] 4.1 Pixel font with Turkish letters (`sprites::FONT`, 5x11 glyphs, proportional): replaces macroquad's font in every HUD text,
+  so the game now writes proper Turkish (Gün, Yıl, Çiftçilik, şenlik...). One fixed texture, no more WebGL font-atlas growth.
+  Test: every label, log line and diary entry uses only letters the font has; `lower_tr` for Turkish lower case. Checked in 23 web screenshots
+- [x] 4.2 HUD polish: coin bar moved right of the memory line (they overlapped)
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
@@ -111,7 +115,7 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] Visuals/HUD: house windows light up at night; HUD shows '(soba sonuk!)' next to wood in winter at 0 wood (render-only, not verified on a display)
 - [x] Perf: scan() compares squared distances (no sqrt per tile); output identical on 3 seeds, 60-day sim 0.08-0.09s before and after (no measurable change, kept: simpler arithmetic)
 - [ ] Pond stock (10 fish restocked at dawn, empty pond = no fishing): tried, fish share 30.2/30.0/30.2% -> 29.6/30.0/29.4% and wander 3.6/4.5/4.6% -> 3.3/5.6/4.3%: too small a gain for a save-format change, reverted. Fish stays the late-game idle sink; real fix is more late-game goals (second field)
-- [x] Quality: test that every action/building/weather label, log line, event and diary entry is ASCII over a 60-day run (enforces the HUD rule)
+- [x] Quality: test that every action/building/weather label, log line, event and diary entry is drawable over a 60-day run (was ASCII-only before the pixel font)
 - [x] Visuals: drifting dawn mist on rainy mornings and in autumn/winter (render-only, not verified on a display; binary now 1,021,272 B)
 
 ## Next (auto run 2026-12-09, third session)

@@ -16,6 +16,63 @@ const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
+// The pixel font from sprites.rs replaces macroquad's text functions everywhere in this file:
+// it has the Turkish letters, and one small texture never grows (WebGL lost growing font atlases).
+thread_local! {
+    // per glyph: atlas slot, first lit column, advance in font pixels (proportional; digits keep full width)
+    static GLYPHS: (Texture2D, std::collections::HashMap<char, (usize, usize, usize)>) = {
+        let (cw, ch) = (FONT_W + 2, FONT_H + 2); // a clear border keeps neighbours out of the filtered edge
+        let (w, h) = (cw * 16, ch * FONT.len().div_ceil(16));
+        let mut px = vec![0u8; w * h * 4];
+        let mut index = std::collections::HashMap::new();
+        for (i, (c, g)) in FONT.iter().enumerate() {
+            let cols: Vec<usize> = (0..FONT_W).filter(|&x| g.split('/').any(|r| r.as_bytes()[x] == b'#')).collect();
+            let (first, last) = match (cols.first(), cols.last()) { (Some(&a), Some(&b)) if !c.is_ascii_digit() => (a, b), _ => (0, FONT_W - 1) };
+            let adv = if *c == ' ' { 3 } else { last - first + 2 };
+            index.insert(*c, (i, first, adv));
+            for (r, row) in g.split('/').enumerate() {
+                for (col, _) in row.bytes().enumerate().filter(|(_, b)| *b == b'#') {
+                    let (x, y) = ((i % 16) * cw + 1 + col, (i / 16) * ch + 1 + r);
+                    px[(y * w + x) * 4..][..4].copy_from_slice(&[255; 4]);
+                }
+            }
+        }
+        let tex = Texture2D::from_rgba8(w as u16, h as u16, &px);
+        tex.set_filter(FilterMode::Linear);
+        (tex, index)
+    };
+}
+
+/// Pixels per font pixel for a given text size; lines come out about as wide as with the old font.
+fn font_px(size: f32) -> f32 { size * 0.09 }
+
+/// Same use as macroquad's: `y` is the baseline.
+fn draw_text(text: impl AsRef<str>, x: f32, y: f32, size: f32, color: Color) -> TextDimensions {
+    let s = font_px(size);
+    GLYPHS.with(|(tex, index)| {
+        let (cw, ch) = ((FONT_W + 2) as f32, (FONT_H + 2) as f32);
+        let mut cx = x;
+        for c in text.as_ref().chars() {
+            let Some(&(i, first, adv)) = index.get(&c).or_else(|| index.get(&'?')) else { continue };
+            if c != ' ' {
+                let w = (FONT_W - first) as f32;
+                let src = Rect::new((i % 16) as f32 * cw + 1.0 + first as f32, (i / 16) as f32 * ch + 1.0, w, FONT_H as f32);
+                draw_texture_ex(tex, cx, y - FONT_BASE as f32 * s, color, DrawTextureParams {
+                    dest_size: Some(vec2(w * s, FONT_H as f32 * s)), source: Some(src), ..Default::default() });
+            }
+            cx += adv as f32 * s;
+        }
+    });
+    measure_text(text, None, size as u16, 1.0)
+}
+
+fn measure_text(text: impl AsRef<str>, _font: Option<&Font>, size: u16, scale: f32) -> TextDimensions {
+    let s = font_px(size as f32 * scale);
+    let n: usize = GLYPHS.with(|(_, index)| text.as_ref().chars().filter_map(|c| index.get(&c).or_else(|| index.get(&'?'))).map(|g| g.2).sum());
+    let cap = (FONT_BASE - 2) as f32 * s;
+    TextDimensions { width: n.saturating_sub(1) as f32 * s, height: cap, offset_y: cap }
+}
+
 /// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
 fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
     let w = (TILE * sprites.len()) as u16;
@@ -165,7 +222,7 @@ fn top_scores(scores: &[(Act, f32)]) -> [Option<&(Act, f32)>; 4] {
 }
 
 /// Clickable HUD buttons along the bottom of the HUD; a tap on a phone works like a click.
-const BUTTONS: [&str; 7] = ["1x", "4x", "16x", "64x", "Durdur", "Gunluk", "Tam ekran"];
+const BUTTONS: [&str; 7] = ["1x", "4x", "16x", "64x", "Durdur", "Günlük", "Tam ekran"];
 
 /// Where button `i` sits, in HUD pixels.
 fn button_rect(i: usize) -> Rect {
@@ -198,36 +255,36 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yil {}  Gun {}  {:02}:{:02}  {} ({})  {}   Hiz: {}   Tuslar: 1-4 P S D F Esc",
+    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
-    let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT SENLIGI", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARISMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("CICEK SENLIGI", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGIN TUCCAR", SKYBLUE)) } else { None };
+    let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT ŞENLİĞİ", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARIŞMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("ÇİÇEK ŞENLİĞİ", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGİN TÜCCAR", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
     let rx = if lw >= HUD_W + MAP_W as f32 * 2.0 { lw - MAP_W as f32 * 2.0 - 190. } else { lw - 160. };
     if let Some((t, c)) = tag { draw_text(t, rx, 44., 18., c); }
     let (fname, fdays) = next_festival(world.day());
-    draw_text(format!("Senlik: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);
+    draw_text(format!("Şenlik: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);
 
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);
-    bar(10., 78., "Saglik", a.health, RED);
-    draw_text(format!("Tohum: {}/{}  Havuc: {}  Patates: {}  Balik: {}  Bal: {}  Yemek: {}  Altin: {}  Ev: {}  Hasat: {}  Curuyen: {}  Tarla: {}/{}",
+    bar(10., 78., "Sağlık", a.health, RED);
+    draw_text(format!("Tohum: {}/{}  Havuç: {}  Patates: {}  Balık: {}  Bal: {}  Yemek: {}  Altın: {}  Ev: {}  Hasat: {}  Çürüyen: {}  Tarla: {}/{}",
         a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.meals, a.coins, a.house_lvl, a.harvested, world.withered,
         world.field_size(),
         world.field_goal()), 10., 120., 20., WHITE);
     let tools = match (a.hoe, a.axe) {
-        (true, true) => "capa, balta", (true, false) => "capa", (false, true) => "balta", _ => "yok",
+        (true, true) => "çapa, balta", (true, false) => "çapa", (false, true) => "balta", _ => "yok",
     };
     let goal = match world.next_building() {
-        Some(b) => format!("Hedef: {} ({} odun, {} tas)", b.label(), b.cost().0, b.cost().1),
+        Some(b) => format!("Hedef: {} ({} odun, {} taş)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
-            Some(c) => format!("Hedef: {} ({} altin, {} odun, {} tas)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "celik alet".to_string() } else if !a.flag { "bayrak".to_string() } else if !a.vane { "yelkovan".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
-            None if a.upgrades() >= MAX_UPGRADES => format!("Hedef: koy meydanina bagis ({} altin, {} kez verdi)", DONATION, a.donations),
-            None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve agaci {}/{} (2 odun)", a.trees, MAX_TREES),
-            None => "Hedef: her sey tamam".to_string(),
+            Some(c) => format!("Hedef: {} ({} altın, {} odun, {} taş)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "çelik alet".to_string() } else if !a.flag { "bayrak".to_string() } else if !a.vane { "yelkovan".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
+            None if a.upgrades() >= MAX_UPGRADES => format!("Hedef: köy meydanına bağış ({} altın, {} kez verdi)", DONATION, a.donations),
+            None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve ağacı {}/{} (2 odun)", a.trees, MAX_TREES),
+            None => "Hedef: her şey tamam".to_string(),
         },
     };
-    draw_text(format!("Odun: {}{}  Tas: {}  Aletler: {}   {}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sonuk!)" } else { "" }, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
-    draw_text(format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Yol: {}/{}  Karga: {}",
+    draw_text(format!("Odun: {}{}  Taş: {}  Aletler: {}   {}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sönük!)" } else { "" }, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
+    draw_text(format!("Çiftçilik {}/{}  Odun {}/{}  Balık {}/{}  Tavuk: {}  Yumurta: {}  Bahçe: {}/{}  Ağaç: {}  Elma: {}  Yol: {}/{}  Karga: {}",
         level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, a.paved, PATH_LEN, world.crow_losses), 10., 160., 20., GOLD);
     // day clock: a strip that fills through the day, dark during the night hours
     let (cx, cw) = (10., 180.);
@@ -244,43 +301,39 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     }
     // coin goal progress: fills as coins approach the price of the next house/tool/flag goal
     if let Some(price) = world.upgrade_goal().map(|c| c.0) {
-        draw_rectangle(560., 174., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
-        draw_rectangle(560., 174., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
-        draw_text(format!("{}/{} altin", a.coins, price), 746., 182., 16., GOLD);
+        draw_rectangle(640., 174., 100., 8., Color::new(0.2, 0.2, 0.2, 1.));
+        draw_rectangle(640., 174., 100. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
+        draw_text(format!("{}/{} altın", a.coins, price), 746., 182., 16., GOLD);
     }
     if let Some(o) = world.order {
-        let what = if o.kind == CropKind::Carrot { "havuc" } else { "patates" };
+        let what = if o.kind == CropKind::Carrot { "havuç" } else { "patates" };
         let left = (o.due + 1).saturating_sub(world.day());
-        draw_text(format!("Siparis: {} {} ({}/{}), {} gun, {} altin", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
+        draw_text(format!("Sipariş: {} {} ({}/{}), {} gün, {} altın", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
     }
     let m = a.memory;
-    draw_text(format!("Karakter: {}   Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", trait_names(a.traits), m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
+    draw_text(format!("Karakter: {}   Hafıza: açlık {:.1}  çürüyen {}  tilki {}  karga {}", trait_names(a.traits), m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
         10., 180., 18., GRAY);
 
     // decision scores: why it chose what it chose
     let top = top_scores(&a.scores);
-    draw_text("Karar puanlari:", 260., 44., 18., GRAY);
+    draw_text("Karar puanları:", 260., 44., 18., GRAY);
     // three rows fit above the inventory line
     for (i, (act, s)) in top.iter().flatten().take(3).enumerate() {
         let c = if i == 0 { YELLOW } else { LIGHTGRAY };
         draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 62. + i as f32 * 18., 18., c);
     }
 
-    draw_text("Gunluk:", 560., 44., 18., GRAY);
+    draw_text("Günlük:", 560., 44., 18., GRAY);
     for (i, l) in world.log.iter().take(3).enumerate() {
         // cut long lines before they run into the festival column
         let mut end = l.len();
-        while end > 0 && measure_text(&l[..end], None, 18, 1.0).width > rx - 575. { end -= 1; }
+        while end > 0 && (!l.is_char_boundary(end) || measure_text(&l[..end], None, 18, 1.0).width > rx - 575.) { end -= 1; }
         draw_text(&l[..end], 560., 62. + i as f32 * 18., 18., if i == 0 { WHITE } else { LIGHTGRAY });
     }
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    // Rasterise every glyph at every size the game uses before the first frame: a font atlas that
-    // grows mid-frame re-creates its texture and WebGL then draws with a deleted texture.
-    let ascii: String = (32u8..127).map(|c| c as char).collect();
-    for size in [16, 18, 20, 22, 24, 26, 28, 36, 48] { measure_text(&ascii, None, size, 1.0); }
     let sheet = sheet();
     let (atlas, rects) = build_atlas(&sheet);
     // Continue from the autosave if there is one, unless the URL / environment asks for a given world.
@@ -571,9 +624,8 @@ async fn main() {
             for i in 0..3 {
                 let age = (t * 0.5 + i as f32 / 3.0).fract();
                 let (zx, zy) = ((HOUSE.0 as f32 + 0.9) * ts - cam_x + (age * 5.0).sin() * 3.0 * scale, HOUSE.1 as f32 * ts + hud_h - cam_y - age * 1.6 * ts);
-                // one rasterised size, scaled: a new font size every frame would grow the glyph atlas forever
                 let px = (10.0 + age * 12.0) * scale / 2.0 + 10.0;
-                draw_text_ex("z", zx, zy, TextParams { font_size: 24, font_scale: px / 24.0, color: Color::new(1.0, 1.0, 1.0, 1.0 - age), ..Default::default() });
+                draw_text("z", zx, zy, px, Color::new(1.0, 1.0, 1.0, 1.0 - age));
             }
         }
 
@@ -1239,7 +1291,7 @@ async fn main() {
         }
 
         // intent bubble
-        let intent = a.task.map(|t| t.act.label()).unwrap_or("Dusunuyor");
+        let intent = a.task.map(|t| t.act.label()).unwrap_or("Düşünüyor");
         let label = if sleeping_inside { "Zzz..." } else { intent };
         let (bx, by) = if sleeping_inside {
             ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h + 8. - cam_y)
@@ -1255,7 +1307,7 @@ async fn main() {
         let shown = (get_time() - banner.1) as f32;
         if shown < 3.0 && speed <= 4.0 {
             let alpha = (shown.min(3.0 - shown) * 2.0).clamp(0.0, 1.0);
-            let text = format!("Yil {}  Gun {} - {}", world.year(), world.day(), world.season().label());
+            let text = format!("Yıl {}  Gün {} - {}", world.year(), world.day(), world.season().label());
             let size = if screen_width() >= 768.0 { 48.0 } else { 24.0 }; // only pre-warmed font sizes
             let dims = measure_text(&text, None, size as u16, 1.0);
             let (bx, by) = ((screen_width() - dims.width) / 2.0, hud_h + (screen_height() - hud_h) * 0.3);
@@ -1275,10 +1327,10 @@ async fn main() {
             let (x, y, w, h) = (40., hud_h + 20., screen_width() - 80., screen_height() - hud_h - 40.);
             draw_rectangle(x, y, w, h, Color::from_rgba(245, 232, 200, 240));
             draw_rectangle_lines(x, y, w, h, 3., Color::from_rgba(120, 80, 50, 255));
-            draw_text("Ciftcinin Gunlugu", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
+            draw_text("Çiftçinin Günlüğü", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
             let lines = ((h - 60.) / 22.) as usize;
             let start = world.diary.len().saturating_sub(lines);
-            if world.diary.is_empty() { draw_text("Henuz bir sey yazmadi. Ilk gunun sonunu bekle.", x + 16., y + 64., 18., DARKGRAY); }
+            if world.diary.is_empty() { draw_text("Henüz bir şey yazmadı. İlk günün sonunu bekle.", x + 16., y + 64., 18., DARKGRAY); }
             for (i, d) in world.diary[start..].iter().enumerate() {
                 draw_text(d, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
             }
@@ -1307,7 +1359,7 @@ async fn main() {
         if feedback::available() && feedback::consent() == 0 {
             draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.75));
             let (cx, cy) = (screen_width() / 2., screen_height() / 2.);
-            for (i, l) in ["Gelistirmeye yardim etmek ister misin?", "Her oyun gunu sonunda anonim bir sayi satiri gonderilir", "(zaman dagilimi, tokluk, bayilma). Kisisel veri yok.", "", "[E] Evet, gonder      [H] Hayir"].iter().enumerate() {
+            for (i, l) in ["Geliştirmeye yardım etmek ister misin?", "Her oyun günü sonunda anonim bir sayı satırı gönderilir", "(zaman dağılımı, tokluk, bayılma). Kişisel veri yok.", "", "[E] Evet, gönder      [H] Hayır"].iter().enumerate() {
                 let w = measure_text(l, None, 28, 1.0).width;
                 draw_text(l, cx - w / 2., cy - 60. + i as f32 * 34., 28., WHITE);
             }
@@ -1318,10 +1370,10 @@ async fn main() {
         } else if welcome {
             draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.7));
             let size = if screen_width() >= 900. { 28. } else { 16. };
-            let lines = ["Cozy Farm", "", "Bu ciftci kendi kendine yasar: eker, balik tutar, ev yapar.",
-                "Sen sadece izle. Ust paneldeki puanlar neden o isi sectigini gosterir.", "",
-                "1x-64x: hiz    Durdur    Gunluk: ciftcinin gunlugu", "Ciftlik her gun kendiliginden kaydedilir.", "",
-                "Baslamak icin dokun ya da bir tusa bas"];
+            let lines = ["Cozy Farm", "", "Bu çiftçi kendi kendine yaşar: eker, balık tutar, ev yapar.",
+                "Sen sadece izle. Üst paneldeki puanlar neden o işi seçtiğini gösterir.", "",
+                "1x-64x: hız    Durdur    Günlük: çiftçinin günlüğü", "Çiftlik her gün kendiliğinden kaydedilir.", "",
+                "Başlamak için dokun ya da bir tuşa bas"];
             for (i, l) in lines.iter().enumerate() {
                 let s = if i == 0 { size + 20. } else { size };
                 let w = measure_text(l, None, s as u16, 1.0).width;

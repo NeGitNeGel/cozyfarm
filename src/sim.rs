@@ -25,17 +25,28 @@ pub const MAX_HOUSE: u32 = 3;
 /// House levels, the steel tools, the flagpole and the weathervane.
 pub const MAX_UPGRADES: u32 = MAX_HOUSE + 3 + DECOR.len() as u32;
 /// Coin sinks after the weathervane: garden decor bought in this order (labels for the HUD).
-pub const DECOR: [&str; 4] = ["bank", "kus evi", "cesme", "heykel"];
+pub const DECOR: [&str; 4] = ["bank", "kuş evi", "çeşme", "heykel"];
 /// A cooked meal (fish stew, apple pie or egg pastry): keeps, fills well and sells for a good price.
 pub const MEAL_FOOD: f32 = 60.0;
 const MEAL_PRICE: u32 = 12;
 /// Meals kept in the kitchen at most.
 pub const MEAL_CAP: u32 = 6;
 /// Character traits, two per farmer, picked from the world seed (bit flags in `Agent::traits`).
-pub const TRAITS: [&str; 5] = ["caliskan", "uykucu", "balikci", "bahcivan", "tutumlu"];
+pub const TRAITS: [&str; 5] = ["çalışkan", "uykucu", "balıkçı", "bahçıvan", "tutumlu"];
 pub const HARDWORKING: u32 = 1; pub const SLEEPY: u32 = 2; pub const ANGLER: u32 = 4; pub const GARDENER: u32 = 8; pub const THRIFTY: u32 = 16;
 
-/// The trait names of a farmer, for the HUD ("caliskan, balikci").
+/// Turkish lower case: I -> ı and İ -> i (Rust's to_lowercase turns İ into i plus a combining dot).
+pub fn lower_tr(s: &str) -> String {
+    s.chars().map(|c| match c { 'I' => 'ı', 'İ' => 'i', c => c.to_lowercase().next().unwrap_or(c) }).collect()
+}
+
+/// Letters the HUD's pixel font can draw: printable ASCII and the Turkish letters.
+#[cfg(test)]
+pub fn drawable(s: &str) -> bool {
+    s.chars().all(|c| (' '..='~').contains(&c) || "çğıöşüÇĞİÖŞÜ".contains(c))
+}
+
+/// The trait names of a farmer, for the HUD ("çalışkan, balıkçı").
 pub fn trait_names(traits: u32) -> String {
     TRAITS.iter().enumerate().filter(|(i, _)| traits & (1 << i) != 0).map(|(_, t)| *t).collect::<Vec<_>>().join(", ")
 }
@@ -169,7 +180,7 @@ impl Building {
         match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market, Building::Beehive => Tile::Beehive, Building::Scarecrow => Tile::Scarecrow, Building::Barn => Tile::Barn }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar", Building::Beehive => "kovan", Building::Scarecrow => "korkuluk", Building::Barn => "ahir" }
+        match self { Building::Chest => "sandık", Building::Greenhouse => "sera", Building::Coop => "kümes", Building::Fence => "çit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "değirmen", Building::Market => "pazar", Building::Beehive => "kovan", Building::Scarecrow => "korkuluk", Building::Barn => "ahır" }
     }
 }
 
@@ -178,7 +189,7 @@ pub enum Season { Spring, Summer, Autumn, Winter }
 
 impl Season {
     pub fn label(self) -> &'static str {
-        match self { Season::Spring => "Ilkbahar", Season::Summer => "Yaz", Season::Autumn => "Sonbahar", Season::Winter => "Kis" }
+        match self { Season::Spring => "İlkbahar", Season::Summer => "Yaz", Season::Autumn => "Sonbahar", Season::Winter => "Kış" }
     }
     /// Crop growth multiplier.
     pub fn growth(self) -> f32 {
@@ -191,7 +202,7 @@ pub enum Weather { Sunny, Rain, Storm, Snow }
 
 impl Weather {
     pub fn label(self) -> &'static str {
-        match self { Weather::Sunny => "Gunesli", Weather::Rain => "Yagmurlu", Weather::Storm => "Firtina", Weather::Snow => "Karli" }
+        match self { Weather::Sunny => "Güneşli", Weather::Rain => "Yağmurlu", Weather::Storm => "Fırtına", Weather::Snow => "Karlı" }
     }
 }
 
@@ -202,20 +213,20 @@ impl Act {
             Act::Sleep => "Uyuyor",
             Act::Harvest => "Hasat ediyor",
             Act::Plant => "Tohum ekiyor",
-            Act::Till => "Toprak kaziyor",
+            Act::Till => "Toprak kazıyor",
             Act::Forage => "Tohum topluyor",
-            Act::Shelter => "Firtinadan saklaniyor",
-            Act::Chop => "Agac kesiyor",
-            Act::Mine => "Tas kiriyor",
-            Act::Craft => "Alet yapiyor",
-            Act::Build => "Insa ediyor",
-            Act::Wander => "Dolasiyor",
-            Act::Fish => "Balik tutuyor",
-            Act::Sell => "Pazarda satiyor",
-            Act::Upgrade => "Evi buyutuyor",
-            Act::Garden => "Bahce yapiyor",
-            Act::Orchard => "Meyve bahcesi",
-            Act::Cook => "Yemek pisiriyor",
+            Act::Shelter => "Fırtınadan saklanıyor",
+            Act::Chop => "Ağaç kesiyor",
+            Act::Mine => "Taş kırıyor",
+            Act::Craft => "Alet yapıyor",
+            Act::Build => "İnşa ediyor",
+            Act::Wander => "Dolaşıyor",
+            Act::Fish => "Balık tutuyor",
+            Act::Sell => "Pazarda satıyor",
+            Act::Upgrade => "Evi büyütüyor",
+            Act::Garden => "Bahçe yapıyor",
+            Act::Orchard => "Meyve bahçesi",
+            Act::Cook => "Yemek pişiriyor",
         }
     }
     /// Seconds of work once the agent reaches the target.
@@ -288,7 +299,7 @@ pub fn season_days_left(day: u32) -> u32 { SEASON_DAYS - (day.max(1) - 1) % SEAS
 pub fn next_festival(day: u32) -> (&'static str, u32) {
     let year = 4 * SEASON_DAYS;
     let pos = (day - 1) % year + 1; // 1..=year
-    let list = [("Cicek", SEASON_DAYS), ("Balik", 2 * SEASON_DAYS), ("Hasat", 3 * SEASON_DAYS)];
+    let list = [("Çiçek", SEASON_DAYS), ("Balık", 2 * SEASON_DAYS), ("Hasat", 3 * SEASON_DAYS)];
     for (n, d) in list { if d > pos { return (n, d - pos); } }
     (list[0].0, year - pos + list[0].1)
 }
@@ -401,7 +412,7 @@ impl World {
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0 };
-        w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
+        w.say("Yeni bir hayata başladı. 3 tohum, 1 havuç.");
         w
     }
 
@@ -456,7 +467,7 @@ impl World {
     }
 
     fn say(&mut self, msg: &str) {
-        let line = format!("Gun {}: {}", self.day(), msg);
+        let line = format!("Gün {}: {}", self.day(), msg);
         self.new_events.push(line.clone());
         self.log.push_front(line);
         self.log.truncate(6);
@@ -739,43 +750,46 @@ impl World {
         let harvested = a.harvested.saturating_sub(h0);
         let rotted = self.withered.saturating_sub(w0);
         let gathered = (a.wood + a.stone) as i64 - (wood0 + stone0) as i64;
-        let mut parts = vec![format!("Gun {} ({}, {}):", self.last_day, season_of(self.last_day).label(), self.weather.label().to_lowercase())];
+        let mut parts = vec![format!("Gün {} ({}, {}):", self.last_day, season_of(self.last_day).label(), lower_tr(self.weather.label()))];
         parts.push(match harvested {
-            0 => "Bugun hic hasat yapamadim.".into(),
-            1..=9 => format!("{harvested} ekin topladim."),
-            _ => format!("Bereketli bir gundu, {harvested} ekin topladim!"),
+            0 => "Bugün hiç hasat yapamadım.".into(),
+            1..=9 => format!("{harvested} ekin topladım."),
+            _ => format!("Bereketli bir gündü, {harvested} ekin topladım!"),
         });
-        if rotted > 0 { parts.push(format!("{rotted} ekin curudu, daha erken toplamaliyim.")); }
-        if gathered > 0 { parts.push("Odun ve tas da biriktirdim.".into()); }
+        if rotted > 0 { parts.push(format!("{rotted} ekin çürüdü, daha erken toplamalıyım.")); }
+        if gathered > 0 { parts.push("Odun ve taş da biriktirdim.".into()); }
         // the day's events, in the farmer's own words (at most two)
         let mut told = 0;
         for m in &self.today {
-            let line = if m.contains("siparisini teslim") { "Koyun siparisini yetistirdim, cok sevindiler." }
-                else if m.contains("zamaninda yetismedi") { "Siparisi yetistiremedim, utandim." }
-                else if m.contains("insa etti") || m.contains("ahir yapti") || m.contains("kurdu") { "Yeni bir yapi bitirdim, ciftlik buyuyor." }
-                else if m.contains("bagisladi") { "Koy meydanina bagis yaptim. Herkes el salladi." }
-                else if m.contains("Tilki") || m.contains("tilki") { "Gece tilki geldi, cok uzuldum." }
-                else if m.contains("arga") { "Kargalar ekinime dadandi." }
-                else if m.contains("Altin bir balik") { "Bugun altin bir balik tuttum!" }
-                else if m.contains("odul aldi") { "Senlikte odul kazandim, ne guzel bir gun." }
-                else if m.contains("seviyesi") { "Isimde ustalasiyorum." }
-                else if m.contains("bank") || m.contains("kus evi") || m.contains("cesme") || m.contains("heykel") { "Bahceye yeni bir sus aldim." }
+            let line = if m.contains("siparişini teslim") { "Köyün siparişini yetiştirdim, çok sevindiler." }
+                else if m.contains("zamanında yetişmedi") { "Siparişi yetiştiremedim, utandım." }
+                else if m.contains("inşa etti") || m.contains("ahır yaptı") || m.contains("kurdu") { "Yeni bir yapı bitirdim, çiftlik büyüyor." }
+                else if m.contains("bağışladı") { "Köy meydanına bağış yaptım. Herkes el salladı." }
+                else if m.contains("Tilki") || m.contains("tilki") { "Gece tilki geldi, çok üzüldüm." }
+                else if m.contains("arga") { "Kargalar ekinime dadandı." }
+                else if m.contains("Altın bir balık") { "Bugün altın bir balık tuttum!" }
+                else if m.contains("ödül aldı") { "Şenlikte ödül kazandım, ne güzel bir gün." }
+                else if m.contains("seviyesi") { "İşimde ustalaşıyorum." }
+                else if m.contains("bank") || m.contains("kuş evi") || m.contains("çeşme") || m.contains("heykel") { "Bahçeye yeni bir süs aldım." }
                 else { continue };
             if !parts.iter().any(|p| p == line) { parts.push(line.into()); told += 1; }
             if told == 2 { break; }
         }
         // what most of the waking day went to
         if let Some((i, t)) = self.act_time.iter().enumerate().filter(|(i, _)| ALL_ACTS[*i] != Act::Sleep).max_by(|x, y| x.1.total_cmp(y.1)) {
-            if *t > DAY as f32 * 0.15 { parts.push(format!("Gunumun cogu \"{}\" ile gecti.", ALL_ACTS[i].label().to_lowercase())); }
+            if *t > DAY as f32 * 0.15 { parts.push(format!("Günümün çoğu \"{}\" ile geçti.", lower_tr(ALL_ACTS[i].label()))); }
         }
-        let mood = if a.food < 30.0 { "Karnim cok ac." }
-            else if self.weather == Weather::Storm { "Firtina beni korkuttu." }
-            else if a.traits & SLEEPY != 0 && a.energy < 60.0 { "Yine uykum geldi, yatagimi ozledim." }
-            else if a.traits & ANGLER != 0 && self.act_time[Act::Fish as usize] > DAY as f32 * 0.1 { "Gol kenari dunyanin en guzel yeri." }
-            else if a.health > 90.0 && a.food > 60.0 { ["Kendimi harika hissediyorum.", "Huzurlu bir gun.", "Ciftlik guzellesiyor."][(self.rand() % 3) as usize] }
+        let mood = if a.food < 30.0 { "Karnım çok aç." }
+            else if self.weather == Weather::Storm { "Fırtına beni korkuttu." }
+            else if a.traits & SLEEPY != 0 && a.energy < 60.0 { "Yine uykum geldi, yatağımı özledim." }
+            else if a.traits & ANGLER != 0 && self.act_time[Act::Fish as usize] > DAY as f32 * 0.1 { "Göl kenarı dünyanın en güzel yeri." }
+            else if a.health > 90.0 && a.food > 60.0 { ["Kendimi harika hissediyorum.", "Huzurlu bir gün.", "Çiftlik güzelleşiyor."][(self.rand() % 3) as usize] }
             else { "Biraz yorgunum." };
         parts.push(mood.into());
-        self.diary.push(parts.join(" "));
+        let mut line = parts.join(" ");
+        // the save keeps at most 255 bytes a line: cut on a letter boundary (Turkish letters take two bytes)
+        while line.len() > 255 { line.pop(); }
+        self.diary.push(line);
         if self.diary.len() > 60 { self.diary.remove(0); }
         self.today.clear();
         let a = &self.agent;
@@ -793,12 +807,12 @@ impl World {
         self.agent.eggs = (self.agent.eggs + fed).min(12); // eggs don't keep
         if fed == self.chickens && self.chickens < MAX_CHICKENS && self.day().is_multiple_of(3) {
             self.chickens += 1;
-            self.say("Bir civciv dogdu!");
+            self.say("Bir civciv doğdu!");
         }
         if !self.has(Building::Fence) && self.rand().is_multiple_of(5) {
             self.chickens -= 1;
             self.agent.memory.fox_lessons += 1;
-            self.say("Gece bir tilki tavuk kapti! Cit yapmayi aklina yazdi.");
+            self.say("Gece bir tilki tavuk kaptı! Çit yapmayı aklına yazdı.");
         }
     }
 
@@ -810,7 +824,7 @@ impl World {
         *xp += 1.0;
         let after = level(*xp);
         if after > before {
-            let name = match skill { Skill::Farming => "Ciftcilik", Skill::Wood => "Odunculuk", Skill::Fishing => "Balikcilik" };
+            let name = match skill { Skill::Farming => "Çiftçilik", Skill::Wood => "Odunculuk", Skill::Fishing => "Balıkçılık" };
             self.say(&format!("{name} seviyesi {after} oldu!"));
         }
     }
@@ -882,8 +896,8 @@ impl World {
                 }
                 a.harvested += 1;
                 let n = a.harvested;
-                if first_potato { self.say("Ilk patatesini hasat etti!"); }
-                if n == 1 { self.say("Ilk havucunu hasat etti!"); }
+                if first_potato { self.say("İlk patatesini hasat etti!"); }
+                if n == 1 { self.say("İlk havucunu hasat etti!"); }
                 else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("{n}. hasat!")); }
             }
             Act::Plant if t == Tile::Soil && self.agent.seeds + self.agent.potato_seeds > 0 => {
@@ -901,7 +915,7 @@ impl World {
             Act::Till if t == Tile::Grass => {
                 self.set(task.target, Tile::Soil);
                 let field = self.field_size();
-                if field.is_multiple_of(5) { self.say(&format!("Tarlayi {field} kareye buyuttu.")); }
+                if field.is_multiple_of(5) { self.say(&format!("Tarlayı {field} kareye büyüttü.")); }
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
@@ -932,7 +946,7 @@ impl World {
                 if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand().is_multiple_of(20) {
                     self.agent.coins += GOLDEN_FISH_COINS;
                     self.agent.golden += 1;
-                    self.say("Altin bir balik yakaladi!");
+                    self.say("Altın bir balık yakaladı!");
                 }
             }
             Act::Sell => {
@@ -942,7 +956,7 @@ impl World {
                     match o.kind { CropKind::Carrot => a.carrots -= o.qty, CropKind::Potato => a.potatoes -= o.qty }
                     a.coins += o.reward;
                     a.orders_done += 1;
-                    self.say(&format!("Koy siparisini teslim etti: {} altin.", o.reward));
+                    self.say(&format!("Köy siparişini teslim etti: {} altın.", o.reward));
                 }
                 let (c, p, e, f, h, ap, m) = self.surplus();
                 let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2 + m * MEAL_PRICE;
@@ -950,20 +964,20 @@ impl World {
                 let a = &mut self.agent;
                 a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m;
                 a.coins += earned;
-                if earned >= 10 { self.say(&format!("Pazarda {earned} altin kazandi.")); }
+                if earned >= 10 { self.say(&format!("Pazarda {earned} altın kazandı.")); }
             }
             Act::Upgrade if self.can_upgrade() && self.agent.upgrades() >= MAX_UPGRADES => {
                 self.agent.coins -= DONATION;
                 self.agent.donations += 1;
-                self.say(&format!("Koy meydanina {DONATION} altin bagisladi. Koyluler cok mutlu."));
+                self.say(&format!("Köy meydanına {DONATION} altın bağışladı. Köylüler çok mutlu."));
             }
             Act::Upgrade if self.can_upgrade() => {
                 let c = self.upgrade_goal().unwrap();
                 let a = &mut self.agent;
                 a.coins -= c.0; a.wood -= c.1; a.stone -= c.2;
                 if a.house_lvl < MAX_HOUSE { a.house_lvl += 1; } else if !a.steel { a.steel = true; } else if !a.flag { a.flag = true; } else if !a.vane { a.vane = true; } else { a.decor += 1; }
-                let msg = ["Evi genisletti. Mutfakta artik yemek pisirebilir.", "Eve guzel bir sundurma ekledi.", "Evi tamamladi. Artik cok rahat uyuyor.", "Celik capa ve balta yapti. Isler cok hizli.", "Eve bir bayrak dikti. Koy ona hayran.", "Catiya bir yelkovan taktidi. Ruzgarin yonunu biliyor.",
-                    "Kapinin onune bir bank koydu. Aksamlari oturuyor.", "Bir kus evi asti. Serceler tasindi.", "Bahceye bir cesme yapti. Su sesi cok huzurlu.", "Ciftligin ortasina bir heykel dikti. Ciftlik tamam!"][a.upgrades() as usize - 1];
+                let msg = ["Evi genişletti. Mutfakta artık yemek pişirebilir.", "Eve güzel bir sundurma ekledi.", "Evi tamamladı. Artık çok rahat uyuyor.", "Çelik çapa ve balta yaptı. İşler çok hızlı.", "Eve bir bayrak dikti. Köy ona hayran.", "Çatıya bir yelkovan taktı. Rüzgarın yönünü biliyor.",
+                    "Kapının önüne bir bank koydu. Akşamları oturuyor.", "Bir kuş evi astı. Serçeler taşındı.", "Bahçeye bir çeşme yaptı. Su sesi çok huzurlu.", "Çiftliğin ortasına bir heykel dikti. Çiftlik tamam!"][a.upgrades() as usize - 1];
                 self.say(msg);
             }
             Act::Garden if t == Tile::Grass && (0..PATH_LEN).any(|i| path_site(i) == task.target) && self.agent.stone >= 1 => {
@@ -975,7 +989,7 @@ impl World {
                 self.agent.wood -= 1;
                 self.agent.beds += 1;
                 self.set(task.target, Tile::Garden);
-                if self.agent.beds == MAX_BEDS { self.say("Bahce tamamlandi. Her yer cicek icinde."); }
+                if self.agent.beds == MAX_BEDS { self.say("Bahçe tamamlandı. Her yer çiçek içinde."); }
             }
             Act::Orchard if t == Tile::Grass && self.agent.wood >= 2 => {
                 self.agent.wood -= 2;
@@ -998,10 +1012,10 @@ impl World {
                 let a = &mut self.agent;
                 if !a.hoe && a.wood >= Self::HOE_COST.0 && a.stone >= Self::HOE_COST.1 {
                     a.wood -= Self::HOE_COST.0; a.stone -= Self::HOE_COST.1; a.hoe = true;
-                    self.say("Bir capa yapti. Tarla isi hizlandi.");
+                    self.say("Bir çapa yaptı. Tarla işi hızlandı.");
                 } else {
                     a.wood -= Self::AXE_COST.0; a.stone -= Self::AXE_COST.1; a.axe = true;
-                    self.say("Bir balta yapti. Odun ve tas isi hizlandi.");
+                    self.say("Bir balta yaptı. Odun ve taş işi hızlandı.");
                 }
             }
             Act::Build => if let Some(b) = self.can_build() {
@@ -1009,17 +1023,17 @@ impl World {
                 a.wood -= b.cost().0; a.stone -= b.cost().1;
                 self.set(b.site(), b.tile());
                 let msg = match b {
-                    Building::Chest => "Bir sandik insa etti. Havuclar artik bozulmuyor.",
-                    Building::Greenhouse => "Bir sera insa etti. Kisin da ekin buyuyor.",
-                    Building::Coop => "Bir kumes insa etti. Iki tavuk geldi!",
-                    Building::Fence => "Kumesin etrafina cit cekti. Tilkiler giremez.",
-                    Building::Lantern => "Bir fener asti. Geceleri de rahat calisabiliyor.",
-                    Building::Well => "Bir kuyu kazdi. Ekinler daha hizli buyuyor.",
-                    Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
-                    Building::Market => "Bir pazar tezgahi kurdu. Fazla yiyecegi satabilecek.",
-                    Building::Beehive => "Bir kovan kurdu. Arilar bal yapacak.",
-                    Building::Barn => "Bir ahir yapti. Bir inek geldi, peynir yapacak!",
-                    Building::Scarecrow => "Bir korkuluk dikti. Kargalar artik ekine dokunamaz.",
+                    Building::Chest => "Bir sandık inşa etti. Havuçlar artık bozulmuyor.",
+                    Building::Greenhouse => "Bir sera inşa etti. Kışın da ekin büyüyor.",
+                    Building::Coop => "Bir kümes inşa etti. İki tavuk geldi!",
+                    Building::Fence => "Kümesin etrafına çit çekti. Tilkiler giremez.",
+                    Building::Lantern => "Bir fener astı. Geceleri de rahat çalışabiliyor.",
+                    Building::Well => "Bir kuyu kazdı. Ekinler daha hızlı büyüyor.",
+                    Building::Windmill => "Bir değirmen inşa etti. Yemekler daha doyurucu.",
+                    Building::Market => "Bir pazar tezgahı kurdu. Fazla yiyeceği satabilecek.",
+                    Building::Beehive => "Bir kovan kurdu. Arılar bal yapacak.",
+                    Building::Barn => "Bir ahır yaptı. Bir inek geldi, peynir yapacak!",
+                    Building::Scarecrow => "Bir korkuluk dikti. Kargalar artık ekine dokunamaz.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
@@ -1053,7 +1067,7 @@ impl World {
         let pick = self.rand() as usize % n;
         self.flatten_crop(pick);
         self.storm_losses += 1;
-        self.say("Firtina bir ekini yatirdi.");
+        self.say("Fırtına bir ekini yatırdı.");
     }
 
     /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
@@ -1093,7 +1107,7 @@ impl World {
         if !first && (self.day() - 1).is_multiple_of(4 * SEASON_DAYS) {
             let a = &self.agent;
             let (h, o, g) = self.year_start;
-            let text = format!("Yil {} bitti: {} hasat, {} siparis, {} yeni hedef, {} altin kasada.",
+            let text = format!("Yıl {} bitti: {} hasat, {} sipariş, {} yeni hedef, {} altın kasada.",
                 self.year() - 1, a.harvested - h, a.orders_done - o, (a.upgrades() + a.donations).saturating_sub(g), a.coins);
             self.diary.push(text.clone());
             self.year_summary = Some(text);
@@ -1103,31 +1117,31 @@ impl World {
             self.year_start = (a.harvested, a.orders_done, a.upgrades() + a.donations);
         }
         if !first && (self.day() - 1).is_multiple_of(SEASON_DAYS) {
-            let msg = format!("{} basladi.", self.season().label());
+            let msg = format!("{} başladı.", self.season().label());
             self.say(&msg);
         }
         // Harvest festival on the last day of autumn: a full larder wins a purse of coins.
         if self.festival_today() && self.agent.harvested > 0 {
             let prize = 5 + self.agent.stock() / 10;
             self.agent.coins += prize;
-            self.say(&format!("Hasat senliginde {prize} altin odul aldi."));
+            self.say(&format!("Hasat şenliğinde {prize} altın ödül aldı."));
         }
         // Flower festival on the last day of spring: every flower bed laid out earns a little.
         if self.flower_festival_today() && self.agent.beds > 0 {
             let prize = 3 + self.agent.beds / 3;
             self.agent.coins += prize;
-            self.say(&format!("Cicek senliginde {prize} altin odul aldi."));
+            self.say(&format!("Çiçek şenliğinde {prize} altın ödül aldı."));
         }
         // Fishing contest on the last day of summer: the basket is weighed and paid.
         if self.fishing_festival_today() && self.agent.fish > 0 {
             let prize = 4 + self.agent.fish.min(10) / 2;
             self.agent.coins += prize;
-            self.say(&format!("Balik yarismasinda {prize} altin odul aldi."));
+            self.say(&format!("Balık yarışmasında {prize} altın ödül aldı."));
         }
         self.post_orders();
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
-        if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); self.storm_damage(); }
+        if self.weather == Weather::Storm { self.say("Bugün fırtına bekleniyor."); self.storm_damage(); }
         // Stored carrots spoil slowly; the cold of winter preserves them.
         if self.season() != Season::Winter && !self.has(Building::Chest) {
             let lost = self.agent.carrots / 20;
@@ -1140,7 +1154,7 @@ impl World {
         }
         // Winter: the stove burns one log a day; a cold house makes sleep less restful.
         if self.season() == Season::Winter {
-            if self.agent.wood > 0 { self.agent.wood -= 1; } else { self.say("Odun bitti, ev soguk."); }
+            if self.agent.wood > 0 { self.agent.wood -= 1; } else { self.say("Odun bitti, ev soğuk."); }
         }
         self.agent.fish = self.agent.fish.min(4); // fish spoil overnight
         self.agent.apples = self.agent.apples.min(4);
@@ -1172,16 +1186,16 @@ impl World {
         let day = self.day();
         if let Some(o) = self.order.filter(|o| day > o.due) {
             self.order = None;
-            let what = if o.kind == CropKind::Carrot { "havuc" } else { "patates" };
-            self.say(&format!("{} {} siparisi zamaninda yetismedi.", o.qty, what));
+            let what = if o.kind == CropKind::Carrot { "havuç" } else { "patates" };
+            self.say(&format!("{} {} siparişi zamanında yetişmedi.", o.qty, what));
         }
         if self.order.is_none() && self.has(Building::Market) && day >= ORDER_START_DAY && day.is_multiple_of(3) {
             let kind = if hash(day as usize, 5).is_multiple_of(2) { CropKind::Carrot } else { CropKind::Potato };
             let qty = (6 + day / 3).min(24);
             let reward = qty * if kind == CropKind::Carrot { 3 } else { 4 }; // half again the market price
             self.order = Some(Order { kind, qty, due: day + 5, reward });
-            let what = if kind == CropKind::Carrot { "havuc" } else { "patates" };
-            self.say(&format!("Koyden siparis: {qty} {what}, 5 gun icinde ({reward} altin)."));
+            let what = if kind == CropKind::Carrot { "havuç" } else { "patates" };
+            self.say(&format!("Köyden sipariş: {qty} {what}, 5 gün içinde ({reward} altın)."));
         }
     }
 
@@ -1213,7 +1227,7 @@ impl World {
         if rotted > 0 {
             self.withered += rotted;
             self.agent.memory.rot_lessons += rotted;
-            self.say(&format!("{rotted} ekin tarlada curudu."));
+            self.say(&format!("{rotted} ekin tarlada çürüdü."));
         }
 
         let sleeping = matches!(self.agent.task, Some(Task { act: Act::Sleep, .. }))
@@ -1233,7 +1247,7 @@ impl World {
         if a.health <= 0.0 {
             a.faints += 1; a.health = 40.0; a.food = 30.0; a.energy = 50.0; a.task = None;
             a.x = HOUSE.0 as f32 + 0.5; a.y = HOUSE.1 as f32 + 1.5;
-            self.say("Bayildi! Evde kendine geldi.");
+            self.say("Bayıldı! Evde kendine geldi.");
         }
 
         // A brush with starvation is remembered (at most once a day).
@@ -1242,7 +1256,7 @@ impl World {
             m.scared_today = true;
             if m.hunger_scare < 0.4 {
                 m.hunger_scare = (m.hunger_scare + 0.1).min(0.4);
-                self.say("Acliktan korktu. Artik daha cok yiyecek biriktirecek.");
+                self.say("Açlıktan korktu. Artık daha çok yiyecek biriktirecek.");
             }
         }
 
@@ -1417,7 +1431,7 @@ impl World {
         }
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         let day = w.day();
-        w.say(&format!("Kayit yuklendi. Gun {day}'den devam ediyor."));
+        w.say(&format!("Kayıt yüklendi. Gün {day}'den devam ediyor."));
         // saves from before the big lake: flood the lake area wherever nothing was built
         for y in POND.1..POND.1 + POND.3 { for x in POND.0..POND.0 + POND.2 {
             if matches!(w.map[y * MAP_W + x], Tile::Grass | Tile::Flower | Tile::Tree | Tile::Rock) { w.map[y * MAP_W + x] = Tile::Pond; }
@@ -1558,9 +1572,9 @@ mod tests {
     fn the_diary_tells_the_days_events_and_a_year_ends_with_a_summary() {
         let mut w = World::new(7);
         run_days(&mut w, 29.5);
-        assert!(w.diary.iter().any(|d| d.contains("Gunumun cogu")), "what the day went to");
-        assert!(w.diary.iter().any(|d| d.starts_with("Yil 1 bitti:")), "year summary in the diary");
-        for d in &w.diary { assert!(d.is_ascii()); }
+        assert!(w.diary.iter().any(|d| d.contains("Günümün çoğu")), "what the day went to");
+        assert!(w.diary.iter().any(|d| d.starts_with("Yıl 1 bitti:")), "year summary in the diary");
+        for d in &w.diary { assert!(drawable(d), "{d}"); }
     }
 
     #[test]
@@ -1780,14 +1794,21 @@ mod tests {
     }
 
     #[test]
-    fn hud_text_is_ascii() {
-        // The default font has no Turkish glyphs: labels, log lines and the diary must stay ASCII.
-        for a in ALL_ACTS { assert!(a.label().is_ascii(), "{a:?}"); }
-        for b in ALL_BUILDINGS { assert!(b.label().is_ascii(), "{b:?}"); }
-        for w in [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow] { assert!(w.label().is_ascii()); }
+    fn turkish_lower_case() {
+        assert_eq!(lower_tr("İnşa ediyor"), "inşa ediyor");
+        assert_eq!(lower_tr("IŞIK Güneşli"), "ışık güneşli");
+    }
+
+    #[test]
+    fn hud_text_uses_only_letters_the_pixel_font_has() {
+        // The HUD font (sprites::FONT) has printable ASCII plus the Turkish letters, nothing more.
+        for a in ALL_ACTS { assert!(drawable(a.label()), "{a:?}"); }
+        for b in ALL_BUILDINGS { assert!(drawable(b.label()), "{b:?}"); }
+        for w in [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow] { assert!(drawable(w.label())); }
         let mut w = World::new(5);
         run_days(&mut w, 60.0);
-        for line in w.log.iter().chain(w.diary.iter()).chain(w.new_events.iter()) { assert!(line.is_ascii(), "{line}"); }
+        for line in w.log.iter().chain(w.diary.iter()).chain(w.new_events.iter()) { assert!(drawable(line), "{line}"); }
+        assert!(w.diary.iter().any(|d| d.contains('ü')), "the diary writes proper Turkish");
         assert!(!w.diary.is_empty());
     }
 
@@ -1797,7 +1818,7 @@ mod tests {
         run_days(&mut w, 3.0);
         for d in &w.diary { println!("{d}"); }
         assert!(w.diary.len() >= 2, "one entry per finished day");
-        assert!(w.diary.iter().all(|d| d.starts_with("Gun ") && d.is_ascii()), "ASCII-only for the HUD font");
+        assert!(w.diary.iter().all(|d| d.starts_with("Gün ") && drawable(d)), "only letters the HUD font has");
     }
 
     #[test]
@@ -2165,9 +2186,9 @@ mod tests {
         let mut w = World::new(7);
         w.agent.harvested = 5;
         run_days(&mut w, 19.5);
-        assert!(!w.log.iter().any(|l| l.contains("senligi")), "too early");
+        assert!(!w.log.iter().any(|l| l.contains("şenliği")), "too early");
         while w.day() < 21 { w.step(0.05); } // day 21 starts; check before the 6-line log scrolls
-        let hit = w.log.iter().filter(|l| l.contains("senligi")).count();
+        let hit = w.log.iter().filter(|l| l.contains("şenliği")).count();
         assert_eq!(hit, 1);
     }
 
@@ -2177,16 +2198,16 @@ mod tests {
         assert!(!w.flower_festival_today());
         w.agent.beds = 12;
         run_days(&mut w, 5.5);
-        assert!(!w.log.iter().any(|l| l.contains("Cicek senligi")), "too early");
+        assert!(!w.log.iter().any(|l| l.contains("Çiçek şenliği")), "too early");
         let coins = w.agent.coins;
         run_days(&mut w, 1.0); // day 7 starts
         assert!(w.flower_festival_today());
-        assert!(w.log.iter().any(|l| l.contains("Cicek senligi") && l.contains("7 altin")), "{:?}", w.log);
+        assert!(w.log.iter().any(|l| l.contains("Çiçek şenliği") && l.contains("7 altın")), "{:?}", w.log);
         assert!(w.agent.coins >= coins + 7);
         // without any bed there is no prize
         let mut bare = World::new(7);
         run_days(&mut bare, 6.5);
-        assert!(!bare.log.iter().any(|l| l.contains("Cicek senligi")));
+        assert!(!bare.log.iter().any(|l| l.contains("Çiçek şenliği")));
     }
 
     #[test]
@@ -2633,13 +2654,13 @@ mod tests {
         let coins = w.agent.coins;
         run_days(&mut w, 1.0);
         assert!(w.fishing_festival_today());
-        assert!(w.log.iter().any(|l| l.contains("Balik yarismasinda")), "{:?}", w.log);
+        assert!(w.log.iter().any(|l| l.contains("Balık yarışmasında")), "{:?}", w.log);
         assert!(w.agent.coins >= coins + 4);
         let mut bare = World::new(7);
         bare.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0;
         bare.agent.fish = 0;
         run_days(&mut bare, 1.0);
-        assert!(!bare.log.iter().any(|l| l.contains("Balik yarismasinda")));
+        assert!(!bare.log.iter().any(|l| l.contains("Balık yarışmasında")));
     }
 
     #[test]
@@ -2897,10 +2918,10 @@ mod tests {
 
     #[test]
     fn next_festival_counts_to_the_following_one() {
-        assert_eq!(next_festival(1), ("Cicek", SEASON_DAYS - 1));
-        assert_eq!(next_festival(SEASON_DAYS), ("Balik", SEASON_DAYS));
-        assert_eq!(next_festival(3 * SEASON_DAYS), ("Cicek", 2 * SEASON_DAYS));
-        assert_eq!(next_festival(4 * SEASON_DAYS), ("Cicek", SEASON_DAYS));
+        assert_eq!(next_festival(1), ("Çiçek", SEASON_DAYS - 1));
+        assert_eq!(next_festival(SEASON_DAYS), ("Balık", SEASON_DAYS));
+        assert_eq!(next_festival(3 * SEASON_DAYS), ("Çiçek", 2 * SEASON_DAYS));
+        assert_eq!(next_festival(4 * SEASON_DAYS), ("Çiçek", SEASON_DAYS));
         for d in 1..200 {
             let (_, n) = next_festival(d);
             assert!((1..=4 * SEASON_DAYS).contains(&n));

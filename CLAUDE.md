@@ -14,7 +14,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - Keep the binary small: no new crates unless essential; no image/audio asset files.
 - Every gameplay change needs a headless test in `sim.rs` (`cargo test --release`).
   The 10-day survival test must stay green: farmer never faints in normal conditions.
-- HUD text is ASCII only (default font has no Turkish glyphs); UI language is Turkish without diacritics.
+- HUD text: proper Turkish is fine. The HUD draws with the pixel font `sprites::FONT` (printable ASCII + ç ğ ı ö ş ü Ç Ğ İ Ö Ş Ü);
+  any other character shows as `?` (test: `hud_text_uses_only_letters_the_pixel_font_has`). Lower-case with `sim::lower_tr`, not `to_lowercase`.
 - `.cargo/config.toml` and `linklibs/` are Windows-GNU link fixes; do not remove.
 
 ## Telemetry (feedback loop)
@@ -29,7 +30,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py` serves the web build.
 - `node tools/shots.js` (Playwright) saves screenshots of 4 seasons x noon/dusk/night/rain, a storm and two
   phone sizes to `logs/shots/review/`, and fails on any page error. Look at them before merging visual work.
-- Use one fixed font size per text (scale with `draw_text_ex` font_scale): every new size grows the glyph atlas.
+- Text goes through `draw_text`/`measure_text` in main.rs, which shadow macroquad's and draw the pixel font at any size.
 
 ## Commands
 - `cargo test --release -- --nocapture`

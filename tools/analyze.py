@@ -14,7 +14,7 @@ ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop",
 
 
 def load(path):
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     for r in rows:
         for k, v in r.items():
@@ -27,7 +27,7 @@ def load(path):
 
 def main():
     days_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("logs/days.csv")
-    if not days_path.exists() or sum(1 for _ in open(days_path)) < 2:
+    if not days_path.exists() or sum(1 for _ in open(days_path, encoding="utf-8")) < 2:
         days_path = Path("logs/headless_days.csv")
     events_path = Path(sys.argv[2]) if len(sys.argv) > 2 else days_path.with_name(
         "headless_events.log" if "headless" in days_path.name else "events.log")
