@@ -145,3 +145,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: slanting sunbeams on clear mornings (spring-autumn, fade in/out around phase 0.33; render-only, clippy clean, not verified on a display)
 - [x] HUD: day banner "Gun N - season" fades in and out over the world at each new day (only at speed 1x/4x, render-only, clippy clean, not verified on a display)
 - [x] Quality: test that over a year on two seeds the farmer and every task target stay on the map and needs stay finite and in 0..=100 (no behaviour change)
+- [x] Quality: sprite sheet moved from main() into sprites::sheet() and a test checks every sprite row is 16 chars wide and uses only palette colours (the 16-char rule was unenforced). No behaviour change

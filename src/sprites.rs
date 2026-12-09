@@ -289,3 +289,33 @@ pub const DOG: [&str; 16] = [
     "..o.ooooooooHHHo", ".oHooHHHHHHHeHHo", "..oHHHHHHHHHHooo", "...oHHHHHHHHHo..",
     "...oHooHHooHHo..", "...ohoohhoohho..", "...oo.oo.oo.oo..", "................",
 ];
+
+/// Every sprite in atlas order; the indices are the `S_*` constants in main.rs.
+pub fn sheet() -> Vec<Vec<&'static str>> {
+    vec![
+        GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every row is exactly 16 characters wide and uses only palette colours (or '.'), so no pixel silently turns transparent.
+    #[test]
+    fn sprites_are_16x16_and_use_the_palette() {
+        let sheet = sheet();
+        assert!(sheet.len() > 30);
+        for (i, s) in sheet.iter().enumerate() {
+            assert!(s.len() >= TILE && s.len() % 4 == 0, "sprite {i} has {} rows", s.len()); // the farmer is taller than a tile
+            for (r, row) in s.iter().enumerate() {
+                assert_eq!(row.len(), TILE, "sprite {i} row {r} is {} chars: {row}", row.len());
+                for c in row.bytes().filter(|c| *c != b'.') {
+                    assert!(PALETTE.iter().any(|(k, _)| *k == c), "sprite {i} row {r}: '{}' is not in the palette", c as char);
+                }
+            }
+        }
+    }
+}
