@@ -64,3 +64,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: stars and a moon on clear nights, drifting autumn leaves, bees circling the hive (render-only)
 - [x] Perf: field size kept as a counter in set() (HUD no longer scans 1344 tiles per frame; report/till use it) and HUD sorts score references instead of cloning the Vec every frame; test checks counter == map count
 - [x] Quality: new-day logic pulled out of step() into start_day() with random_tile/random_wild_grass helpers (fixes the mis-indented block; 60-day output byte-identical)
+- [x] Scarecrow (day 12+, before windmill): until it stands a crow may peck one crop on half the nights from day 10; new sprite; wander 7.3/7.2/7.4% -> 6.1/6.8/7.8%

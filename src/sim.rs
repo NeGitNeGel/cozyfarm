@@ -33,7 +33,7 @@ const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -54,9 +54,9 @@ pub const ALL_ACTS: [Act; NACTS] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Pla
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Windmill, Beehive }
+pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Scarecrow, Windmill, Beehive }
 
-pub const ALL_BUILDINGS: [Building; 9] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Windmill, Building::Beehive];
+pub const ALL_BUILDINGS: [Building; 10] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Scarecrow, Building::Windmill, Building::Beehive];
 /// Work takes this much longer in the dark without a lantern.
 pub const DARK_PENALTY: f32 = 1.25;
 /// Crops grow this much faster once the well stands.
@@ -65,6 +65,8 @@ pub const WELL_BOOST: f32 = 1.25;
 pub const WINDMILL_BOOST: f32 = 1.3;
 /// Coins per jar of honey at the market.
 pub const HONEY_PRICE: u32 = 5;
+/// First day crows threaten the field.
+const CROW_DAY: u32 = 10;
 /// Flower beds the farmer can lay out north of the house; one more unlocks each day after day 18.
 pub const MAX_BEDS: u32 = 36;
 const BED_START_DAY: u32 = 18;
@@ -81,25 +83,25 @@ pub fn upgrade_cost(lvl: u32) -> (u32, u32, u32) {
 
 impl Building {
     pub fn cost(self) -> (u32, u32) {
-        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3), Building::Beehive => (10, 6) }
+        match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3), Building::Beehive => (10, 6), Building::Scarecrow => (5, 2) }
     }
     /// Sites stay within 2 tiles of the house, where the farmer never tills.
     pub fn site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
-            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1), Building::Market => (HOUSE.0 - 2, HOUSE.1), Building::Beehive => (HOUSE.0 + 2, HOUSE.1 - 1),
+            Building::Lantern => (HOUSE.0 - 1, HOUSE.1 + 1), Building::Well => (HOUSE.0 - 1, HOUSE.1 - 1), Building::Windmill => (HOUSE.0 + 1, HOUSE.1 - 1), Building::Market => (HOUSE.0 - 2, HOUSE.1), Building::Beehive => (HOUSE.0 + 2, HOUSE.1 - 1), Building::Scarecrow => (HOUSE.0 - 2, HOUSE.1 + 1),
         }
     }
     /// First day on which the farmer starts working towards it (long goals come later).
     pub fn unlock_day(self) -> u32 {
-        match self { Building::Lantern => 5, Building::Market => 6, Building::Well => 8, Building::Windmill => 16, Building::Beehive => 20, _ => 1 }
+        match self { Building::Lantern => 5, Building::Market => 6, Building::Well => 8, Building::Scarecrow => 12, Building::Windmill => 16, Building::Beehive => 20, _ => 1 }
     }
     pub fn tile(self) -> Tile {
-        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market, Building::Beehive => Tile::Beehive }
+        match self { Building::Chest => Tile::Chest, Building::Greenhouse => Tile::Greenhouse, Building::Coop => Tile::Coop, Building::Fence => Tile::Fence, Building::Lantern => Tile::Lantern, Building::Well => Tile::Well, Building::Windmill => Tile::Windmill, Building::Market => Tile::Market, Building::Beehive => Tile::Beehive, Building::Scarecrow => Tile::Scarecrow }
     }
     pub fn label(self) -> &'static str {
-        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar", Building::Beehive => "kovan" }
+        match self { Building::Chest => "sandik", Building::Greenhouse => "sera", Building::Coop => "kumes", Building::Fence => "cit", Building::Lantern => "fener", Building::Well => "kuyu", Building::Windmill => "degirmen", Building::Market => "pazar", Building::Beehive => "kovan", Building::Scarecrow => "korkuluk" }
     }
 }
 
@@ -236,6 +238,7 @@ pub struct World {
     /// Log lines not yet written to disk by the renderer.
     pub new_events: Vec<String>,
     field_tiles: usize,
+    pub crow_losses: u32, // crops pecked by crows so far, for tests and HUD
     rng: u32,
     last_day: u32,
 }
@@ -273,7 +276,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, beds: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -721,6 +724,7 @@ impl World {
                     Building::Windmill => "Bir degirmen insa etti. Yemekler daha doyurucu.",
                     Building::Market => "Bir pazar tezgahi kurdu. Fazla yiyecegi satabilecek.",
                     Building::Beehive => "Bir kovan kurdu. Arilar bal yapacak.",
+                    Building::Scarecrow => "Bir korkuluk dikti. Kargalar artik ekine dokunamaz.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
@@ -736,6 +740,18 @@ impl World {
     fn random_wild_grass(&mut self, min: f32) -> Option<(usize, usize)> {
         let (x, y) = self.random_tile();
         (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
+    }
+
+    /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
+    fn raid_crows(&mut self) {
+        if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
+        let crops = self.count(|t| matches!(t, Tile::Crop { .. }));
+        if crops == 0 || self.rand() % 2 == 0 { return; }
+        let pick = self.rand() as usize % crops;
+        let idx = self.map.iter().enumerate().filter(|(_, t)| matches!(t, Tile::Crop { .. })).nth(pick).map(|(i, _)| i).unwrap();
+        self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
+        self.crow_losses += 1;
+        self.say("Bir karga ekini yedi.");
     }
 
     /// New day: report and diary for the old one, then weather, spoilage and nature's slow changes.
@@ -769,6 +785,7 @@ impl World {
         for _ in 0..2 {
             if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Rock); }
         }
+        self.raid_crows();
         self.tend_chickens();
         let flowers = if self.season() == Season::Winter { 0 } else { 3 };
         for _ in 0..flowers {
@@ -906,7 +923,7 @@ impl World {
                 Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
                 Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
                 Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18),
             }
         }
         let a = &self.agent;
@@ -942,7 +959,7 @@ impl World {
                 0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
                 3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
                 4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow,
                 _ => return None,
             };
         }
@@ -1456,6 +1473,22 @@ mod tests {
             assert_eq!(w.field_size(), field(&w), "day {d}");
         }
         assert_eq!(World::load(&w.save()).unwrap().field_size(), field(&w));
+    }
+
+    #[test]
+    fn crows_raid_until_the_scarecrow_stands() {
+        let raid = |scarecrow: bool| {
+            let mut w = World::new(9);
+            w.time = DAY * 12.0; // summer-ish day 13
+            for x in 0..10 { w.set((x, 3), Tile::Crop { growth: 0.5, kind: CropKind::Carrot }); }
+            if scarecrow { w.set(Building::Scarecrow.site(), Tile::Scarecrow); }
+            for _ in 0..30 { w.raid_crows(); }
+            (w.crow_losses, field(&w), w.field_size())
+        };
+        let (lost, f, counter) = raid(false);
+        assert!(lost >= 5 && f == counter, "lost={lost}");
+        let (lost, _, _) = raid(true);
+        assert_eq!(lost, 0);
     }
 
     #[test]

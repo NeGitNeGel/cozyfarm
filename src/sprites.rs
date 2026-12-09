@@ -241,3 +241,11 @@ pub const GARDEN: [&str; 16] = [
     ".o4g44g44g44g4o.", ".o444444444444o.", ".o4p44f44p44f4o.", ".o4g44g44g44g4o.",
     ".o555555555555o.", "..oooooooooooo..", "................", "................",
 ];
+
+/// Scarecrow in a straw hat.
+pub const SCARECROW: [&str; 16] = [
+    "................", "......oooo......", ".....oHHHHo.....", "...ooooooooooo..",
+    ".....osssso.....", ".....oesseo.....", "......oSSo......", "..ooookkkkooo...",
+    ".yyyoHkkkkHoyyy.", "...o..kkkk..o...", "......okko......", ".......w........",
+    ".......w........", ".......w........", ".......w........", "......www.......",
+];
