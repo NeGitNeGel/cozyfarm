@@ -72,6 +72,8 @@ const GOLDEN_FISH_LEVEL: u32 = 3;
 const GOLDEN_FISH_COINS: u32 = 12;
 /// Awake energy drains this much faster in rain or snow.
 const WET_DRAIN: f32 = 1.25;
+/// Awake energy drain on a summer heat wave (halved once the well stands).
+const HEAT_DRAIN: f32 = 1.2;
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
 /// First day crows threaten the field.
@@ -338,6 +340,10 @@ impl World {
     pub fn storm_now(&self) -> bool {
         let p = self.phase();
         self.weather == Weather::Storm && (0.4..0.65).contains(&p)
+    }
+    /// Some summer days are scorching (picked from the day number, no rng): the farmer tires faster (the well halves it).
+    pub fn heat_wave(&self) -> bool {
+        self.season() == Season::Summer && hash(self.day() as usize, 3).is_multiple_of(4)
     }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
@@ -765,7 +771,7 @@ impl World {
                 // A bite is not guaranteed; calm weather helps a little.
                 if self.rand() % 10 < if self.weather == Weather::Sunny { 8 } else { 6 } { self.agent.fish += 1; }
                 // A practiced angler now and then lands a golden fish that sells for a purse of coins.
-                if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand() % 20 == 0 {
+                if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand().is_multiple_of(20) {
                     self.agent.coins += GOLDEN_FISH_COINS;
                     self.agent.golden += 1;
                     self.say("Altin bir balik yakaladi!");
@@ -957,7 +963,7 @@ impl World {
         let winter = self.season() == Season::Winter;
         let cold = if winter { 1.3 } else { 1.0 };
         // Working in rain or snow is tiring.
-        let wet = if matches!(self.weather, Weather::Rain | Weather::Snow) { WET_DRAIN } else { 1.0 };
+        let wet = if matches!(self.weather, Weather::Rain | Weather::Snow) { WET_DRAIN } else if self.heat_wave() { if self.has(Building::Well) { 1.0 + (HEAT_DRAIN - 1.0) / 2.0 } else { HEAT_DRAIN } } else { 1.0 };
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
         let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
@@ -1692,6 +1698,15 @@ mod tests {
         };
         let (sun, rain, snow) = (drain(Weather::Sunny), drain(Weather::Rain), drain(Weather::Snow));
         assert!(rain > sun * 1.2 && snow > sun * 1.2, "sun {sun} rain {rain} snow {snow}");
+    }
+
+    #[test]
+    fn heat_waves_hit_some_summer_days() {
+        let mut w = World::new(1);
+        let hot: Vec<u32> = (1..=28).filter(|&d| { w.time = (d - 1) as f64 * DAY; w.heat_wave() }).collect();
+        assert!(!hot.is_empty() && hot.len() < 7, "heat days {hot:?}");
+        assert!(hot.iter().all(|&d| season_of(d) == Season::Summer));
+        w.time = (hot[0] - 1) as f64 * DAY;
     }
 
     #[test]
