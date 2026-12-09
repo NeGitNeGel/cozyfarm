@@ -1,0 +1,69 @@
+name: Release
+# Push a tag like v0.2.0 to build Linux, Windows and web packages and attach them to a GitHub release.
+# The release notes are that version's section of CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux
+          - os: windows-latest
+            name: windows
+          - os: ubuntu-latest
+            name: web
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'web' && 'wasm32-unknown-unknown' || '' }}
+      - name: System libraries for macroquad
+        if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+      - name: Tests
+        if: matrix.name == 'linux'
+        run: cargo test --release
+      - name: Build and pack
+        shell: bash
+        run: |
+          mkdir -p dist
+          case "${{ matrix.name }}" in
+            linux)
+              cargo build --release
+              tar -czf "dist/cozyfarm-${GITHUB_REF_NAME}-linux-x86_64.tar.gz" -C target/release cozyfarm ;;
+            windows)
+              cargo build --release
+              7z a "dist/cozyfarm-${GITHUB_REF_NAME}-windows-x86_64.zip" ./target/release/cozyfarm.exe ;;
+            web)
+              cargo build --release --target wasm32-unknown-unknown
+              mkdir -p site && cp web/index.html web/mq_js_bundle.js target/wasm32-unknown-unknown/release/cozyfarm.wasm site/
+              (cd site && zip -q "../dist/cozyfarm-${GITHUB_REF_NAME}-web.zip" *) ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '/^## /{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Cozy Farm $GITHUB_REF_NAME" > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: notes.md
+          files: dist/*

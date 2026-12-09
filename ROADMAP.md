@@ -37,6 +37,8 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 5.2 Save keeps the task in hand (extension fields 23-25), so a loaded farmer carries on mid-job. Extension list kept instead of a new
   tagged v2 format: it already lets old saves load and new fields append
 - [ ] 5.3 Tuning struct: left as consts; worth it only once balance values need changing without a rebuild
+- [x] 6.1 Release workflow: a `v*` tag builds Linux, Windows and web packages and publishes a GitHub release with the CHANGELOG section
+- [x] 6.2 README (Turkish: what it is, play link, keys, start options, build, workflow) and CHANGELOG; version 0.2.0
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
