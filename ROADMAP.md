@@ -219,3 +219,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: a V of geese crosses the sky on sunny autumn days (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that the diary is capped at 60 entries, keeps the newest and survives a save (1 new test, no behaviour change)
 - [x] Visuals: an owl perches on the house roof on clear nights and blinks (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that night, storm and heat-wave flags follow the clock and season (1 new test, no behaviour change)

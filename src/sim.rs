@@ -1773,6 +1773,27 @@ mod tests {
     }
 
     #[test]
+    fn night_storm_and_heat_flags_follow_the_clock() {
+        let mut w = World::new(1);
+        w.time = DAY * 0.5;
+        assert!(!w.is_night(), "noon is not night");
+        w.time = DAY * 0.95;
+        assert!(w.is_night(), "late evening is night");
+        w.weather = Weather::Storm;
+        assert!(!w.storm_now(), "a storm does not rage at night");
+        w.time = DAY * 0.5;
+        assert!(w.storm_now(), "a stormy midday is a storm");
+        w.weather = Weather::Sunny;
+        assert!(!w.storm_now());
+        let mut hot = 0;
+        for d in 0..4 * SEASON_DAYS * 2 {
+            w.time = d as f64 * DAY as f64;
+            if w.heat_wave() { hot += 1; assert_eq!(w.season(), Season::Summer); }
+        }
+        assert!(hot > 0, "some summer days are heat waves");
+    }
+
+    #[test]
     fn flower_garden_makes_sleep_more_restful() {
         let rest = |beds: u32| {
             let mut w = World::new(7);
