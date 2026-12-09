@@ -5,7 +5,7 @@ finish it fully (code + tests), then check it off here.
 
 ## Vision
 - Tiny, system-friendly: single binary, all art as text grids in `src/sprites.rs`, no asset files.
-- Utility AI in `src/sim.rs` makes every decision; rendering in `src/main.rs` only draws.
+- Utility AI in `src/sim/` makes every decision; rendering in `src/main.rs` only draws.
 - Cozy 16x16 pixel art, one shared palette.
 
 ## Development plan (2026-12-09), phases 0-6
@@ -33,6 +33,10 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
   so the game now writes proper Turkish (Gün, Yıl, Çiftçilik, şenlik...). One fixed texture, no more WebGL font-atlas growth.
   Test: every label, log line and diary entry uses only letters the font has; `lower_tr` for Turkish lower case. Checked in 23 web screenshots
 - [x] 4.2 HUD polish: coin bar moved right of the memory line (they overlapped)
+- [x] 5.1 Split modules: sim.rs -> sim/{mod, ai, actions, diary, save, tests}.rs; main.rs -> main, hud, font. No behaviour change (107 tests)
+- [x] 5.2 Save keeps the task in hand (extension fields 23-25), so a loaded farmer carries on mid-job. Extension list kept instead of a new
+  tagged v2 format: it already lets old saves load and new fields append
+- [ ] 5.3 Tuning struct: left as consts; worth it only once balance values need changing without a rebuild
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map

@@ -1,0 +1,146 @@
+//! Save / load.
+
+use super::*;
+
+// ---- Save / load: a tiny hand-written binary format, no extra crates ----
+
+const SAVE_MAGIC: &[u8; 4] = b"CFS1";
+
+struct Writer(Vec<u8>);
+impl Writer {
+    pub(super) fn u8(&mut self, v: u8) { self.0.push(v); }
+    pub(super) fn u32(&mut self, v: u32) { self.0.extend_from_slice(&v.to_le_bytes()); }
+    pub(super) fn f32(&mut self, v: f32) { self.0.extend_from_slice(&v.to_le_bytes()); }
+    pub(super) fn f64(&mut self, v: f64) { self.0.extend_from_slice(&v.to_le_bytes()); }
+}
+
+struct Reader<'a>(&'a [u8]);
+impl Reader<'_> {
+    pub(super) fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_at_checked(N)?;
+        self.0 = rest;
+        head.try_into().ok()
+    }
+    pub(super) fn u8(&mut self) -> Option<u8> { Some(self.take::<1>()?[0]) }
+    pub(super) fn u32(&mut self) -> Option<u32> { Some(u32::from_le_bytes(self.take()?)) }
+    pub(super) fn f32(&mut self) -> Option<f32> { Some(f32::from_le_bytes(self.take()?)) }
+    pub(super) fn f64(&mut self) -> Option<f64> { Some(f64::from_le_bytes(self.take()?)) }
+}
+
+impl World {
+    /// Serialise the whole world (except the event log).
+    pub fn save(&self) -> Vec<u8> {
+        let mut w = Writer(Vec::with_capacity(MAP_W * MAP_H + 128));
+        w.0.extend_from_slice(SAVE_MAGIC);
+        w.f64(self.time);
+        w.u8(self.weather as u8);
+        for v in [self.withered, self.chickens, self.rng, self.last_day] { w.u32(v); }
+        for t in &self.map {
+            match *t {
+                Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
+                Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
+                Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
+                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22), Tile::Barn => w.u8(23),
+            }
+        }
+        let a = &self.agent;
+        for v in [a.x, a.y, a.food, a.energy, a.health, a.farm_xp, a.wood_xp, a.memory.hunger_scare] { w.f32(v); }
+        for v in [a.seeds, a.carrots, a.harvested, a.faints, a.potato_seeds, a.potatoes, a.eggs, a.wood, a.stone,
+                  a.memory.rot_lessons, a.memory.fox_lessons] { w.u32(v); }
+        for v in [a.hoe, a.axe, a.memory.scared_today] { w.u8(v as u8); }
+        // diary: entry count, then length-prefixed ASCII lines (older saves simply end before it)
+        w.u8(self.diary.len() as u8);
+        for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
+        // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
+        w.u8(26);
+        w.u32(a.fish);
+        w.u32(a.coins);
+        w.u32(a.house_lvl);
+        w.u32(a.steel as u32);
+        w.u32(a.honey);
+        w.u32(a.beds);
+        w.u32(a.memory.crow_lessons);
+        w.u32(a.fish_xp as u32);
+        w.u32(a.apples);
+        w.u32(a.trees);
+        w.u32(a.paved);
+        w.u32(a.golden);
+        w.u32(a.flag as u32);
+        w.u32(a.vane as u32);
+        w.u32(a.decor);
+        w.u32(a.meals);
+        w.u32(a.orders_done);
+        // the open order: kind + 1 (0 = none), qty, due day, reward
+        let o = self.order;
+        w.u32(o.map_or(0, |o| o.kind as u32 + 1));
+        w.u32(o.map_or(0, |o| o.qty));
+        w.u32(o.map_or(0, |o| o.due));
+        w.u32(o.map_or(0, |o| o.reward));
+        w.u32(a.donations);
+        w.u32(a.traits);
+        // the task in hand: action + 1 (0 = none), target x | y << 16, work left as f32 bits
+        let t = a.task;
+        w.u32(t.map_or(0, |t| ALL_ACTS.iter().position(|x| *x == t.act).unwrap_or(0) as u32 + 1));
+        w.u32(t.map_or(0, |t| t.target.0 as u32 | (t.target.1 as u32) << 16));
+        w.u32(t.map_or(0, |t| t.work.to_bits()));
+        w.0
+    }
+
+    /// Rebuild a world from `save()` output; `None` if the data is not a valid save.
+    pub fn load(bytes: &[u8]) -> Option<World> {
+        let mut r = Reader(bytes);
+        if &r.take::<4>()? != SAVE_MAGIC { return None; }
+        let mut w = World::new(1);
+        w.log.clear();
+        w.agent.traits = 0; // saves from before traits have a plain farmer
+        w.time = r.f64()?;
+        w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow].get(r.u8()? as usize).copied()?;
+        w.withered = r.u32()?; w.chickens = r.u32()?; w.rng = r.u32()?; w.last_day = r.u32()?;
+        for t in w.map.iter_mut() {
+            *t = match r.u8()? {
+                0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
+                3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
+                4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
+                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn,
+                _ => return None,
+            };
+        }
+        let a = &mut w.agent;
+        for v in [&mut a.x, &mut a.y, &mut a.food, &mut a.energy, &mut a.health, &mut a.farm_xp, &mut a.wood_xp,
+                  &mut a.memory.hunger_scare] { *v = r.f32()?; }
+        for v in [&mut a.seeds, &mut a.carrots, &mut a.harvested, &mut a.faints, &mut a.potato_seeds, &mut a.potatoes,
+                  &mut a.eggs, &mut a.wood, &mut a.stone, &mut a.memory.rot_lessons, &mut a.memory.fox_lessons] { *v = r.u32()?; }
+        for v in [&mut a.hoe, &mut a.axe, &mut a.memory.scared_today] { *v = r.u8()? != 0; }
+        if !r.0.is_empty() {
+            for _ in 0..r.u8()? {
+                let n = r.u8()? as usize;
+                let (text, rest) = r.0.split_at_checked(n)?;
+                w.diary.push(String::from_utf8(text.to_vec()).ok()?);
+                r.0 = rest;
+            }
+            if !r.0.is_empty() {
+                let n = r.u8()?;
+                for i in 0..n {
+                    let v = r.u32()?;
+                    match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, 9 => w.agent.trees = v, 10 => w.agent.paved = v, 11 => w.agent.golden = v, 12 => w.agent.flag = v != 0, 13 => w.agent.vane = v != 0,
+                        14 => w.agent.decor = v, 15 => w.agent.meals = v, 16 => w.agent.orders_done = v,
+                        17 => if v > 0 { w.order = Some(Order { kind: if v == 1 { CropKind::Carrot } else { CropKind::Potato }, qty: 0, due: 0, reward: 0 }) },
+                        18 => if let Some(o) = w.order.as_mut() { o.qty = v }, 19 => if let Some(o) = w.order.as_mut() { o.due = v }, 20 => if let Some(o) = w.order.as_mut() { o.reward = v }, 21 => w.agent.donations = v, 22 => w.agent.traits = v,
+                        23 => w.agent.task = ALL_ACTS.get((v as usize).wrapping_sub(1)).map(|&act| Task { act, target: HOUSE, work: 0.0 }),
+                        24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize).min(MAP_W - 1), ((v >> 16) as usize).min(MAP_H - 1)) },
+                        25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
+                        _ => {} }
+                }
+                if !r.0.is_empty() { return None; }
+            }
+        }
+        w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+        let day = w.day();
+        w.say(&format!("Kayıt yüklendi. Gün {day}'den devam ediyor."));
+        // saves from before the big lake: flood the lake area wherever nothing was built
+        for y in POND.1..POND.1 + POND.3 { for x in POND.0..POND.0 + POND.2 {
+            if matches!(w.map[y * MAP_W + x], Tile::Grass | Tile::Flower | Tile::Tree | Tile::Rock) { w.map[y * MAP_W + x] = Tile::Pond; }
+        } }
+        Some(w)
+    }
+}

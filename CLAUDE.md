@@ -3,16 +3,19 @@
 Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player only watches.
 
 ## Layout
-- `src/sim.rs`: world, agent, utility AI. Pure logic, no macroquad. All gameplay goes here.
+- `src/sim/`: world, agent, utility AI. Pure logic, no macroquad. All gameplay goes here.
+  `mod.rs` world/types/day cycle, `ai.rs` decide(), `actions.rs` perform(), `diary.rs` report + diary,
+  `save.rs` save/load (append new state as an extension field; old saves must load), `tests.rs` headless tests.
 - `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars.
-- `src/main.rs`: rendering, HUD, input (speed only; keys or HUD buttons). No gameplay rules here.
+- `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
+  `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
 - `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options
   (`COZY_SEED/DAY/PHASE/WEATHER/SPEED/NEW/QUIET` env vars or `?seed=&day=...` in the URL), file logging.
 - `ROADMAP.md`: ordered work list.
 
 ## Rules
 - Keep the binary small: no new crates unless essential; no image/audio asset files.
-- Every gameplay change needs a headless test in `sim.rs` (`cargo test --release`).
+- Every gameplay change needs a headless test in `src/sim/tests.rs` (`cargo test --release`).
   The 10-day survival test must stay green: farmer never faints in normal conditions.
 - HUD text: proper Turkish is fine. The HUD draws with the pixel font `sprites::FONT` (printable ASCII + ç ğ ı ö ş ü Ç Ğ İ Ö Ş Ü);
   any other character shows as `?` (test: `hud_text_uses_only_letters_the_pixel_font_has`). Lower-case with `sim::lower_tr`, not `to_lowercase`.
