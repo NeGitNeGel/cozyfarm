@@ -156,3 +156,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: test that a built market sells nothing once every coin goal is done (1 new test)
 - [x] Visuals: three bats flutter across the sky at dusk and dawn on mild evenings (render-only, clippy clean, not verified on a display)
 - [x] Quality: test for the eating order (perishables first, potatoes when starving)
+- [x] Travelling trader: every fifth day the market pays 1.5x and the farmer sells a little more eagerly (0.45 vs 0.4); HUD tag GEZGIN TUCCAR; no save change; test (honey test pinned to a non-trader day). Seeds 7/1/42: fish 15.5/16.1/17.4% -> 16.8/15.7/16.4%, wander 0.0% unchanged, 'No problems flagged' on all, no faints

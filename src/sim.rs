@@ -351,6 +351,8 @@ impl World {
     /// The harvest festival falls on the last day of autumn.
     /// The flower festival falls on the last day of spring and rewards a laid-out garden.
     pub fn flower_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == SEASON_DAYS }
+    /// A travelling trader visits the market every fifth day and pays 1.5x.
+    pub fn trader_today(&self) -> bool { self.day().is_multiple_of(5) }
     pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
@@ -565,7 +567,7 @@ impl World {
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
             (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
@@ -787,6 +789,7 @@ impl World {
             Act::Sell => {
                 let (c, p, e, f, h) = self.surplus();
                 let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE;
+                let earned = if self.trader_today() { earned * 3 / 2 } else { earned };
                 let a = &mut self.agent;
                 a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0;
                 a.coins += earned;
@@ -1936,6 +1939,8 @@ mod tests {
         w.agent.honey = 3;
         w.agent.carrots = 0; w.agent.potatoes = 0;
         assert_eq!(w.surplus().4, 3);
+        w.time = (w.day() as f64 / 5.0).floor() * 5.0 * DAY + 2.0 * DAY + 1.0; // not a trader day
+        assert!(!w.trader_today());
         let before = w.agent.coins;
         let (mx, my) = Building::Market.site();
         w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
@@ -2258,5 +2263,21 @@ mod tests {
         w.agent.food = 20.0;
         w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
         assert_eq!(w.agent.potatoes, 4, "starving: the filling potato goes first");
+    }
+    /// On trader days (every fifth) the market pays 1.5x.
+    #[test]
+    fn trader_pays_more_every_fifth_day() {
+        let sold = |day: u32| {
+            let mut w = World::new(1);
+            let (mx, my) = Building::Market.site();
+            w.map[my * MAP_W + mx] = Building::Market.tile();
+            w.time = (day as f64 - 1.0) * DAY + 1.0;
+            w.agent.carrots = 40; // 10 surplus carrots at 2 coins
+            let before = w.agent.coins;
+            w.perform(Task { act: Act::Sell, target: (mx, my), work: 0.0 });
+            w.agent.coins - before
+        };
+        assert_eq!(sold(4), 20);
+        assert_eq!(sold(5), 30);
     }
 }
