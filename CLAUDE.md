@@ -5,7 +5,9 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 ## Layout
 - `src/sim.rs`: world, agent, utility AI. Pure logic, no macroquad. All gameplay goes here.
 - `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars.
-- `src/main.rs`: rendering, HUD, input (speed only). No gameplay rules here.
+- `src/main.rs`: rendering, HUD, input (speed only; keys or HUD buttons). No gameplay rules here.
+- `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options
+  (`COZY_SEED/DAY/PHASE/WEATHER/SPEED/NEW/QUIET` env vars or `?seed=&day=...` in the URL), file logging.
 - `ROADMAP.md`: ordered work list.
 
 ## Rules
@@ -22,6 +24,12 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   (`COZY_SEED=n` to vary) and writes `logs/headless_days.csv` / `headless_events.log`.
 - `python tools/analyze.py [csv] [log]` prints time use, per-season stats and flagged problems.
   Run it before and after a balance change and compare.
+
+## Visual review
+- `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py` serves the web build.
+- `node tools/shots.js` (Playwright) saves screenshots of 4 seasons x noon/dusk/night/rain, a storm and two
+  phone sizes to `logs/shots/review/`, and fails on any page error. Look at them before merging visual work.
+- Use one fixed font size per text (scale with `draw_text_ex` font_scale): every new size grows the glyph atlas.
 
 ## Commands
 - `cargo test --release -- --nocapture`

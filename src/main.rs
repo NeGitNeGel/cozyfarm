@@ -1,16 +1,18 @@
 //! Cozy farm: a self-driven farmer lives on its own; the player only watches.
 //! All art lives in src/sprites.rs as text, no asset files.
-//! Controls: 1-4 set game speed (1x, 4x, 16x, 64x), P pauses.
+//! Controls: 1-4 set game speed (1x, 4x, 16x, 64x), P pauses; the HUD buttons do the same by click or tap.
 
+mod platform;
 mod sim;
 mod sprites;
 use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
 
-const HUD_H: f32 = 190.0;
+/// HUD size in its own (logical) pixels; on narrow screens the whole HUD is scaled down to fit.
+const HUD_H: f32 = 220.0;
+const HUD_W: f32 = 1150.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
-const SAVE_FILE: &str = "cozyfarm.sav";
 const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
@@ -129,10 +131,10 @@ fn minimap_color(t: Tile) -> Color {
 }
 
 /// Tiny whole-map overview in the HUD's top-right corner (2 px per tile); the farmer is a white dot.
-fn draw_minimap(world: &World) {
+fn draw_minimap(world: &World, lw: f32) {
     let (w, h) = (MAP_W as f32 * 2.0, MAP_H as f32 * 2.0);
-    if screen_width() < 1150.0 + w { return; } // the HUD text runs about 1100 px wide
-    let (ox, oy) = (screen_width() - w - 10.0, 8.0);
+    if lw < HUD_W + w { return; } // the HUD text runs about 1100 px wide
+    let (ox, oy) = (lw - w - 10.0, 8.0);
     draw_rectangle(ox - 2.0, oy - 2.0, w + 4.0, h + 4.0, Color::from_rgba(15, 10, 15, 255));
     for y in 0..MAP_H {
         for x in 0..MAP_W {
@@ -159,19 +161,48 @@ fn top_scores(scores: &[(Act, f32)]) -> [Option<&(Act, f32)>; 4] {
     top
 }
 
-fn draw_hud(world: &World, speed: f32, paused: bool) {
+/// Clickable HUD buttons along the bottom of the HUD; a tap on a phone works like a click.
+const BUTTONS: [&str; 7] = ["1x", "4x", "16x", "64x", "Durdur", "Gunluk", "Tam ekran"];
+
+/// Where button `i` sits, in HUD pixels.
+fn button_rect(i: usize) -> Rect {
+    let x = 10. + (0..i).map(|j| if j < 4 { 52. } else { 96. }).sum::<f32>();
+    Rect::new(x, HUD_H - 26., if i < 4 { 48. } else { 92. }, 22.)
+}
+
+/// The HUD button under a point given in HUD pixels.
+fn button_at(x: f32, y: f32) -> Option<usize> { (0..BUTTONS.len()).find(|&i| button_rect(i).contains(vec2(x, y))) }
+
+/// Draw the HUD in its own pixels, scaled by `ui` (1.0 on wide screens, smaller on narrow ones).
+fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: f32) {
+    let (lw, lh) = (screen_width() / ui, screen_height() / ui);
+    set_camera(&Camera2D::from_display_rect(Rect::new(0., lh, lw, -lh)));
+    draw_hud_panel(world, speed, paused, lw);
+    for (i, label) in BUTTONS.iter().enumerate() {
+        let r = button_rect(i);
+        draw_rectangle(r.x, r.y, r.w, r.h, if active[i] { Color::from_rgba(200, 160, 70, 255) } else { Color::from_rgba(70, 55, 60, 255) });
+        draw_rectangle_lines(r.x, r.y, r.w, r.h, 1., Color::from_rgba(150, 120, 110, 255));
+        let tw = measure_text(label, None, 18, 1.0).width;
+        draw_text(label, r.x + (r.w - tw) / 2., r.y + 16., 18., if active[i] { BLACK } else { WHITE });
+    }
+    set_default_camera();
+}
+
+fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     let a = &world.agent;
-    draw_rectangle(0., 0., screen_width(), HUD_H, Color::from_rgba(40, 30, 35, 255));
-    draw_minimap(world);
+    draw_rectangle(0., 0., lw, HUD_H, Color::from_rgba(40, 30, 35, 255));
+    draw_minimap(world, lw);
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yil {}  Gun {}  {:02}:{:02}  {} ({})  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
+    draw_text(format!("Yil {}  Gun {}  {:02}:{:02}  {} ({})  {}   Hiz: {}   Tuslar: 1-4 P S D F Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT SENLIGI", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARISMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("CICEK SENLIGI", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGIN TUCCAR", SKYBLUE)) } else { None };
-    if let Some((t, c)) = tag { draw_text(t, screen_width() - 160., 44., 18., c); }
+    // right column, left of the minimap when there is room for one
+    let rx = if lw >= HUD_W + MAP_W as f32 * 2.0 { lw - MAP_W as f32 * 2.0 - 190. } else { lw - 160. };
+    if let Some((t, c)) = tag { draw_text(t, rx, 44., 18., c); }
     let (fname, fdays) = next_festival(world.day());
-    draw_text(format!("Senlik: {} ({})", fname, fdays), screen_width() - 160., 62., 16., LIGHTGRAY);
+    draw_text(format!("Senlik: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);
 
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);
@@ -210,9 +241,9 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     // coin goal progress: fills as coins approach the price of the next house/tool/flag goal
     if world.next_building().is_none() && a.upgrades() < MAX_UPGRADES {
         let price = upgrade_cost(a.upgrades()).0;
-        draw_rectangle(200., 100., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
-        draw_rectangle(200., 100., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
-        draw_text(format!("{}/{} altin", a.coins, price), 386., 108., 16., GOLD);
+        draw_rectangle(560., 174., 180., 8., Color::new(0.2, 0.2, 0.2, 1.));
+        draw_rectangle(560., 174., 180. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
+        draw_text(format!("{}/{} altin", a.coins, price), 746., 182., 16., GOLD);
     }
     let m = a.memory;
     draw_text(format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
@@ -220,38 +251,57 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
 
     // decision scores: why it chose what it chose
     let top = top_scores(&a.scores);
-    draw_text("Karar puanlari:", 260., 48., 18., GRAY);
-    for (i, (act, s)) in top.iter().flatten().enumerate() {
+    draw_text("Karar puanlari:", 260., 44., 18., GRAY);
+    // three rows fit above the inventory line
+    for (i, (act, s)) in top.iter().flatten().take(3).enumerate() {
         let c = if i == 0 { YELLOW } else { LIGHTGRAY };
-        draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 68. + i as f32 * 18., 18., c);
+        draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 62. + i as f32 * 18., 18., c);
     }
 
-    draw_text("Gunluk:", 560., 48., 18., GRAY);
-    for (i, l) in world.log.iter().take(5).enumerate() {
-        draw_text(l, 560., 68. + i as f32 * 18., 18., if i == 0 { WHITE } else { LIGHTGRAY });
+    draw_text("Gunluk:", 560., 44., 18., GRAY);
+    for (i, l) in world.log.iter().take(3).enumerate() {
+        // cut long lines before they run into the festival column
+        let mut end = l.len();
+        while end > 0 && measure_text(&l[..end], None, 18, 1.0).width > rx - 575. { end -= 1; }
+        draw_text(&l[..end], 560., 62. + i as f32 * 18., 18., if i == 0 { WHITE } else { LIGHTGRAY });
     }
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    // Rasterise every glyph at every size the game uses before the first frame: a font atlas that
+    // grows mid-frame re-creates its texture and WebGL then draws with a deleted texture.
+    let ascii: String = (32u8..127).map(|c| c as char).collect();
+    for size in [16, 18, 20, 22, 24, 26, 28, 36, 48] { measure_text(&ascii, None, size, 1.0); }
     let sheet = sheet();
     let (atlas, rects) = build_atlas(&sheet);
-    // Continue from the autosave if there is one.
-    let mut world = std::fs::read(SAVE_FILE).ok().and_then(|b| World::load(&b))
-        .unwrap_or_else(|| World::new(macroquad::miniquad::date::now() as u32));
+    // Continue from the autosave if there is one, unless the URL / environment asks for a given world.
+    let opts = platform::Options::read();
+    let saved = if opts.new { None } else { platform::load_save().and_then(|b| World::load(&b)) };
+    let first_visit = saved.is_none() && !opts.new;
+    if opts.new && opts.seed.is_none() && opts.day.is_none() { platform::clear_save(); } // ?new=1 starts the farm over
+    // A shared or jumped-ahead world (?seed=, ?day=) is a guest: it never overwrites the player's own save.
+    let guest = opts.seed.is_some() || opts.day.is_some();
+    let mut world = saved.unwrap_or_else(|| {
+        let mut w = World::new(opts.seed.unwrap_or(macroquad::miniquad::date::now() as u32));
+        if let Some(d) = opts.day { w.advance_to(d, opts.phase.unwrap_or(50) as f64 / 100.0); }
+        if let Some(i) = opts.weather { w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow][i as usize]; }
+        w
+    });
     let mut saved_day = world.day();
     let mut show_diary = false;
-    let mut speed = 1.0f32;
-    let mut paused = false;
+    let mut welcome = first_visit && !opts.quiet;
+    let mut speed = opts.speed.filter(|s| *s > 0).map_or(1.0, |s| s as f32);
+    let mut paused = opts.speed == Some(0);
     let mut acc = 0.0f32;
-    let _ = std::fs::create_dir_all(format!("{LOG_DIR}/shots"));
+    if platform::FILES { let _ = std::fs::create_dir_all(format!("{LOG_DIR}/shots")); }
     let stats_path = format!("{LOG_DIR}/days.csv");
-    if !std::path::Path::new(&stats_path).exists() {
+    if platform::FILES && !std::path::Path::new(&stats_path).exists() {
         let _ = std::fs::write(&stats_path, format!("{}
 ", World::REPORT_HEADER));
     }
     let mut shot_day = 0u32;
-    let mut fullscreen = true;
+    let mut fullscreen = cfg!(not(target_arch = "wasm32")); // the web page starts windowed
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
     let mut dog_flip = false;
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
@@ -264,8 +314,26 @@ async fn main() {
             set_fullscreen(fullscreen);
         }
         if is_key_pressed(KeyCode::Escape) { break; }
+        // HUD scale: 1.0 on wide screens; on narrow ones (phones) the HUD shrinks, but never below half size.
+        let ui = (screen_width() / HUD_W).clamp(0.5, 1.0);
+        let hud_h = HUD_H * ui;
+        let asking = feedback::available() && feedback::consent() == 0;
+        if asking {
+            // the consent card below takes this tap
+        } else if welcome && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some()) {
+            welcome = false;
+        } else if is_mouse_button_pressed(MouseButton::Left) {
+            let (mx, my) = mouse_position();
+            match button_at(mx / ui, my / ui) {
+                Some(i @ 0..=3) => { speed = [1., 4., 16., 64.][i]; paused = false; }
+                Some(4) => paused = !paused,
+                Some(5) => show_diary = !show_diary,
+                Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
+                _ => {}
+            }
+        }
         // Largest whole-number pixel scale that still shows about 14 tiles of height.
-        let scale = ((screen_height() - HUD_H) / (14.0 * TILE as f32)).floor().max(2.0);
+        let scale = ((screen_height() - hud_h) / (14.0 * TILE as f32)).floor().max(2.0);
         let ts = TILE as f32 * scale;
         for (k, s) in [(KeyCode::Key1, 1.), (KeyCode::Key2, 4.), (KeyCode::Key3, 16.), (KeyCode::Key4, 64.)] {
             if is_key_pressed(k) { speed = s; paused = false; }
@@ -278,15 +346,15 @@ async fn main() {
             while acc >= SIM_STEP { world.step(SIM_STEP); acc -= SIM_STEP; }
         }
         // Autosave once per in-game day, and on demand with S.
-        if world.day() != saved_day || is_key_pressed(KeyCode::S) {
+        if !guest && (world.day() != saved_day || is_key_pressed(KeyCode::S)) {
             saved_day = world.day();
-            let _ = std::fs::write(SAVE_FILE, world.save());
+            platform::store_save(&world.save());
         }
 
         clear_background(BLACK);
 
         // Follow camera, clamped to the map and snapped to whole screen pixels so art stays crisp.
-        let (view_w, view_h) = (screen_width(), screen_height() - HUD_H);
+        let (view_w, view_h) = (screen_width(), screen_height() - hud_h);
         let (vis_w, vis_h) = ((view_w / ts) as usize + 1, (view_h / ts) as usize + 1);
         let cam_x = (world.agent.x * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
         let cam_y = (world.agent.y * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
@@ -306,7 +374,7 @@ async fn main() {
         };
         for y in ty0..(ty0 + vis_h + 1).min(MAP_H) {
             for x in tx0..(tx0 + vis_w + 1).min(MAP_W) {
-                let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + HUD_H - cam_y);
+                let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + hud_h - cam_y);
                 match world.tile(x, y) {
                     Tile::Grass => draw(S_GRASS, px, py, false),
                     Tile::Flower => draw(S_FLOWER, px, py, false),
@@ -379,7 +447,7 @@ async fn main() {
             let t = world.time as f32 * 0.4 + i as f32 * 2.1;
             let ox = (t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
             let oy = (((t * 0.7).cos() * 0.6 * roam) + 0.9) * ts;
-            draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + HUD_H + oy - cam_y, t.cos() < 0.0);
+            draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + hud_h + oy - cam_y, t.cos() < 0.0);
         }
 
         if world.season() == Season::Winter {
@@ -387,32 +455,32 @@ async fn main() {
             if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, world.time)); }
             prints.retain(|p| world.time - p.2 < 20.0);
             for p in &prints {
-                draw_rectangle(p.0 * ts - cam_x, p.1 * ts + HUD_H - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((world.time - p.2) / 20.0) as f32)));
+                draw_rectangle(p.0 * ts - cam_x, p.1 * ts + hud_h - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((world.time - p.2) / 20.0) as f32)));
             }
         } else if !prints.is_empty() { prints.clear(); }
 
         // wooden pier: planks over the pond edge and the dock tile, so fishing happens over water
         for tx in [DOCK.0 - 2, DOCK.0 - 1, DOCK.0] {
-            let (qx, qy) = (tx as f32 * ts - cam_x, DOCK.1 as f32 * ts + HUD_H - cam_y);
+            let (qx, qy) = (tx as f32 * ts - cam_x, DOCK.1 as f32 * ts + hud_h - cam_y);
             draw_rectangle(qx, qy + ts * 0.2, ts, ts * 0.6, Color::new(0.55, 0.38, 0.2, 1.0));
             for k in 1..4 { draw_rectangle(qx + k as f32 * ts * 0.25, qy + ts * 0.2, scale * 0.6, ts * 0.6, Color::new(0.38, 0.25, 0.13, 1.0)); }
         }
-        draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + HUD_H - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
+        draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + hud_h - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
         let a = &world.agent;
         // while fishing the farmer stands out on the pier, not on the grass
         let ax = a.x - if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving { 1.5 } else { 0.0 };
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
-        let (fx, fy) = (ax * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + HUD_H - cam_y);
+        let (fx, fy) = (ax * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + hud_h - cam_y);
         if !sleeping_inside {
             // soft shadow under the farmer, fainter at night
-            draw_ellipse(ax * ts - cam_x, a.y * ts + HUD_H - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
+            draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
             // working (digging, chopping, casting) is a quick up-and-down bob
             let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
             // work debris at the target tile: dirt, wood chips, stone dust or water drops
             if let (true, Some(task)) = (busy, a.task) {
                 let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
-                let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + HUD_H - cam_y);
+                let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + hud_h - cam_y);
                 let t = get_time() as f32 * 3.0;
                 for i in 0..4 {
                     let f = (t + i as f32 * 0.25).fract();
@@ -433,7 +501,7 @@ async fn main() {
 
         // a snowman stands by the house all winter
         if world.season() == Season::Winter {
-            let (sx, sy) = ((HOUSE.0 as f32 - 1.2) * ts - cam_x, (HOUSE.1 as f32 + 1.9) * ts + HUD_H - cam_y);
+            let (sx, sy) = ((HOUSE.0 as f32 - 1.2) * ts - cam_x, (HOUSE.1 as f32 + 1.9) * ts + hud_h - cam_y);
             let snow = Color::new(0.96, 0.98, 1.0, 1.0);
             draw_ellipse(sx, sy + 0.05 * ts, 0.3 * ts, 0.07 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.18));
             draw_circle(sx, sy - 0.12 * ts, 0.2 * ts, snow);
@@ -457,12 +525,12 @@ async fn main() {
                 if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
             }
             let bob = if running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
-            draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + HUD_H - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
-            draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + HUD_H - cam_y - bob, dog_flip);
+            draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + hud_h - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
+            draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + hud_h - cam_y - bob, dog_flip);
             // a little heart floats up when the dog has caught up with the farmer and they both stand still
             if !running && !a.moving && !sleeping_inside {
                 let age = (get_time() as f32 * 0.5).fract();
-                let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + HUD_H - cam_y - age * 0.6 * ts);
+                let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + hud_h - cam_y - age * 0.6 * ts);
                 let c = Color::new(0.95, 0.3, 0.4, 1.0 - age);
                 draw_circle(hx - scale, hy, scale * 1.2, c);
                 draw_circle(hx + scale, hy, scale * 1.2, c);
@@ -475,15 +543,17 @@ async fn main() {
             let t = get_time() as f32;
             for i in 0..3 {
                 let age = (t * 0.5 + i as f32 / 3.0).fract();
-                let (zx, zy) = ((HOUSE.0 as f32 + 0.9) * ts - cam_x + (age * 5.0).sin() * 3.0 * scale, HOUSE.1 as f32 * ts + HUD_H - cam_y - age * 1.6 * ts);
-                draw_text("z", zx, zy, (10.0 + age * 12.0) * scale / 2.0 + 10.0, Color::new(1.0, 1.0, 1.0, 1.0 - age));
+                let (zx, zy) = ((HOUSE.0 as f32 + 0.9) * ts - cam_x + (age * 5.0).sin() * 3.0 * scale, HOUSE.1 as f32 * ts + hud_h - cam_y - age * 1.6 * ts);
+                // one rasterised size, scaled: a new font size every frame would grow the glyph atlas forever
+                let px = (10.0 + age * 12.0) * scale / 2.0 + 10.0;
+                draw_text_ex("z", zx, zy, TextParams { font_size: 24, font_scale: px / 24.0, color: Color::new(1.0, 1.0, 1.0, 1.0 - age), ..Default::default() });
             }
         }
 
         // fishing line and bobber
         if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving {
             let t = get_time() as f32;
-            let (bx, by) = ((DOCK.0 as f32 - 3.0 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + HUD_H - cam_y);
+            let (bx, by) = ((DOCK.0 as f32 - 3.0 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + hud_h - cam_y);
             draw_line(fx + ts * 0.7, fy + ts * 0.35, bx, by, 1.0, Color::new(0.9, 0.9, 0.9, 0.9));
             draw_circle(bx, by, 0.6 * scale, RED);
         }
@@ -492,7 +562,7 @@ async fn main() {
         {
             let cold = world.season() == Season::Winter || world.is_night();
             let puffs = if sleeping_inside || cold { 6 } else { 3 };
-            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x + ts * 0.68, HOUSE.1 as f32 * ts + HUD_H - cam_y + 4.0 * scale);
+            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x + ts * 0.68, HOUSE.1 as f32 * ts + hud_h - cam_y + 4.0 * scale);
             for i in 0..puffs {
                 let t = ((get_time() as f32 * 0.35) + i as f32 / puffs as f32).fract(); // 0 = chimney, 1 = gone
                 let x = hx + (t * 9.0 + i as f32).sin() * 2.0 * scale + t * 6.0 * scale;
@@ -508,13 +578,13 @@ async fn main() {
             for i in 0..5 {
                 let h = hash(i, 733) as f32;
                 let x = (t * (9.0 + h % 7.0) + h * 5.0) % (screen_width() + 600.0) - 300.0;
-                let y = HUD_H + (h * 0.37 % 1.0) * (screen_height() - HUD_H) * 0.9 + (t * 0.3 + h).sin() * 12.0;
+                let y = hud_h + (h * 0.37 % 1.0) * (screen_height() - hud_h) * 0.9 + (t * 0.3 + h).sin() * 12.0;
                 draw_ellipse(x, y, 130.0 + h % 50.0, 36.0 + h % 14.0, 0.0, Color::new(0.0, 0.05, 0.15, 0.07));
             }
         }
 
         // season tint and weather over the world
-        let (wy, wh) = (HUD_H, screen_height() - HUD_H);
+        let (wy, wh) = (hud_h, screen_height() - hud_h);
         let tint = match world.season() {
             Season::Spring => Color::new(1.0, 0.85, 0.9, 0.06),
             Season::Summer => Color::new(1.0, 0.95, 0.6, 0.06),
@@ -552,7 +622,7 @@ async fn main() {
         if world.season() == Season::Autumn {
             for i in 0..3 {
                 let (px, py) = (HOUSE.0 as f32 - 1.6 + i as f32 * 0.55, HOUSE.1 as f32 + 1.15 + (i % 2) as f32 * 0.12);
-                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                let (sx, sy) = (px * ts - cam_x, py * ts + hud_h - cam_y);
                 draw_ellipse(sx, sy, 3.2 * scale, 2.6 * scale, 0.0, Color::new(0.95, 0.5, 0.1, 1.0));
                 draw_ellipse(sx, sy, 1.4 * scale, 2.6 * scale, 0.0, Color::new(0.8, 0.38, 0.05, 1.0));
                 draw_rectangle(sx - 0.5 * scale, sy - 3.6 * scale, scale, 1.4 * scale, Color::new(0.25, 0.5, 0.15, 1.0));
@@ -561,7 +631,7 @@ async fn main() {
 
         // a little red mailbox on a post by the path to the house; its flag goes up on trader days
         {
-            let (sx, sy) = ((HOUSE.0 as f32 + 2.9) * ts - cam_x, (HOUSE.1 as f32 + 1.2) * ts + HUD_H - cam_y);
+            let (sx, sy) = ((HOUSE.0 as f32 + 2.9) * ts - cam_x, (HOUSE.1 as f32 + 1.2) * ts + hud_h - cam_y);
             draw_rectangle(sx - 0.5 * scale, sy - 5. * scale, scale, 5. * scale, Color::new(0.4, 0.27, 0.15, 1.0));
             draw_rectangle(sx - 2.5 * scale, sy - 8. * scale, 5. * scale, 3. * scale, Color::new(0.75, 0.15, 0.15, 1.0));
             if world.trader_today() { draw_rectangle(sx + 2.5 * scale, sy - 10. * scale, scale, 4. * scale, Color::new(0.95, 0.85, 0.2, 1.0)); }
@@ -571,7 +641,7 @@ async fn main() {
         if world.season() == Season::Summer {
             for i in 0..3 {
                 let (px, py) = (HOUSE.0 as f32 + 1.7 + i as f32 * 0.5, HOUSE.1 as f32 + 1.1 + (i % 2) as f32 * 0.1);
-                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                let (sx, sy) = (px * ts - cam_x, py * ts + hud_h - cam_y);
                 draw_rectangle(sx - 0.5 * scale, sy - 7. * scale, scale, 7. * scale, Color::new(0.25, 0.5, 0.15, 1.0));
                 let lean = (world.phase() as f32 - 0.5) * 2.0 * scale;
                 draw_circle(sx + lean, sy - 8. * scale, 3. * scale, Color::new(0.98, 0.78, 0.1, 1.0));
@@ -583,7 +653,7 @@ async fn main() {
         if world.season() == Season::Spring {
             for i in 0..4 {
                 let (px, py) = (HOUSE.0 as f32 - 2.4 + i as f32 * 0.4, HOUSE.1 as f32 + 1.2 + (i % 2) as f32 * 0.12);
-                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                let (sx, sy) = (px * ts - cam_x, py * ts + hud_h - cam_y);
                 let sway = (get_time() as f32 * 1.5 + i as f32).sin() * 0.4 * scale;
                 draw_rectangle(sx - 0.5 * scale, sy - 3. * scale, scale, 3. * scale, Color::new(0.25, 0.55, 0.2, 1.0));
                 let col = [Color::new(0.95, 0.25, 0.3, 1.0), Color::new(0.98, 0.85, 0.2, 1.0), Color::new(0.9, 0.4, 0.85, 1.0), Color::new(0.97, 0.6, 0.2, 1.0)][i];
@@ -594,7 +664,7 @@ async fn main() {
         // fishing contest day: bunting is strung from the dock to the pond bank, flags rippling
         if world.fishing_festival_today() {
             let (x0, x1) = ((POND.0 as f32) * ts - cam_x, (DOCK.0 as f32 + 1.0) * ts - cam_x);
-            let y0 = (DOCK.1 as f32 - 0.3) * ts + HUD_H - cam_y;
+            let y0 = (DOCK.1 as f32 - 0.3) * ts + hud_h - cam_y;
             let cols = [Color::new(0.9, 0.2, 0.2, 1.0), Color::new(0.95, 0.85, 0.2, 1.0), Color::new(0.2, 0.6, 0.9, 1.0), Color::new(0.3, 0.75, 0.3, 1.0)];
             for i in 0..12 {
                 let u = i as f32 / 11.0;
@@ -609,7 +679,7 @@ async fn main() {
             for i in 0..14 {
                 let (tx, ty) = (hash(i, 61) as usize % MAP_W, hash(i, 67) as usize % MAP_H);
                 if world.tile(tx, ty) != Tile::Grass { continue; }
-                let (px, py) = ((tx as f32 + 0.5) * ts - cam_x, (ty as f32 + 0.7) * ts + HUD_H - cam_y);
+                let (px, py) = ((tx as f32 + 0.5) * ts - cam_x, (ty as f32 + 0.7) * ts + hud_h - cam_y);
                 draw_ellipse(px, py, 0.3 * ts, 0.11 * ts, 0.0, Color::new(0.55, 0.7, 0.9, 0.4));
                 draw_ellipse(px - 0.08 * ts, py - 0.02 * ts, 0.1 * ts, 0.03 * ts, 0.0, Color::new(0.9, 0.95, 1.0, 0.45));
             }
@@ -630,7 +700,7 @@ async fn main() {
         // snow settles on the roofs in winter
         if world.season() == Season::Winter {
             for (tx, ty) in [HOUSE, Building::Coop.site(), Building::Market.site()] {
-                let (px, py) = (tx as f32 * ts - cam_x, ty as f32 * ts + HUD_H - cam_y);
+                let (px, py) = (tx as f32 * ts - cam_x, ty as f32 * ts + hud_h - cam_y);
                 draw_rectangle(px + 2.0 * scale, py + 1.0 * scale, 12.0 * scale, 2.0 * scale, Color::new(0.97, 0.98, 1.0, 0.9));
                 // icicles hang from the snow on a few spots, longer on colder (snowy) days
                 let len = if world.weather == Weather::Snow { 3.0 } else { 2.0 };
@@ -717,11 +787,11 @@ async fn main() {
 
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
-        draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+        draw_rectangle(0., hud_h, screen_width(), screen_height() - hud_h, Color::new(0.02, 0.03, 0.12, dark));
 
         // with a lantern built the farmer carries a warm glow through the night
         if dark > 0.15 && world.has(Building::Lantern) && !sleeping_inside {
-            let (gx, gy) = (world.agent.x * ts - cam_x, world.agent.y * ts + HUD_H - cam_y - 0.4 * ts);
+            let (gx, gy) = (world.agent.x * ts - cam_x, world.agent.y * ts + hud_h - cam_y - 0.4 * ts);
             for i in 0..5 { draw_circle(gx, gy, (2.6 - i as f32 * 0.45) * ts, Color::new(1.0, 0.8, 0.4, dark * 0.09)); }
         }
 
@@ -778,7 +848,7 @@ async fn main() {
                 Season::Summer => for i in 0..5 {
                     let h = hash(i, 307) as f32;
                     let x = (FIELD_ANCHOR.0 * ts - cam_x) + ((t * 0.4 + h).sin() * 4.0 + (h % 5.0) - 2.0) * ts;
-                    let y = (FIELD_ANCHOR.1 * ts + HUD_H - cam_y) + ((t * 0.6 + h * 0.7).cos() * 2.5) * ts + (t * 7.0 + h).sin() * 2.0 * scale;
+                    let y = (FIELD_ANCHOR.1 * ts + hud_h - cam_y) + ((t * 0.6 + h * 0.7).cos() * 2.5) * ts + (t * 7.0 + h).sin() * 2.0 * scale;
                     let wing = if (t * 9.0 + h) % 2.0 < 1.0 { 1.6 } else { 0.8 } * scale;
                     draw_rectangle(x - wing, y, wing, scale, Color::new(1.0, 0.85, 0.3, 0.95));
                     draw_rectangle(x, y, wing, scale, Color::new(1.0, 0.85, 0.3, 0.95));
@@ -796,7 +866,7 @@ async fn main() {
                 let h = hash(i, 419) as f32;
                 let age = (t * 0.5 + h * 0.13).fract();
                 let cx = (px0 as f32 + (h % 100.0) / 100.0 * pw as f32) * ts - cam_x;
-                let cy = (py0 as f32 + (h * 0.7 % 100.0) / 100.0 * ph as f32) * ts + HUD_H - cam_y;
+                let cy = (py0 as f32 + (h * 0.7 % 100.0) / 100.0 * ph as f32) * ts + hud_h - cam_y;
                 if world.season() == Season::Winter { break; } // frozen
                 draw_circle_lines(cx, cy, age * 0.45 * ts, scale * 0.6, Color::new(0.85, 0.95, 1.0, 0.7 * (1.0 - age)));
             }
@@ -806,7 +876,7 @@ async fn main() {
         if world.season() != Season::Winter {
             let t = get_time() as f32;
             let (px0, py0, pw, ph) = POND;
-            let at = |fx: f32, fy: f32| ((px0 as f32 + fx * pw as f32) * ts - cam_x, (py0 as f32 + fy * ph as f32) * ts + HUD_H - cam_y);
+            let at = |fx: f32, fy: f32| ((px0 as f32 + fx * pw as f32) * ts - cam_x, (py0 as f32 + fy * ph as f32) * ts + hud_h - cam_y);
             for i in 0..5 {
                 let h = hash(i, 733) as f32;
                 let (cx, cy) = at((h % 90.0) / 100.0 + 0.05, (h * 0.37 % 80.0) / 100.0 + 0.1);
@@ -833,7 +903,7 @@ async fn main() {
                 let h = hash(i, 389) as f32;
                 let u = (t * (0.03 + i as f32 * 0.01) + h * 0.01).fract(); // 0..1 across the pond
                 let cx = (px0 as f32 + (0.1 + 0.8 * u) * pw as f32) * ts - cam_x;
-                let cy = (py0 as f32 + (0.25 + (h % 50.0) / 100.0 + (t * 0.5 + h).sin() * 0.04) * ph as f32) * ts + HUD_H - cam_y;
+                let cy = (py0 as f32 + (0.25 + (h % 50.0) / 100.0 + (t * 0.5 + h).sin() * 0.04) * ph as f32) * ts + hud_h - cam_y;
                 draw_ellipse(cx, cy, 0.14 * ts, 0.05 * ts, 0.0, Color::new(0.02, 0.1, 0.2, 0.28));
                 draw_triangle(vec2(cx - 0.12 * ts, cy), vec2(cx - 0.2 * ts, cy - 0.04 * ts), vec2(cx - 0.2 * ts, cy + 0.04 * ts), Color::new(0.02, 0.1, 0.2, 0.28));
             }
@@ -848,7 +918,7 @@ async fn main() {
                 let h = hash(i, 617) as f32;
                 let tw = ((t * 1.3 + h).sin() * 0.5 + 0.5).powi(3);
                 let cx = (px0 as f32 + (h % 90.0) / 100.0 * pw as f32 + 0.05 * pw as f32) * ts - cam_x;
-                let cy = (py0 as f32 + (h * 0.43 % 80.0) / 100.0 * ph as f32 + 0.1 * ph as f32) * ts + HUD_H - cam_y;
+                let cy = (py0 as f32 + (h * 0.43 % 80.0) / 100.0 * ph as f32 + 0.1 * ph as f32) * ts + hud_h - cam_y;
                 draw_rectangle(cx, cy, scale * 3.0, scale * 0.7, Color::new(0.9, 0.95, 1.0, 0.7 * tw * fade));
             }
         }
@@ -859,7 +929,7 @@ async fn main() {
             for i in 0..3 {
                 let h = hash(i, 523) as f32;
                 let x = (t * (30.0 + h % 17.0) + h * 3.0) % (screen_width() + 80.0) - 40.0;
-                let y = HUD_H + 30.0 + (h % 60.0) + (t * 0.8 + h).sin() * 6.0;
+                let y = hud_h + 30.0 + (h % 60.0) + (t * 0.8 + h).sin() * 6.0;
                 let flap = (t * 8.0 + h).sin() * 2.5 * scale;
                 let c = Color::new(0.1, 0.1, 0.12, 0.8);
                 draw_line(x - 4.0 * scale, y + flap, x, y, scale * 0.7, c);
@@ -870,7 +940,7 @@ async fn main() {
         // bees circle the hive by day
         if world.has(Building::Beehive) && dark < 0.2 && world.season() != Season::Winter {
             let (bx0, by0) = Building::Beehive.site();
-            let (cx, cy) = ((bx0 as f32 + 0.5) * ts - cam_x, (by0 as f32 + 0.4) * ts + HUD_H - cam_y);
+            let (cx, cy) = ((bx0 as f32 + 0.5) * ts - cam_x, (by0 as f32 + 0.4) * ts + hud_h - cam_y);
             let t = get_time() as f32;
             for i in 0..4 {
                 let ph = t * (2.0 + i as f32 * 0.7) + i as f32 * 1.9;
@@ -905,7 +975,7 @@ async fn main() {
                 let h = hash(i, 271) as f32;
                 let hop = (t * 1.6 + h).sin().max(0.0) * 0.12; // little hops between pecks
                 let (gx, gy) = (FIELD_ANCHOR.0 + (h % 5.0) - 2.0 + (t * 0.15 + h).sin() * 0.8, FIELD_ANCHOR.1 + (h * 0.3 % 3.0) - 1.0);
-                let (cx, cy) = (gx * ts - cam_x, gy * ts + HUD_H - cam_y - hop * ts);
+                let (cx, cy) = (gx * ts - cam_x, gy * ts + hud_h - cam_y - hop * ts);
                 draw_ellipse(cx, cy, 0.14 * ts, 0.09 * ts, 0.0, ink);
                 draw_circle(cx + 0.12 * ts, cy - 0.06 * ts, 0.06 * ts, ink);
                 draw_rectangle(cx + 0.17 * ts, cy - 0.06 * ts, 0.07 * ts, scale * 0.8, Color::new(0.9, 0.7, 0.2, 1.0));
@@ -917,14 +987,14 @@ async fn main() {
             for i in 0..world.agent.beds.min(8) {
                 let (bx, by) = bed_site(i);
                 let age = (t * 0.3 + hash(i as usize, 41) as f32 * 0.07).fract();
-                let (px, py) = ((bx as f32 + 0.5 + (age * 7.0 + i as f32).sin() * 0.25) * ts - cam_x, (by as f32 + 0.4 - age * 0.9) * ts + HUD_H - cam_y);
+                let (px, py) = ((bx as f32 + 0.5 + (age * 7.0 + i as f32).sin() * 0.25) * ts - cam_x, (by as f32 + 0.4 - age * 0.9) * ts + hud_h - cam_y);
                 draw_rectangle(px, py, scale, scale, Color::new(1.0, 0.9, 0.3, 0.8 * (1.0 - age)));
             }
         }
         // on trader days a little covered cart stands beside the market stall
         if world.trader_today() && world.has(Building::Market) && !world.is_night() {
             let (mx, my) = Building::Market.site();
-            let (cx0, cy0) = ((mx as f32 + 1.2) * ts - cam_x, (my as f32 + 0.4) * ts + HUD_H - cam_y);
+            let (cx0, cy0) = ((mx as f32 + 1.2) * ts - cam_x, (my as f32 + 0.4) * ts + hud_h - cam_y);
             draw_rectangle(cx0, cy0, ts * 0.9, ts * 0.35, Color::new(0.45, 0.28, 0.12, 1.0));
             draw_rectangle(cx0 + ts * 0.05, cy0 - ts * 0.3, ts * 0.8, ts * 0.3, Color::new(0.9, 0.85, 0.7, 1.0));
             draw_circle(cx0 + ts * 0.2, cy0 + ts * 0.38, ts * 0.12, Color::new(0.2, 0.12, 0.05, 1.0));
@@ -948,7 +1018,7 @@ async fn main() {
         // an owl perches on the market roof on calm nights and blinks now and then
         if dark > 0.4 && !world.raining_now() && world.has(Building::Market) {
             let (mx, my) = Building::Market.site();
-            let (ox, oy) = ((mx as f32 + 0.55) * ts - cam_x, (my as f32 + 0.02) * ts + HUD_H - cam_y);
+            let (ox, oy) = ((mx as f32 + 0.55) * ts - cam_x, (my as f32 + 0.02) * ts + hud_h - cam_y);
             let t = get_time() as f32;
             let blink = (t * 0.4).fract() < 0.04;
             draw_rectangle(ox, oy - 3.0 * scale, 3.0 * scale, 4.0 * scale, Color::new(0.45, 0.35, 0.25, 1.0));
@@ -963,7 +1033,7 @@ async fn main() {
         if dark > 0.3 && world.has(Building::Lantern) && !world.raining_now() {
             let t = get_time() as f32;
             let (lx, ly) = Building::Lantern.site();
-            let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly as f32 + 0.3) * ts + HUD_H - cam_y);
+            let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly as f32 + 0.3) * ts + hud_h - cam_y);
             let a = t * 2.6;
             let r = ts * (0.35 + 0.1 * (t * 0.7).sin());
             let (mx, my) = (cx + a.cos() * r, cy + a.sin() * r * 0.6);
@@ -982,7 +1052,7 @@ async fn main() {
                 let hop = ((t * 0.5 + h).fract() * 3.0).min(1.0);
                 let up = (hop * std::f32::consts::PI).sin() * 0.25 * ts * if hop < 1.0 { 1.0 } else { 0.0 };
                 let x = (px0 as f32 + 0.4 + (h % 5.0)) * ts - cam_x;
-                let y = (py0 + ph) as f32 * ts + HUD_H - cam_y - scale - up;
+                let y = (py0 + ph) as f32 * ts + hud_h - cam_y - scale - up;
                 let g = Color::new(0.25, 0.65, 0.25, 1.0);
                 draw_rectangle(x, y, scale * 3.0, scale * 2.0, g);
                 draw_rectangle(x, y - scale, scale, scale, g);
@@ -1009,7 +1079,7 @@ async fn main() {
                 for k in 0..2u32 {
                     let hk = h.wrapping_add(k * 7919);
                     let x = (ox as f32 + 0.15 + (hk % 7) as f32 / 10.0) * ts - cam_x;
-                    let y = (oy as f32 + 0.8 + (hk / 7 % 2) as f32 / 10.0) * ts + HUD_H - cam_y;
+                    let y = (oy as f32 + 0.8 + (hk / 7 % 2) as f32 / 10.0) * ts + hud_h - cam_y;
                     draw_circle(x, y, scale * 1.1, Color::new(0.8, 0.15, 0.1, 1.0));
                     draw_rectangle(x - scale * 0.2, y - scale * 1.6, scale * 0.4, scale * 0.6, Color::new(0.3, 0.2, 0.1, 1.0));
                 }
@@ -1029,7 +1099,7 @@ async fn main() {
         if world.has(Building::Scarecrow) && !world.raining_now() && dark < 0.4 && (get_time() / 20.0).fract() < 0.6 {
             let (sx, sy) = Building::Scarecrow.site();
             let hop = if (get_time() * 0.7).fract() < 0.05 { scale } else { 0.0 };
-            let (bx, by) = ((sx as f32 + 0.12) * ts - cam_x, (sy as f32 + 0.3) * ts + HUD_H - cam_y - hop);
+            let (bx, by) = ((sx as f32 + 0.12) * ts - cam_x, (sy as f32 + 0.3) * ts + hud_h - cam_y - hop);
             draw_rectangle(bx, by, scale * 2.0, scale * 1.5, Color::new(0.55, 0.4, 0.3, 1.0));
             draw_rectangle(bx - scale, by - scale * 0.5, scale * 1.2, scale, Color::new(0.55, 0.4, 0.3, 1.0));
             draw_rectangle(bx - scale * 1.4, by - scale * 0.2, scale * 0.5, scale * 0.4, Color::new(0.95, 0.7, 0.2, 1.0));
@@ -1041,7 +1111,7 @@ async fn main() {
             for ty in r0..r1.min(MAP_H) {
                 for tx in c0..c1.min(MAP_W) {
                     if world.tile(tx, ty) != Tile::Tree || !hash(tx, ty).is_multiple_of(3) { continue; }
-                    let (x, y) = ((tx as f32 + 0.75) * ts - cam_x, (ty as f32 + 0.95) * ts + HUD_H - cam_y);
+                    let (x, y) = ((tx as f32 + 0.75) * ts - cam_x, (ty as f32 + 0.95) * ts + hud_h - cam_y);
                     draw_rectangle(x, y - scale, scale, scale, Color::new(0.9, 0.85, 0.75, 1.0));
                     draw_rectangle(x - scale * 0.5, y - scale * 2.0, scale * 2.0, scale, Color::new(0.85, 0.2, 0.15, 1.0));
                 }
@@ -1063,7 +1133,7 @@ async fn main() {
             let t = get_time() as f32;
             for k in 0..3 {
                 let age = (t * 0.7 + k as f32 / 3.0).fract();
-                let (bx, by) = (world.agent.x * ts - cam_x + ts * 0.25 + age * 6.0 * scale, world.agent.y * ts - ts * 0.55 + HUD_H - cam_y - age * 8.0 * scale);
+                let (bx, by) = (world.agent.x * ts - cam_x + ts * 0.25 + age * 6.0 * scale, world.agent.y * ts - ts * 0.55 + hud_h - cam_y - age * 8.0 * scale);
                 draw_circle(bx, by, scale * (0.8 + age * 1.6), Color::new(1.0, 1.0, 1.0, 0.35 * (1.0 - age)));
             }
         }
@@ -1100,7 +1170,7 @@ async fn main() {
         }
         // an owl sits on the house roof on clear nights and blinks now and then
         if dark > 0.6 && world.weather == Weather::Sunny {
-            let (ox, oy) = ((HOUSE.0 as f32 + 0.15) * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H - cam_y + scale * 1.5);
+            let (ox, oy) = ((HOUSE.0 as f32 + 0.15) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h - cam_y + scale * 1.5);
             let body = Color::new(0.45, 0.33, 0.22, 1.0);
             draw_rectangle(ox, oy, scale * 3.0, scale * 4.0, body);
             draw_rectangle(ox + scale * 0.4, oy + scale * 0.7, scale * 2.2, scale * 1.0, Color::new(0.8, 0.7, 0.5, 1.0));
@@ -1126,12 +1196,12 @@ async fn main() {
         // warm glow around the lantern and the house at night
         if dark > 0.05 {
             // lit windows (the sprite's window panes sit at columns 3-4 and 10-11, rows 10-11)
-            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H - cam_y);
+            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x, HOUSE.1 as f32 * ts + hud_h - cam_y);
             for col in [3.0, 10.0] {
                 draw_rectangle(hx + col * scale, hy + 10.0 * scale, 2.0 * scale, 2.0 * scale, Color::new(1.0, 0.85, 0.4, (dark * 2.0).min(0.9)));
             }
             let glow = |(gx, gy): (usize, usize), r: f32| {
-                let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + HUD_H - cam_y);
+                let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + hud_h - cam_y);
                 for i in 0..5 { draw_circle(cx, cy, r * ts * (1.0 - i as f32 * 0.18), Color::new(1.0, 0.8, 0.4, dark * 0.12)); }
             };
             // the lantern flame flickers: a slightly breathing radius
@@ -1145,27 +1215,29 @@ async fn main() {
         let intent = a.task.map(|t| t.act.label()).unwrap_or("Dusunuyor");
         let label = if sleeping_inside { "Zzz..." } else { intent };
         let (bx, by) = if sleeping_inside {
-            ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H + 8. - cam_y)
+            ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h + 8. - cam_y)
         } else { (fx + ts * 0.5, fy) };
         let tw = measure_text(label, None, 18, 1.0).width;
         draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
         draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
 
-        draw_hud(&world, speed, paused);
+        let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen];
+        draw_hud(&world, speed, paused, active, ui);
         // a banner fades in and out over the world at the start of every day
         if banner.0 != world.day() { banner = (world.day(), get_time()); }
         let shown = (get_time() - banner.1) as f32;
         if shown < 3.0 && speed <= 4.0 {
             let alpha = (shown.min(3.0 - shown) * 2.0).clamp(0.0, 1.0);
             let text = format!("Yil {}  Gun {} - {}", world.year(), world.day(), world.season().label());
-            let dims = measure_text(&text, None, 48, 1.0);
-            let (bx, by) = ((screen_width() - dims.width) / 2.0, HUD_H + (screen_height() - HUD_H) * 0.3);
-            draw_text(&text, bx + 2.0, by + 2.0, 48.0, Color::new(0.0, 0.0, 0.0, alpha * 0.6));
-            draw_text(&text, bx, by, 48.0, Color::new(1.0, 0.95, 0.75, alpha));
+            let size = if screen_width() >= 768.0 { 48.0 } else { 24.0 }; // only pre-warmed font sizes
+            let dims = measure_text(&text, None, size as u16, 1.0);
+            let (bx, by) = ((screen_width() - dims.width) / 2.0, hud_h + (screen_height() - hud_h) * 0.3);
+            draw_text(&text, bx + 2.0, by + 2.0, size, Color::new(0.0, 0.0, 0.0, alpha * 0.6));
+            draw_text(&text, bx, by, size, Color::new(1.0, 0.95, 0.75, alpha));
         }
 
         if show_diary {
-            let (x, y, w, h) = (40., HUD_H + 20., screen_width() - 80., screen_height() - HUD_H - 40.);
+            let (x, y, w, h) = (40., hud_h + 20., screen_width() - 80., screen_height() - hud_h - 40.);
             draw_rectangle(x, y, w, h, Color::from_rgba(245, 232, 200, 240));
             draw_rectangle_lines(x, y, w, h, 3., Color::from_rgba(120, 80, 50, 255));
             draw_text("Ciftcinin Gunlugu", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
@@ -1179,16 +1251,16 @@ async fn main() {
 
         // Telemetry for offline review: daily stats row, event log, and a noon screenshot.
         if let Some(row) = world.report.take() {
-            append(&stats_path, &row);
+            if platform::FILES { append(&stats_path, &row); }
             if feedback::available() && feedback::consent() == 1 { feedback::send(&row); }
         }
         if !world.new_events.is_empty() {
             let lines = world.new_events.drain(..).collect::<Vec<_>>().join("
 ");
-            append(&format!("{LOG_DIR}/events.log"), &lines);
+            if platform::FILES { append(&format!("{LOG_DIR}/events.log"), &lines); }
         }
         // screenshots need a disk; the web build has none
-        if cfg!(not(target_arch = "wasm32")) && world.phase() > 0.5 && world.day() != shot_day && !show_diary {
+        if platform::FILES && !guest && world.phase() > 0.5 && world.day() != shot_day && !show_diary {
             shot_day = world.day();
             get_screen_data().export_png(&format!("{LOG_DIR}/shots/day_{:04}.png", shot_day));
             if shot_day > KEEP_SHOTS {
@@ -1204,8 +1276,22 @@ async fn main() {
                 let w = measure_text(l, None, 28, 1.0).width;
                 draw_text(l, cx - w / 2., cy - 60. + i as f32 * 34., 28., WHITE);
             }
-            if is_key_pressed(KeyCode::E) { feedback::set_consent(1); }
-            if is_key_pressed(KeyCode::H) { feedback::set_consent(2); }
+            // a tap on the left half means yes, on the right half no
+            let tap = is_mouse_button_pressed(MouseButton::Left).then(|| mouse_position().0 < cx);
+            if is_key_pressed(KeyCode::E) || tap == Some(true) { feedback::set_consent(1); }
+            if is_key_pressed(KeyCode::H) || tap == Some(false) { feedback::set_consent(2); }
+        } else if welcome {
+            draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.7));
+            let size = if screen_width() >= 900. { 28. } else { 16. };
+            let lines = ["Cozy Farm", "", "Bu ciftci kendi kendine yasar: eker, balik tutar, ev yapar.",
+                "Sen sadece izle. Ust paneldeki puanlar neden o isi sectigini gosterir.", "",
+                "1x-64x: hiz    Durdur    Gunluk: ciftcinin gunlugu", "Ciftlik her gun kendiliginden kaydedilir.", "",
+                "Baslamak icin dokun ya da bir tusa bas"];
+            for (i, l) in lines.iter().enumerate() {
+                let s = if i == 0 { size + 20. } else { size };
+                let w = measure_text(l, None, s as u16, 1.0).width;
+                draw_text(l, (screen_width() - w) / 2., screen_height() * 0.3 + i as f32 * size * 1.3, s, if i == 0 { GOLD } else { WHITE });
+            }
         }
         next_frame().await
     }

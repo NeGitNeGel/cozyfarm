@@ -999,6 +999,13 @@ impl World {
         }
     }
 
+    /// Simulate ahead to `day` (1-based) at `phase` of that day (0 = midnight, 0.5 = noon), in the
+    /// renderer's fixed steps so the result matches watching it live. Never goes back in time.
+    pub fn advance_to(&mut self, day: u32, phase: f64) {
+        let target = ((day.max(1) - 1) as f64 + phase.clamp(0.0, 0.999)) * DAY;
+        while self.time < target { self.step(0.05); }
+    }
+
     pub fn step(&mut self, dt: f32) {
         self.time += dt as f64;
 
@@ -1227,6 +1234,20 @@ mod tests {
     fn field(w: &World) -> usize { w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. })) }
 
     /// Run 10 in-game days with no input; the farmer must survive and grow the farm.
+    #[test]
+    fn advance_to_lands_on_the_day_and_hour() {
+        let mut w = World::new(3);
+        w.advance_to(5, 0.5);
+        assert_eq!(w.day(), 5);
+        assert!((w.phase() - 0.5).abs() < 0.01, "phase {}", w.phase());
+        let mut v = World::new(3);
+        v.advance_to(5, 0.5);
+        assert_eq!(w.save(), v.save(), "deterministic");
+        let t = w.time;
+        w.advance_to(2, 0.0);
+        assert_eq!(w.time, t, "never goes back");
+    }
+
     #[test]
     fn survives_and_grows_alone() {
         let mut w = World::new(7);
