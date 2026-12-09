@@ -119,3 +119,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Heat wave: ~1 in 4 summer days (from the day number, no rng, no save change) drains awake energy 1.2x (1.1x once the well stands); HUD/visual tint. Fish 30.1/30.4/28.5% -> 29.3/29.5/~28%, sleep 24.3/24.7/24.2% -> 25.2/25.0/23.6%, wander 1.9/3.3/3.6% -> 3.1/3.4/4.0%, no findings, no faints
 - [x] Quality: clippy clean (manual is_multiple_of)
 - [x] Visuals/HUD: heat haze veil on heat-wave days, confetti all day at the harvest festival, HUD tag SICAK DALGASI / HASAT SENLIGI (render-only, compile-checked, not verified on a display; binary 1,029,608 -> 1,031,272 B)
+- [x] Storm damage: each storm day flattens one growing crop (`storm_losses`, test); seed 42 min food 26/42/49/54 -> 26/41/37/51 (autumn dips as storms hit), no findings, no faints. Not saved (counter only)

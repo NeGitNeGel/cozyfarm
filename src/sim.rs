@@ -282,6 +282,7 @@ pub struct World {
     /// Log lines not yet written to disk by the renderer.
     pub new_events: Vec<String>,
     field_tiles: usize,
+    pub storm_losses: u32, // crops flattened by storms so far
     pub crow_losses: u32, // crops pecked by crows so far, for tests and HUD
     rng: u32,
     last_day: u32,
@@ -325,7 +326,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -857,6 +858,16 @@ impl World {
         (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
     }
 
+    /// A storm flattens one growing crop.
+    fn storm_damage(&mut self) {
+        let crops: Vec<usize> = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).collect();
+        if crops.is_empty() { return; }
+        let idx = crops[self.rand() as usize % crops.len()];
+        self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
+        self.storm_losses += 1;
+        self.say("Firtina bir ekini yatirdi.");
+    }
+
     /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
     fn raid_crows(&mut self) {
         if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
@@ -901,7 +912,7 @@ impl World {
         }
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
-        if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); }
+        if self.weather == Weather::Storm { self.say("Bugun firtina bekleniyor."); self.storm_damage(); }
         // Stored carrots spoil slowly; the cold of winter preserves them.
         if self.season() != Season::Winter && !self.has(Building::Chest) {
             let lost = self.agent.carrots / 20;
@@ -1709,6 +1720,17 @@ mod tests {
         assert!(!hot.is_empty() && hot.len() < 7, "heat days {hot:?}");
         assert!(hot.iter().all(|&d| season_of(d) == Season::Summer));
         w.time = (hot[0] - 1) as f64 * DAY;
+    }
+
+    #[test]
+    fn storms_flatten_a_crop() {
+        let mut w = World::new(3);
+        w.set((10, 10), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
+        w.storm_damage();
+        assert_eq!(w.tile(10, 10), Tile::Soil);
+        assert_eq!(w.storm_losses, 1);
+        w.storm_damage(); // no crops left: nothing happens
+        assert_eq!(w.storm_losses, 1);
     }
 
     #[test]
