@@ -77,3 +77,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Orchard (day 22+, after all buildings): one apple tree a day (max 12, 2 wood each) north-east of the house; trees bear fruit only in autumn, picked apples are food (20, spoil to 4 overnight); new Orchard action, 3 sprites, saved (tiles 19-21 + 2 extension fields, CSV t_orchard); wander 6.1/6.8/7.8% -> 5.0/4.4/5.5% (seeds 7/1/42)
 - [x] Visuals: ripe crops glint, soft shadow under the farmer (fainter at night) (render-only, builds clean, not visually verified on a display)
 - [x] Visuals: lightning flashes during storms (render-only, same caveat)
+- [x] HUD: goal line turns green when the farmer holds all materials, and shows the orchard (trees n/12) once everything else stands (render-only, goal_ready() tested)

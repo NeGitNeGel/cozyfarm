@@ -447,6 +447,9 @@ impl World {
         (0..MAX_BEDS).map(bed_site).find(|&(x, y)| self.tile(x, y) == Tile::Grass)
     }
 
+    /// True when the farmer holds everything for its current goal (the HUD turns the goal green).
+    pub fn goal_ready(&self) -> bool { self.can_build().is_some() || self.can_upgrade() }
+
     /// Next orchard site to plant: one more tree each day after ORCHARD_DAY, once the farm is finished.
     fn next_sapling(&self) -> Option<(usize, usize)> {
         let due = self.day().saturating_sub(ORCHARD_DAY).min(MAX_TREES);
@@ -1730,5 +1733,16 @@ mod tests {
         let w2 = World::load(&w.save()).unwrap();
         assert_eq!((w2.agent.apples, w2.agent.trees), (1, 3));
         assert_eq!(w2.count(|t| matches!(t, Tile::Apple { .. })), 3);
+    }
+
+    #[test]
+    fn goal_ready_follows_materials() {
+        let mut w = World::new(1);
+        assert!(!w.goal_ready());
+        w.agent.hoe = true; w.agent.axe = true;
+        w.agent.wood = Building::Chest.cost().0; w.agent.stone = Building::Chest.cost().1;
+        assert!(w.goal_ready(), "chest is the first goal and is paid for");
+        w.agent.wood = 0;
+        assert!(!w.goal_ready(), "short of wood again");
     }
 }
