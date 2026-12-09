@@ -72,9 +72,9 @@ const GOLDEN_FISH_LEVEL: u32 = 3;
 const GOLDEN_FISH_COINS: u32 = 12;
 /// Awake energy drains this much faster in rain or snow.
 const WET_DRAIN: f32 = 1.25;
-/// First day crows threaten the field.
 /// Sleep recovery multiplier in winter when the stove has no wood.
 const COLD_HOUSE_REST: f32 = 0.6;
+/// First day crows threaten the field.
 const CROW_DAY: u32 = 10;
 /// Flower beds the farmer can lay out north of the house; one more unlocks each day after day 18.
 pub const MAX_BEDS: u32 = 36;

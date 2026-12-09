@@ -112,3 +112,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Survival pressure: awake energy drains 1.25x in rain or snow (new test). Seeds 7/1/42 sleep 22.7/23.8/23.1% -> 24.3/24.7/24.2%, wander unchanged (2.0/3.4/3.2 -> 1.9/3.3/3.6%), no findings, no faints
 - [x] HUD readability: need bars get quarter ticks and a pulsing red outline below 25 (render-only, builds clean, not visually verified)
 - [x] Visuals: floating z's rise from the house while the farmer sleeps (render-only, same caveat)
+- [x] Quality: doc comments of COLD_HOUSE_REST / CROW_DAY were swapped; fixed
