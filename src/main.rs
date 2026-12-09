@@ -250,6 +250,12 @@ async fn main() {
             });
         };
 
+        // in a storm the wind pushes trees, apple trees and the scarecrow one pixel to and fro
+        let storm = world.storm_now();
+        let gust = |x: usize, y: usize| -> f32 {
+            if !storm { return 0.0; }
+            ((get_time() as f32 * 5.0 + (hash(x, y) % 7) as f32).sin().round()) * scale
+        };
         for y in ty0..(ty0 + vis_h + 1).min(MAP_H) {
             for x in tx0..(tx0 + vis_w + 1).min(MAP_W) {
                 let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + HUD_H - cam_y);
@@ -277,7 +283,7 @@ async fn main() {
                             draw_rectangle(px + (14.0 + sway) * scale, py - 5.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
                         }
                     }
-                    Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px, py, false); }
+                    Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px + gust(x, y), py, false); }
                     Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }
                     Tile::Chest => { draw(S_GRASS, px, py, false); draw(S_CHEST, px, py, false); }
                     Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
@@ -291,10 +297,10 @@ async fn main() {
                     }
                     Tile::Beehive => { draw(S_GRASS, px, py, false); draw(S_BEEHIVE, px, py, false); }
                     Tile::Garden => { draw(S_GRASS, px, py, false); draw(S_GARDEN, px, py, false); }
-                    Tile::Scarecrow => { draw(S_GRASS, px, py, false); draw(S_SCARECROW, px, py, false); }
+                    Tile::Scarecrow => { draw(S_GRASS, px, py, false); draw(S_SCARECROW, px + gust(x, y), py, false); }
                     Tile::Path => { draw(S_GRASS, px, py, false); draw(S_PATH, px, py, false); }
                     Tile::Sapling => { draw(S_GRASS, px, py, false); draw(S_SAPLING, px, py, false); }
-                    Tile::Apple { ripe } => { draw(S_GRASS, px, py, false); draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px, py, false); }
+                    Tile::Apple { ripe } => { draw(S_GRASS, px, py, false); draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px + gust(x, y), py, false); }
                     Tile::Market => { draw(S_GRASS, px, py, false); draw(S_MARKET, px, py, false); }
                     Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
                     Tile::Windmill => {
