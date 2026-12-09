@@ -717,6 +717,15 @@ async fn main() {
                 draw_rectangle(x, y, scale * 0.8, scale * 0.8, Color::new(1.0, 1.0, 0.9, 0.8 * blink));
             }
         }
+        // on trader days a little covered cart stands beside the market stall
+        if world.trader_today() && world.has(Building::Market) && !world.is_night() {
+            let (mx, my) = Building::Market.site();
+            let (cx0, cy0) = ((mx as f32 + 1.2) * ts - cam_x, (my as f32 + 0.4) * ts + HUD_H - cam_y);
+            draw_rectangle(cx0, cy0, ts * 0.9, ts * 0.35, Color::new(0.45, 0.28, 0.12, 1.0));
+            draw_rectangle(cx0 + ts * 0.05, cy0 - ts * 0.3, ts * 0.8, ts * 0.3, Color::new(0.9, 0.85, 0.7, 1.0));
+            draw_circle(cx0 + ts * 0.2, cy0 + ts * 0.38, ts * 0.12, Color::new(0.2, 0.12, 0.05, 1.0));
+            draw_circle(cx0 + ts * 0.7, cy0 + ts * 0.38, ts * 0.12, Color::new(0.2, 0.12, 0.05, 1.0));
+        }
         // bats flutter across the sky at dusk and dawn on mild evenings
         let ph = world.phase();
         if ((0.76..0.88).contains(&ph) || (0.12..0.22).contains(&ph)) && world.season() != Season::Winter && !world.raining_now() {
