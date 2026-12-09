@@ -161,3 +161,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, ninth session)
 - [x] Quality: test that fainting wakes the farmer beside the house with reset needs and that health regrows when fed (1 new test, no behaviour change)
+- [x] Visuals: moon glitter on the pond on clear nights, spring to autumn (render-only, clippy clean, not verified on a display)

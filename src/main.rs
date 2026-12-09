@@ -673,6 +673,20 @@ async fn main() {
             }
         }
 
+        // on clear nights the moon glitters in short silver dashes on the open water
+        if dark > 0.3 && world.weather == Weather::Sunny && world.season() != Season::Winter {
+            let t = get_time() as f32;
+            let fade = ((dark - 0.3) * 3.0).min(1.0);
+            let (px0, py0, pw, ph) = POND;
+            for i in 0..9 {
+                let h = hash(i, 617) as f32;
+                let tw = ((t * 1.3 + h).sin() * 0.5 + 0.5).powi(3);
+                let cx = (px0 as f32 + (h % 90.0) / 100.0 * pw as f32 + 0.05 * pw as f32) * ts - cam_x;
+                let cy = (py0 as f32 + (h * 0.43 % 80.0) / 100.0 * ph as f32 + 0.1 * ph as f32) * ts + HUD_H - cam_y;
+                draw_rectangle(cx, cy, scale * 3.0, scale * 0.7, Color::new(0.9, 0.95, 1.0, 0.7 * tw * fade));
+            }
+        }
+
         // a few birds cross the sky on clear days
         if dark < 0.2 && world.weather == Weather::Sunny {
             let t = get_time() as f32;
