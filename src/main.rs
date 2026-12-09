@@ -557,6 +557,14 @@ async fn main() {
             }
         }
 
+        // a little red mailbox on a post by the path to the house; its flag goes up on trader days
+        {
+            let (sx, sy) = ((HOUSE.0 as f32 + 2.9) * ts - cam_x, (HOUSE.1 as f32 + 1.2) * ts + HUD_H - cam_y);
+            draw_rectangle(sx - 0.5 * scale, sy - 5. * scale, scale, 5. * scale, Color::new(0.4, 0.27, 0.15, 1.0));
+            draw_rectangle(sx - 2.5 * scale, sy - 8. * scale, 5. * scale, 3. * scale, Color::new(0.75, 0.15, 0.15, 1.0));
+            if world.trader_today() { draw_rectangle(sx + 2.5 * scale, sy - 10. * scale, scale, 4. * scale, Color::new(0.95, 0.85, 0.2, 1.0)); }
+        }
+
         // summer sunflowers stand tall beside the house and turn their faces with the sun
         if world.season() == Season::Summer {
             for i in 0..3 {
@@ -566,6 +574,18 @@ async fn main() {
                 let lean = (world.phase() as f32 - 0.5) * 2.0 * scale;
                 draw_circle(sx + lean, sy - 8. * scale, 3. * scale, Color::new(0.98, 0.78, 0.1, 1.0));
                 draw_circle(sx + lean, sy - 8. * scale, 1.4 * scale, Color::new(0.35, 0.2, 0.08, 1.0));
+            }
+        }
+
+        // spring tulips open beside the house door
+        if world.season() == Season::Spring {
+            for i in 0..4 {
+                let (px, py) = (HOUSE.0 as f32 - 2.4 + i as f32 * 0.4, HOUSE.1 as f32 + 1.2 + (i % 2) as f32 * 0.12);
+                let (sx, sy) = (px * ts - cam_x, py * ts + HUD_H - cam_y);
+                let sway = (get_time() as f32 * 1.5 + i as f32).sin() * 0.4 * scale;
+                draw_rectangle(sx - 0.5 * scale, sy - 3. * scale, scale, 3. * scale, Color::new(0.25, 0.55, 0.2, 1.0));
+                let col = [Color::new(0.95, 0.25, 0.3, 1.0), Color::new(0.98, 0.85, 0.2, 1.0), Color::new(0.9, 0.4, 0.85, 1.0), Color::new(0.97, 0.6, 0.2, 1.0)][i];
+                draw_ellipse(sx + sway, sy - 4. * scale, 1.5 * scale, 2. * scale, 0.0, col);
             }
         }
 
