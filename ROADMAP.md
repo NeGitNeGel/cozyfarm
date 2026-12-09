@@ -67,3 +67,7 @@ finish it fully (code + tests), then check it off here.
 - [x] Scarecrow (day 12+, before windmill): until it stands a crow may peck one crop on half the nights from day 10; new sprite; wander 7.3/7.2/7.4% -> 6.1/6.8/7.8%
 - [x] HUD: day clock strip (night hours shaded), skill levels as n/8, beds and crow losses, memory line moved below (HUD 190px; render-only, not visually verified on a display)
 - [ ] Idea: crow lessons memory so the farmer prioritises the scarecrow after a loss; second field
+
+
+## Next (auto run 2026-12-09)
+- [x] Perf: decide() evaluates can_build()/next_bed() once instead of twice each; raid_crows collects crop indices in one pass (no extra count scan); 3-seed analyzer output byte-identical

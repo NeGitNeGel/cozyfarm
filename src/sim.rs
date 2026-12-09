@@ -458,6 +458,8 @@ impl World {
         let saving = self.has(Building::Market) && self.upgrade_goal().is_some_and(|g| a.coins < g.0);
         let fish_cap = if saving { 14 } else { 6 };
         let harvest_prio = 0.65 + (a.memory.rot_lessons as f32 / 200.0).min(0.15);
+        let build = self.can_build();
+        let bed = self.next_bed();
 
         let mut opts: Vec<(Act, f32, Option<(usize, usize)>)> = vec![
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
@@ -475,12 +477,12 @@ impl World {
             (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.wood < 12 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
             (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 12 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
-            (Act::Build, if self.can_build().is_some() { 0.7 } else { 0.0 }, self.can_build().map(|b| b.site())),
+            (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
             (Act::Sell, { let (c, p, e, f, h) = self.surplus(); if self.has(Building::Market) && c + p + e + f + h >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { 0.4 } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
-            (Act::Garden, if self.next_bed().is_some() { 0.1 } else { 0.0 }, self.next_bed()),
+            (Act::Garden, if bed.is_some() { 0.1 } else { 0.0 }, bed),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         if low_food {
@@ -745,10 +747,9 @@ impl World {
     /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
     fn raid_crows(&mut self) {
         if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
-        let crops = self.count(|t| matches!(t, Tile::Crop { .. }));
-        if crops == 0 || self.rand() % 2 == 0 { return; }
-        let pick = self.rand() as usize % crops;
-        let idx = self.map.iter().enumerate().filter(|(_, t)| matches!(t, Tile::Crop { .. })).nth(pick).map(|(i, _)| i).unwrap();
+        let crops: Vec<usize> = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).collect();
+        if crops.is_empty() || self.rand() % 2 == 0 { return; }
+        let idx = crops[self.rand() as usize % crops.len()];
         self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
         self.crow_losses += 1;
         self.say("Bir karga ekini yedi.");
