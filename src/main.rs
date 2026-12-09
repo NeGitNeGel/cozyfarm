@@ -309,15 +309,15 @@ async fn main() {
         } else if !prints.is_empty() { prints.clear(); }
 
         // wooden pier: planks over the pond edge and the dock tile, so fishing happens over water
-        for tx in [DOCK.0 - 1, DOCK.0] {
+        for tx in [DOCK.0 - 2, DOCK.0 - 1, DOCK.0] {
             let (qx, qy) = (tx as f32 * ts - cam_x, DOCK.1 as f32 * ts + HUD_H - cam_y);
             draw_rectangle(qx, qy + ts * 0.2, ts, ts * 0.6, Color::new(0.55, 0.38, 0.2, 1.0));
             for k in 1..4 { draw_rectangle(qx + k as f32 * ts * 0.25, qy + ts * 0.2, scale * 0.6, ts * 0.6, Color::new(0.38, 0.25, 0.13, 1.0)); }
         }
-        draw_rectangle((DOCK.0 - 1) as f32 * ts - cam_x, DOCK.1 as f32 * ts + HUD_H - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
+        draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + HUD_H - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
         let a = &world.agent;
         // while fishing the farmer stands out on the pier, not on the grass
-        let ax = a.x - if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving { 0.9 } else { 0.0 };
+        let ax = a.x - if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving { 1.5 } else { 0.0 };
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
         let (fx, fy) = (ax * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + HUD_H - cam_y);
         if !sleeping_inside {
@@ -391,7 +391,7 @@ async fn main() {
         // fishing line and bobber
         if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving {
             let t = get_time() as f32;
-            let (bx, by) = ((DOCK.0 as f32 - 1.7 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + HUD_H - cam_y);
+            let (bx, by) = ((DOCK.0 as f32 - 3.0 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + HUD_H - cam_y);
             draw_line(fx + ts * 0.7, fy + ts * 0.35, bx, by, 1.0, Color::new(0.9, 0.9, 0.9, 0.9));
             draw_circle(bx, by, 0.6 * scale, RED);
         }
