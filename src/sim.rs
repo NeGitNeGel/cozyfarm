@@ -557,7 +557,7 @@ impl World {
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
         if low_food {
-            for o in opts.iter_mut().filter(|o| matches!(o.0, Act::Harvest | Act::Plant | Act::Forage | Act::Fish)) { o.1 += 0.3; }
+            for o in opts.iter_mut().filter(|o| o.1 > 0.0 && matches!(o.0, Act::Harvest | Act::Plant | Act::Forage | Act::Fish)) { o.1 += 0.3; }
         }
         // Low energy slows everything except rest.
         for o in opts.iter_mut().filter(|o| !matches!(o.0, Act::Sleep | Act::Eat | Act::Shelter)) { o.1 *= 1.0 - tired * 0.5; }
@@ -1634,6 +1634,27 @@ mod tests {
             match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
         };
         assert!(grow(Weather::Rain) > grow(Weather::Sunny) * 1.4);
+    }
+
+    /// Basic priorities the other tests only imply: hunger beats everything, tiredness sends the farmer home,
+    /// and winter seeds stay in the bag.
+    #[test]
+    fn basic_priorities_hold() {
+        let fresh = || { let mut w = World::new(1); w.last_day = w.day(); w.time = DAY * 0.4; w.agent.food = 90.0; w.agent.energy = 90.0; w };
+        let mut w = fresh();
+        w.agent.food = 10.0; w.agent.carrots = 3;
+        assert_eq!(w.decide().act, Act::Eat, "a hungry farmer with food eats");
+        let mut w = fresh();
+        w.agent.energy = 5.0;
+        let t = w.decide();
+        assert_eq!((t.act, t.target), (Act::Sleep, HOUSE), "an exhausted farmer goes home to sleep");
+        let mut w = fresh();
+        w.time = DAY * 21.4; // day 22 = first winter day
+        w.set((10, 5), Tile::Soil);
+        w.agent.seeds = 3;
+        assert_eq!(w.season(), Season::Winter);
+        w.decide();
+        assert_eq!(w.agent.scores.iter().find(|s| s.0 == Act::Plant).unwrap().1, 0.0, "no planting in winter without a greenhouse");
     }
 
     #[test]

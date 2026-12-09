@@ -108,3 +108,4 @@ finish it fully (code + tests), then check it off here.
 - [ ] Cellar building (day 21+, fish/apples keep 10 overnight instead of 4): reverted. It cut fishing 30% -> 24% but wander rose 3% -> 7% (late game 13-16%) because the fish stock stays full and the spare-time filler vanishes, even with a higher fish cap. Needs a new use for stored fish (cooking, trading) first
 - [x] Quality: HUD drawing moved out of the 450-line main() into draw_hud() (render-only, no behaviour change, builds without warnings)
 - [x] Visuals: soft cloud shadows drift over the ground on sunny days (render-only, builds clean, not visually verified on a display)
+- [x] Fix + test: the low-food boost (+0.3) revived blocked actions (winter planting without a greenhouse, fishing in a storm or in the dark); it now only boosts actions that already score > 0. New test basic_priorities_hold also covers eat/sleep priorities. 3-seed analyzer output byte-identical
