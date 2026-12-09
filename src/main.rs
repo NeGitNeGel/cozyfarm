@@ -589,6 +589,19 @@ async fn main() {
             }
         }
 
+        // fishing contest day: bunting is strung from the dock to the pond bank, flags rippling
+        if world.fishing_festival_today() {
+            let (x0, x1) = ((POND.0 as f32) * ts - cam_x, (DOCK.0 as f32 + 1.0) * ts - cam_x);
+            let y0 = (DOCK.1 as f32 - 0.3) * ts + HUD_H - cam_y;
+            let cols = [Color::new(0.9, 0.2, 0.2, 1.0), Color::new(0.95, 0.85, 0.2, 1.0), Color::new(0.2, 0.6, 0.9, 1.0), Color::new(0.3, 0.75, 0.3, 1.0)];
+            for i in 0..12 {
+                let u = i as f32 / 11.0;
+                let (fx, fy) = (x0 + (x1 - x0) * u, y0 + (u * std::f32::consts::PI).sin() * 0.5 * ts);
+                let flap = (get_time() as f32 * 3.0 + i as f32).sin() * 0.6 * scale;
+                draw_triangle(vec2(fx - 2. * scale, fy), vec2(fx + 2. * scale, fy), vec2(fx + flap, fy + 4. * scale), cols[i % 4]);
+            }
+        }
+
         // puddles gleam on the ground while it rains
         if world.raining_now() {
             for i in 0..14 {
