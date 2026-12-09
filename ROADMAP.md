@@ -213,3 +213,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, thirteenth session)
 - [x] Visuals: summer dandelion fluff drifts across the screen by day (render-only, clippy clean, not verified on a display)
+- [x] Visuals: the farmer's breath puffs rise in winter (render-only, clippy clean, not verified on a display)

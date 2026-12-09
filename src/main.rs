@@ -1058,6 +1058,15 @@ async fn main() {
                 draw_line(x, y, x - scale * 1.5, y + scale, scale * 0.3, Color::new(1.0, 1.0, 1.0, 0.3));
             }
         }
+        // winter: the farmer's breath puffs rise and fade in the cold
+        if world.season() == Season::Winter && !matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) {
+            let t = get_time() as f32;
+            for k in 0..3 {
+                let age = (t * 0.7 + k as f32 / 3.0).fract();
+                let (bx, by) = (world.agent.x * ts - cam_x + ts * 0.25 + age * 6.0 * scale, world.agent.y * ts - ts * 0.55 + HUD_H - cam_y - age * 8.0 * scale);
+                draw_circle(bx, by, scale * (0.8 + age * 1.6), Color::new(1.0, 1.0, 1.0, 0.35 * (1.0 - age)));
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;
