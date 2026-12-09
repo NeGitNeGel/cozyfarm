@@ -31,6 +31,23 @@ pub const MEAL_FOOD: f32 = 60.0;
 const MEAL_PRICE: u32 = 12;
 /// Meals kept in the kitchen at most.
 pub const MEAL_CAP: u32 = 6;
+/// Character traits, two per farmer, picked from the world seed (bit flags in `Agent::traits`).
+pub const TRAITS: [&str; 5] = ["caliskan", "uykucu", "balikci", "bahcivan", "tutumlu"];
+pub const HARDWORKING: u32 = 1; pub const SLEEPY: u32 = 2; pub const ANGLER: u32 = 4; pub const GARDENER: u32 = 8; pub const THRIFTY: u32 = 16;
+
+/// The trait names of a farmer, for the HUD ("caliskan, balikci").
+pub fn trait_names(traits: u32) -> String {
+    TRAITS.iter().enumerate().filter(|(i, _)| traits & (1 << i) != 0).map(|(_, t)| *t).collect::<Vec<_>>().join(", ")
+}
+
+/// Two different traits from a seed: every seed gives the same farmer, different seeds differ.
+pub fn traits_from_seed(seed: u32) -> u32 {
+    let h = hash(seed as usize, 11);
+    let first = h % 5;
+    let second = (first + 1 + (h / 5) % 4) % 5;
+    (1 << first) | (1 << second)
+}
+
 /// Coins per gift to the village square, the endless goal after the statue.
 pub const DONATION: u32 = 300;
 /// From this day the village posts crop orders at the market.
@@ -257,6 +274,8 @@ pub struct Agent {
     pub axe: bool, // halves chopping and mining time
     pub farm_xp: f32, pub wood_xp: f32, pub fish_xp: f32, // skills grow with practice
     pub memory: Memory,
+    /// Character: two TRAITS bits that nudge the utility weights (0 in saves from before traits).
+    pub traits: u32,
     pub task: Option<Task>,
     pub moving: bool, pub flip: bool,
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
@@ -334,6 +353,11 @@ pub struct World {
     pub crow_losses: u32, // crops pecked by crows so far, for tests and HUD
     /// The open village order, if any.
     pub order: Option<Order>,
+    /// Today's log messages, for the diary (cleared each night).
+    today: Vec<String>,
+    /// Shown for the first day of a new year: what the farmer did last year (render-only text).
+    pub year_summary: Option<String>,
+    year_start: (u32, u32, u32), // harvested, orders done, coin goals at the start of the year
     rng: u32,
     last_day: u32,
 }
@@ -373,10 +397,10 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0 };
         w.say("Yeni bir hayata basladi. 3 tohum, 1 havuc.");
         w
     }
@@ -436,6 +460,7 @@ impl World {
         self.new_events.push(line.clone());
         self.log.push_front(line);
         self.log.truncate(6);
+        self.today.push(msg.to_string());
     }
 
     fn count(&self, f: impl Fn(Tile) -> bool) -> usize { self.map.iter().filter(|t| f(**t)).count() }
@@ -615,6 +640,10 @@ impl World {
         let build = self.can_build();
         let bed = self.next_bed().or(self.next_path());
         let (pick, sapling) = (self.ripe_apple(), self.next_sapling());
+        // Saplings and beds are due but the wood ran out (spent on coin goals): fetch some.
+        let day = self.day();
+        let garden_wood = self.next_building().is_none() && a.wood < 2
+            && (a.trees < day.saturating_sub(ORCHARD_DAY).min(MAX_TREES) || a.beds < day.saturating_sub(BED_START_DAY).min(MAX_BEDS));
 
         let mut opts: [Candidate; NACTS] = [
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
@@ -629,7 +658,7 @@ impl World {
             } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
-            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if a.wood < 20 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if garden_wood { 0.24 } else if a.wood < 20 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
             (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 20 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
@@ -638,11 +667,25 @@ impl World {
             (Act::Sell, { let (c, p, e, f, h, ap, m) = self.surplus(); if self.order_ready() { 0.5 } else if self.has(Building::Market) && c + p + e + f + h + ap + m >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
-            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.22 } else { 0.0 }, pick.or(sapling)),
+            // a sapling (one a day at most) beats spare-time fishing and cooking, which are always on offer now
+            (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.26 } else { 0.0 }, pick.or(sapling)),
             // Spoiling fish, apples and eggs become meals that keep.
             (Act::Cook, if self.can_cook() { 0.23 } else { 0.0 }, Some(HOUSE)),
             (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
         ];
+        // Character: a few weights lean one way or the other.
+        let tr = self.agent.traits;
+        for o in opts.iter_mut().filter(|o| o.1 > 0.0) {
+            match o.0 {
+                Act::Sleep if tr & SLEEPY != 0 => o.1 *= 1.15,
+                Act::Sleep if tr & HARDWORKING != 0 => o.1 *= 0.9,
+                Act::Fish if tr & ANGLER != 0 => o.1 += 0.06,
+                Act::Garden | Act::Orchard if tr & GARDENER != 0 => o.1 += 0.06,
+                Act::Sell if tr & THRIFTY != 0 => o.1 += 0.05,
+                Act::Wander if tr & HARDWORKING != 0 => o.1 *= 0.5,
+                _ => {}
+            }
+        }
         if low_food {
             for o in opts.iter_mut().filter(|o| o.1 > 0.0 && matches!(o.0, Act::Harvest | Act::Plant | Act::Forage | Act::Fish)) { o.1 += 0.3; }
         }
@@ -704,13 +747,37 @@ impl World {
         });
         if rotted > 0 { parts.push(format!("{rotted} ekin curudu, daha erken toplamaliyim.")); }
         if gathered > 0 { parts.push("Odun ve tas da biriktirdim.".into()); }
+        // the day's events, in the farmer's own words (at most two)
+        let mut told = 0;
+        for m in &self.today {
+            let line = if m.contains("siparisini teslim") { "Koyun siparisini yetistirdim, cok sevindiler." }
+                else if m.contains("zamaninda yetismedi") { "Siparisi yetistiremedim, utandim." }
+                else if m.contains("insa etti") || m.contains("ahir yapti") || m.contains("kurdu") { "Yeni bir yapi bitirdim, ciftlik buyuyor." }
+                else if m.contains("bagisladi") { "Koy meydanina bagis yaptim. Herkes el salladi." }
+                else if m.contains("Tilki") || m.contains("tilki") { "Gece tilki geldi, cok uzuldum." }
+                else if m.contains("arga") { "Kargalar ekinime dadandi." }
+                else if m.contains("Altin bir balik") { "Bugun altin bir balik tuttum!" }
+                else if m.contains("odul aldi") { "Senlikte odul kazandim, ne guzel bir gun." }
+                else if m.contains("seviyesi") { "Isimde ustalasiyorum." }
+                else if m.contains("bank") || m.contains("kus evi") || m.contains("cesme") || m.contains("heykel") { "Bahceye yeni bir sus aldim." }
+                else { continue };
+            if !parts.iter().any(|p| p == line) { parts.push(line.into()); told += 1; }
+            if told == 2 { break; }
+        }
+        // what most of the waking day went to
+        if let Some((i, t)) = self.act_time.iter().enumerate().filter(|(i, _)| ALL_ACTS[*i] != Act::Sleep).max_by(|x, y| x.1.total_cmp(y.1)) {
+            if *t > DAY as f32 * 0.15 { parts.push(format!("Gunumun cogu \"{}\" ile gecti.", ALL_ACTS[i].label().to_lowercase())); }
+        }
         let mood = if a.food < 30.0 { "Karnim cok ac." }
             else if self.weather == Weather::Storm { "Firtina beni korkuttu." }
+            else if a.traits & SLEEPY != 0 && a.energy < 60.0 { "Yine uykum geldi, yatagimi ozledim." }
+            else if a.traits & ANGLER != 0 && self.act_time[Act::Fish as usize] > DAY as f32 * 0.1 { "Gol kenari dunyanin en guzel yeri." }
             else if a.health > 90.0 && a.food > 60.0 { ["Kendimi harika hissediyorum.", "Huzurlu bir gun.", "Ciftlik guzellesiyor."][(self.rand() % 3) as usize] }
             else { "Biraz yorgunum." };
         parts.push(mood.into());
         self.diary.push(parts.join(" "));
         if self.diary.len() > 60 { self.diary.remove(0); }
+        self.today.clear();
         let a = &self.agent;
         self.day_start = (a.harvested, self.withered, a.wood, a.stone);
         self.act_time = [0.0; NACTS];
@@ -1021,6 +1088,20 @@ impl World {
         let first = self.last_day == 0;
         if !first { self.report = Some(self.report_row()); self.write_diary(); }
         self.last_day = self.day();
+        // A new year: a line about the last one, shown on the day banner and kept in the diary.
+        self.year_summary = None;
+        if !first && (self.day() - 1).is_multiple_of(4 * SEASON_DAYS) {
+            let a = &self.agent;
+            let (h, o, g) = self.year_start;
+            let text = format!("Yil {} bitti: {} hasat, {} siparis, {} yeni hedef, {} altin kasada.",
+                self.year() - 1, a.harvested - h, a.orders_done - o, (a.upgrades() + a.donations).saturating_sub(g), a.coins);
+            self.diary.push(text.clone());
+            self.year_summary = Some(text);
+        }
+        if (self.day() - 1).is_multiple_of(4 * SEASON_DAYS) {
+            let a = &self.agent;
+            self.year_start = (a.harvested, a.orders_done, a.upgrades() + a.donations);
+        }
         if !first && (self.day() - 1).is_multiple_of(SEASON_DAYS) {
             let msg = format!("{} basladi.", self.season().label());
             self.say(&msg);
@@ -1260,7 +1341,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(22);
+        w.u8(23);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -1285,6 +1366,7 @@ impl World {
         w.u32(o.map_or(0, |o| o.due));
         w.u32(o.map_or(0, |o| o.reward));
         w.u32(a.donations);
+        w.u32(a.traits);
         w.0
     }
 
@@ -1294,6 +1376,7 @@ impl World {
         if &r.take::<4>()? != SAVE_MAGIC { return None; }
         let mut w = World::new(1);
         w.log.clear();
+        w.agent.traits = 0; // saves from before traits have a plain farmer
         w.time = r.f64()?;
         w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow].get(r.u8()? as usize).copied()?;
         w.withered = r.u32()?; w.chickens = r.u32()?; w.rng = r.u32()?; w.last_day = r.u32()?;
@@ -1326,7 +1409,7 @@ impl World {
                     match i { 0 => w.agent.fish = v, 1 => w.agent.coins = v, 2 => w.agent.house_lvl = v, 3 => w.agent.steel = v != 0, 4 => w.agent.honey = v, 5 => w.agent.beds = v, 6 => w.agent.memory.crow_lessons = v, 7 => w.agent.fish_xp = v as f32, 8 => w.agent.apples = v, 9 => w.agent.trees = v, 10 => w.agent.paved = v, 11 => w.agent.golden = v, 12 => w.agent.flag = v != 0, 13 => w.agent.vane = v != 0,
                         14 => w.agent.decor = v, 15 => w.agent.meals = v, 16 => w.agent.orders_done = v,
                         17 => if v > 0 { w.order = Some(Order { kind: if v == 1 { CropKind::Carrot } else { CropKind::Potato }, qty: 0, due: 0, reward: 0 }) },
-                        18 => if let Some(o) = w.order.as_mut() { o.qty = v }, 19 => if let Some(o) = w.order.as_mut() { o.due = v }, 20 => if let Some(o) = w.order.as_mut() { o.reward = v }, 21 => w.agent.donations = v,
+                        18 => if let Some(o) = w.order.as_mut() { o.qty = v }, 19 => if let Some(o) = w.order.as_mut() { o.due = v }, 20 => if let Some(o) = w.order.as_mut() { o.reward = v }, 21 => w.agent.donations = v, 22 => w.agent.traits = v,
                         _ => {} }
                 }
                 if !r.0.is_empty() { return None; }
@@ -1443,6 +1526,41 @@ mod tests {
         let m = v.agent.meals;
         v.time = DAY * 3.0; v.step(0.05); // day 4 dawns: even
         assert_eq!(v.agent.meals, m + 1);
+    }
+
+    #[test]
+    fn every_seed_gives_a_farmer_with_two_traits() {
+        let mut kinds = std::collections::HashSet::new();
+        for seed in 0..200 {
+            let t = traits_from_seed(seed);
+            assert_eq!(t.count_ones(), 2, "seed {seed}");
+            assert!(t < 1 << TRAITS.len());
+            kinds.insert(t);
+        }
+        assert!(kinds.len() >= 8, "seeds give many different characters: {}", kinds.len());
+        let w = World::new(42);
+        assert_eq!(w.agent.traits, traits_from_seed(42));
+        assert_eq!(World::load(&w.save()).unwrap().agent.traits, w.agent.traits);
+        // an angler prefers the pond in spare time
+        let fish_time = |traits: u32| -> f32 {
+            [5, 7, 42].iter().map(|&seed| {
+                let mut w = World::new(seed);
+                w.agent.traits = traits;
+                run_days(&mut w, 30.0);
+                w.agent.fish_xp
+            }).sum()
+        };
+        let (a, g) = (fish_time(ANGLER | THRIFTY), fish_time(GARDENER | THRIFTY));
+        assert!(a > g, "anglers fish more: {a} vs {g}");
+    }
+
+    #[test]
+    fn the_diary_tells_the_days_events_and_a_year_ends_with_a_summary() {
+        let mut w = World::new(7);
+        run_days(&mut w, 29.5);
+        assert!(w.diary.iter().any(|d| d.contains("Gunumun cogu")), "what the day went to");
+        assert!(w.diary.iter().any(|d| d.starts_with("Yil 1 bitti:")), "year summary in the diary");
+        for d in &w.diary { assert!(d.is_ascii()); }
     }
 
     #[test]
@@ -1906,7 +2024,7 @@ mod tests {
         run_days(&mut w, 3.0);
         w.agent.fish = 3;
         let bytes = w.save();
-        let old = &bytes[..bytes.len() - (1 + 22 * 4)]; // drop the extension block
+        let old = &bytes[..bytes.len() - (1 + 23 * 4)]; // drop the extension block
         let l = World::load(old).expect("pre-extension save must load");
         assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
         assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -2801,7 +2919,7 @@ mod tests {
             let a = w.save();
             let b = World::load(&a).expect("loads").save();
             assert_eq!(a, b, "day {}", w.day());
-            assert!(a.len() < 8000, "save is {} bytes", a.len());
+            assert!(a.len() < 16000, "save is {} bytes", a.len()); // 60 diary lines of up to 255 chars dominate
         }
     }
 

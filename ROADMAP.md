@@ -25,6 +25,10 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] Endless coin sink after the statue: gifts of 300 coins to the village square (`donations`, HUD goal, save field 21).
   Seeds 7/1/42: no findings (the idle-coin finding was back with the barn alone: 161/209 coins idle after day 49); goals now reached every 3-4 days to day 60
 - [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.8 evening crafts
+- [x] 3.1 Character: each seed gives two of five traits (caliskan, uykucu, balikci, bahcivan, tutumlu) that lean a few weights; HUD memory line, save field 22. Fish weight +0.06 for anglers (test: more fishing XP over 30 days on 3 seeds)
+- [x] 3.4 Richer diary: the day's notable moments (orders, goals, storms, foxes) and a trait-coloured closing line
+- [x] 3.5 Year summary on the first day banner and in the diary (harvest, orders, goals, coins).
+  Seeds 7/1/42 (60 days): no findings, no faints, year-2 harvest/day 24.4/23.1/24.5, late fish 2-13% (angler seed 1 highest)
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map

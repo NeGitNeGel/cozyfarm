@@ -254,7 +254,7 @@ fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
         draw_text(format!("Siparis: {} {} ({}/{}), {} gun, {} altin", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
     }
     let m = a.memory;
-    draw_text(format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
+    draw_text(format!("Karakter: {}   Hafiza: aclik {:.1}  curuyen {}  tilki {}  karga {}", trait_names(a.traits), m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
         10., 180., 18., GRAY);
 
     // decision scores: why it chose what it chose
@@ -1261,6 +1261,14 @@ async fn main() {
             let (bx, by) = ((screen_width() - dims.width) / 2.0, hud_h + (screen_height() - hud_h) * 0.3);
             draw_text(&text, bx + 2.0, by + 2.0, size, Color::new(0.0, 0.0, 0.0, alpha * 0.6));
             draw_text(&text, bx, by, size, Color::new(1.0, 0.95, 0.75, alpha));
+            // a new year also says how the last one went
+            if let Some(sum) = &world.year_summary {
+                let small = if screen_width() >= 768.0 { 24.0 } else { 16.0 };
+                let d = measure_text(sum, None, small as u16, 1.0);
+                let (sx, sy) = ((screen_width() - d.width) / 2.0, by + size * 0.9);
+                draw_text(sum, sx + 1.0, sy + 1.0, small, Color::new(0.0, 0.0, 0.0, alpha * 0.6));
+                draw_text(sum, sx, sy, small, Color::new(1.0, 0.95, 0.75, alpha));
+            }
         }
 
         if show_diary {
