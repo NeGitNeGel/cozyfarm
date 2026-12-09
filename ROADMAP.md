@@ -100,3 +100,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Flower garden gives sleep bonus up to +20% (scaled by beds laid, GARDEN_BOOST), test; sleep vs previous step 23.3/23.5/24.0% (late-game only, effect small, kept: gives the garden a purpose)
 - [x] Visuals: a dog companion (new sprite) trots after the farmer, waits at the door while they sleep (render-only, not part of the sim or save, not verified on a display)
 - [x] Visuals: farmer carries a warm lantern glow at night once the lantern stands; fading footprints in winter snow (render-only, not verified on a display)
+- [x] Analyzer prints a late-game (day 31+) time-use line; stockpile cap for wood/stone 12 -> 20 (more path/bed/orchard material): wander 3.6/4.5/4.6% -> 2.9/4.3/3.1% (seeds 7/1/42), no new findings

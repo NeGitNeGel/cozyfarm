@@ -540,8 +540,8 @@ impl World {
             } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
-            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if a.wood < 12 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
-            (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 12 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if a.wood < 20 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 20 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
