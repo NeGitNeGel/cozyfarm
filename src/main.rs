@@ -691,6 +691,25 @@ async fn main() {
             }
         }
 
+        // in winter the farmer's breath puffs up in little clouds, now and then
+        if world.season() == Season::Winter && !sleeping_inside {
+            let t = get_time() as f32;
+            for k in 0..3 {
+                let age = (t * 0.8 + k as f32 / 3.0).fract();
+                let (px, py) = (fx + ts * 0.55 + age * ts * 0.4, fy + ts * 0.25 - age * ts * 0.35);
+                draw_circle(px, py, scale * (0.6 + age), Color::new(1.0, 1.0, 1.0, 0.45 * (1.0 - age)));
+            }
+        }
+        // dew sparkles on the grass in the cool light of early morning
+        if (0.2..0.4).contains(&world.phase()) && world.weather == Weather::Sunny && world.season() != Season::Winter {
+            let t = get_time() as f32;
+            for i in 0..18 {
+                let h = hash(i, 53) as f32;
+                let blink = ((t * 1.5 + h).sin() * 0.5 + 0.5).powi(6);
+                let (x, y) = (h.rem_euclid(screen_width()), wy + (h * 0.61).rem_euclid(wh));
+                draw_rectangle(x, y, scale * 0.8, scale * 0.8, Color::new(1.0, 1.0, 0.9, 0.8 * blink));
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;

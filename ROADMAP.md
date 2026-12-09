@@ -151,3 +151,4 @@ finish it fully (code + tests), then check it off here.
 
 ## Next (auto run 2026-12-09, eighth session)
 - [x] Quality: tests for food spoilage (carrots spoil in warm months, chest and winter preserve them) and for the flock/egg caps (2 new tests, no behaviour change)
+- [x] Visuals: the farmer's breath puffs in winter, dew sparkles on the grass on sunny mornings (render-only, clippy clean, not verified on a display; binary 966,920 -> 967,832 B)
