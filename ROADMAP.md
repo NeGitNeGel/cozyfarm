@@ -106,3 +106,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Golden fish: from fishing level 3, 1 cast in 20 lands a golden fish worth 12 coins; counted and saved (extension field 12, old saves load). 60-day sims: 12/12/22 catches, no new analyzer findings (fish time 30.2/29.0/30.8% -> 30.6/29.3/31.4%)
 - [x] Perf: decide() scores into a fixed array and reuses the HUD score Vec (no per-decision allocations); 3-seed analyzer output byte-identical, binary 1028504 -> 1028568 bytes (neutral)
 - [ ] Cellar building (day 21+, fish/apples keep 10 overnight instead of 4): reverted. It cut fishing 30% -> 24% but wander rose 3% -> 7% (late game 13-16%) because the fish stock stays full and the spare-time filler vanishes, even with a higher fish cap. Needs a new use for stored fish (cooking, trading) first
+- [x] Quality: HUD drawing moved out of the 450-line main() into draw_hud() (render-only, no behaviour change, builds without warnings)
