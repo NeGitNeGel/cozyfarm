@@ -348,6 +348,11 @@ async fn main() {
 
         // warm glow around the lantern and the house at night
         if dark > 0.05 {
+            // lit windows (the sprite's window panes sit at columns 3-4 and 10-11, rows 10-11)
+            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x, HOUSE.1 as f32 * ts + HUD_H - cam_y);
+            for col in [3.0, 10.0] {
+                draw_rectangle(hx + col * scale, hy + 10.0 * scale, 2.0 * scale, 2.0 * scale, Color::new(1.0, 0.85, 0.4, (dark * 2.0).min(0.9)));
+            }
             let glow = |(gx, gy): (usize, usize), r: f32| {
                 let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + HUD_H - cam_y);
                 for i in 0..5 { draw_circle(cx, cy, r * ts * (1.0 - i as f32 * 0.18), Color::new(1.0, 0.8, 0.4, dark * 0.12)); }
@@ -392,7 +397,7 @@ async fn main() {
                 None => "Hedef: her sey tamam".to_string(),
             },
         };
-        draw_text(format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
+        draw_text(format!("Odun: {}{}  Tas: {}  Aletler: {}   {}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sonuk!)" } else { "" }, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
         draw_text(format!("Ciftcilik {}/{}  Odun {}/{}  Balik {}/{}  Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Agac: {}  Elma: {}  Karga: {}",
             level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, world.crow_losses), 10., 160., 20., GOLD);
         // day clock: a strip that fills through the day, dark during the night hours
