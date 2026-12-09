@@ -8,7 +8,7 @@ use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
 
-const HUD_H: f32 = 170.0;
+const HUD_H: f32 = 190.0;
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 const SAVE_FILE: &str = "cozyfarm.sav";
 const LOG_DIR: &str = "logs";
@@ -354,11 +354,17 @@ async fn main() {
             },
         };
         draw_text(&format!("Odun: {}  Tas: {}  Aletler: {}   {}", a.wood, a.stone, tools, goal), 10., 140., 20., WHITE);
-        draw_text(&format!("Ciftcilik Sv {}   Odunculuk Sv {}   Tavuk: {}  Yumurta: {}",
-            level(a.farm_xp), level(a.wood_xp), world.chickens, a.eggs), 10., 160., 20., GOLD);
+        draw_text(&format!("Ciftcilik Sv {}/{}   Odunculuk Sv {}/{}   Tavuk: {}  Yumurta: {}  Bahce: {}/{}  Karga: {}",
+            level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, world.crow_losses), 10., 160., 20., GOLD);
+        // day clock: a strip that fills through the day, dark during the night hours
+        let (cx, cw) = (10., 180.);
+        draw_rectangle(cx, 100., cw, 8., Color::new(0.2, 0.2, 0.2, 1.));
+        draw_rectangle(cx, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
+        draw_rectangle(cx + cw * 0.8, 100., cw * 0.2, 8., Color::new(0.1, 0.1, 0.3, 1.));
+        draw_rectangle(cx + cw * world.phase() as f32 - 1., 98., 3., 12., GOLD);
         let m = a.memory;
         draw_text(&format!("Hafiza: aclik {:.1}  curuyen {}  tilki {}", m.hunger_scare, m.rot_lessons, m.fox_lessons),
-            560., 160., 18., GRAY);
+            10., 180., 18., GRAY);
 
         // decision scores: why it chose what it chose
         let mut scores: Vec<&(Act, f32)> = a.scores.iter().collect();
