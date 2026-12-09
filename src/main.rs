@@ -108,6 +108,7 @@ async fn main() {
     let mut fullscreen = true;
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
     let mut dog_flip = false;
+    let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
 
     loop {
         if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
@@ -209,6 +210,15 @@ async fn main() {
             draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + HUD_H + oy - cam_y, t.cos() < 0.0);
         }
 
+        if world.season() == Season::Winter {
+            let a = &world.agent;
+            if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, world.time)); }
+            prints.retain(|p| world.time - p.2 < 20.0);
+            for p in &prints {
+                draw_rectangle(p.0 * ts - cam_x, p.1 * ts + HUD_H - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((world.time - p.2) / 20.0) as f32)));
+            }
+        } else if !prints.is_empty() { prints.clear(); }
+
         let a = &world.agent;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
         let (fx, fy) = (a.x * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + HUD_H - cam_y);
@@ -299,6 +309,12 @@ async fn main() {
         // night overlay over the world only
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         draw_rectangle(0., HUD_H, screen_width(), screen_height() - HUD_H, Color::new(0.02, 0.03, 0.12, dark));
+
+        // with a lantern built the farmer carries a warm glow through the night
+        if dark > 0.15 && world.has(Building::Lantern) && !sleeping_inside {
+            let (gx, gy) = (world.agent.x * ts - cam_x, world.agent.y * ts + HUD_H - cam_y - 0.4 * ts);
+            for i in 0..5 { draw_circle(gx, gy, (2.6 - i as f32 * 0.45) * ts, Color::new(1.0, 0.8, 0.4, dark * 0.09)); }
+        }
 
         // storms: now and then lightning lights up the whole view
         if world.storm_now() {
