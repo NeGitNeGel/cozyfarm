@@ -150,8 +150,8 @@ fn draw_hud(world: &World, speed: f32, paused: bool) {
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Gun {}  {:02}:{:02}  {} ({})  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
-        world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
+    draw_text(format!("Yil {}  Gun {}  {:02}:{:02}  {} ({})  {}   Hiz: {}   [1-4] hiz  [P] durdur  [S] kaydet  [D] gunluk  [F] tam ekran  [Esc] cik",
+        world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT SENLIGI", GOLD)) } else if world.flower_festival_today() { Some(("CICEK SENLIGI", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGIN TUCCAR", SKYBLUE)) } else { None };
     if let Some((t, c)) = tag { draw_text(t, screen_width() - 160., 44., 18., c); }
 
@@ -964,7 +964,7 @@ async fn main() {
         let shown = (get_time() - banner.1) as f32;
         if shown < 3.0 && speed <= 4.0 {
             let alpha = (shown.min(3.0 - shown) * 2.0).clamp(0.0, 1.0);
-            let text = format!("Gun {} - {}", world.day(), world.season().label());
+            let text = format!("Yil {}  Gun {} - {}", world.year(), world.day(), world.season().label());
             let dims = measure_text(&text, None, 48, 1.0);
             let (bx, by) = ((screen_width() - dims.width) / 2.0, HUD_H + (screen_height() - HUD_H) * 0.3);
             draw_text(&text, bx + 2.0, by + 2.0, 48.0, Color::new(0.0, 0.0, 0.0, alpha * 0.6));

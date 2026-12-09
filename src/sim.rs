@@ -340,6 +340,8 @@ impl World {
     }
 
     pub fn day(&self) -> u32 { (self.time / DAY) as u32 + 1 }
+    /// Year of play, starting at 1 (four seasons of SEASON_DAYS each).
+    pub fn year(&self) -> u32 { (self.day() - 1) / (SEASON_DAYS * 4) + 1 }
     /// 0..1 through the day; 0.25 = morning, 0.75 = dusk.
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
     pub fn is_night(&self) -> bool { let p = self.phase(); !(0.2..=0.8).contains(&p) }
@@ -1234,6 +1236,21 @@ mod tests {
 
     /// Four years in: every special day, orchard harvest and coin goal has run repeatedly without a faint,
     /// and the farmer is still thriving (not hoarding or idling) at the end.
+    #[test]
+    fn year_counts_four_seasons_and_labels_are_unique() {
+        let mut w = World::new(1);
+        assert_eq!(w.year(), 1);
+        w.time = (SEASON_DAYS * 4) as f64 * DAY - 1.0;
+        assert_eq!(w.year(), 1, "last second of year 1");
+        w.time += 2.0;
+        assert_eq!(w.year(), 2);
+        let mut labels: Vec<&str> = ALL_ACTS.iter().map(|a| a.label()).collect();
+        assert!(labels.iter().all(|l| !l.is_empty()));
+        labels.sort();
+        labels.dedup();
+        assert_eq!(labels.len(), NACTS, "every action needs its own label");
+    }
+
     #[test]
     fn survives_four_years() {
         for seed in [1, 7, 42] {
