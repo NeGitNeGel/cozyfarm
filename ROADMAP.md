@@ -127,3 +127,4 @@ finish it fully (code + tests), then check it off here.
 ## Next (auto run 2026-12-09, sixth session)
 - [x] Quality: tests for pure helpers (fish_price, level, skill_speed, season_of, upgrade_cost) and the field-goal larder cap (2 new tests, no behaviour change)
 - [x] Weathervane: sixth and last coin goal (400 coins, 8 wood, 6 stone) after the flag; a swinging cock on the roof, HUD goal `yelkovan`, saved as extension field 14 (old saves load); tests updated. Wander 3.2/3.3/2.8% -> 1.0/2.3/~2%, fish 26.9/27.8/28.2% -> 27.5/27.2/27.2%, no findings, no faints (render-only part not verified on a display)
+- [x] Visuals/quality: the farmer bobs while working (dig, plant, harvest, chop, mine, fish, garden, build); removed a duplicated `prints.retain` line in main.rs (render-only, builds clean, not verified on a display)

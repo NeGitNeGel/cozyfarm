@@ -310,7 +310,10 @@ async fn main() {
             // soft shadow under the farmer, fainter at night
             draw_ellipse(a.x * ts - cam_x, a.y * ts + HUD_H - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
             let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
-            draw(S_FARMER + frame, fx, fy, a.flip);
+            // working (digging, chopping, casting) is a quick up-and-down bob
+            let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
+            let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
+            draw(S_FARMER + frame, fx, fy - bob, a.flip);
         }
 
         // the dog trots after the farmer and waits by the door while they sleep
