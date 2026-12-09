@@ -195,3 +195,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Perf: HUD decision-score list picks the top four without a Vec and sort every frame (top_scores helper, tested against a stable sort; render output identical)
 - [x] Visuals: spring tulips sway beside the door (render-only, clippy clean, not verified on a display)
 - [x] Visuals: red mailbox by the house, flag up on trader days (render-only, clippy clean, not verified on a display)
+- [x] Fishing contest on the last summer day: basket of fish (up to 10) pays 4-9 coins, HUD tag, test; analyzer seeds 7/1/42 unchanged except coins (yr-1 end 59/2/89 -> 59/2/94 for seed 42, yr-2 138/129/192 -> 144/136/204); no new findings

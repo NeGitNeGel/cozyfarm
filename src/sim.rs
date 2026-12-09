@@ -361,6 +361,8 @@ impl World {
     pub fn flower_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == SEASON_DAYS }
     /// A travelling trader visits the market every fifth day and pays 1.5x.
     pub fn trader_today(&self) -> bool { self.day().is_multiple_of(5) }
+    /// The fishing contest falls on the last day of summer and pays for the catch in the basket.
+    pub fn fishing_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 2 * SEASON_DAYS }
     pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
@@ -944,6 +946,12 @@ impl World {
             let prize = 3 + self.agent.beds / 3;
             self.agent.coins += prize;
             self.say(&format!("Cicek senliginde {prize} altin odul aldi."));
+        }
+        // Fishing contest on the last day of summer: the basket is weighed and paid.
+        if self.fishing_festival_today() && self.agent.fish > 0 {
+            let prize = 4 + self.agent.fish.min(10) / 2;
+            self.agent.coins += prize;
+            self.say(&format!("Balik yarismasinda {prize} altin odul aldi."));
         }
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
@@ -2213,11 +2221,30 @@ mod tests {
     }
 
     #[test]
+    fn fishing_contest_pays_for_the_basket_on_the_last_summer_day() {
+        let mut w = World::new(7);
+        w.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0; // second to last summer day
+        assert!(!w.fishing_festival_today());
+        w.agent.fish = 8;
+        w.agent.energy = 100.0;
+        let coins = w.agent.coins;
+        run_days(&mut w, 1.0);
+        assert!(w.fishing_festival_today());
+        assert!(w.log.iter().any(|l| l.contains("Balik yarismasinda")), "{:?}", w.log);
+        assert!(w.agent.coins >= coins + 4);
+        let mut bare = World::new(7);
+        bare.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0;
+        bare.agent.fish = 0;
+        run_days(&mut bare, 1.0);
+        assert!(!bare.log.iter().any(|l| l.contains("Balik yarismasinda")));
+    }
+
+    #[test]
     fn special_days_never_collide_and_repeat_yearly() {
         let mut w = World::new(1);
         for day in 1..=(8 * SEASON_DAYS) {
             w.time = DAY * (day - 1) as f64;
-            let n = w.flower_festival_today() as u32 + w.festival_today() as u32;
+            let n = w.flower_festival_today() as u32 + w.festival_today() as u32 + w.fishing_festival_today() as u32;
             assert!(n <= 1, "day {day}: two festivals");
             if day > 4 * SEASON_DAYS {
                 let mut v = World::new(1);
