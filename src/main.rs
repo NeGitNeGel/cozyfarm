@@ -957,6 +957,47 @@ async fn main() {
                 draw_rectangle(ox + 2.0 * scale, oy - 3.0 * scale, scale, scale, Color::new(1.0, 0.9, 0.3, 1.0));
             }
         }
+        // a moth circles the lantern flame at night
+        if dark > 0.3 && world.has(Building::Lantern) && !world.raining_now() {
+            let t = get_time() as f32;
+            let (lx, ly) = Building::Lantern.site();
+            let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly as f32 + 0.3) * ts + HUD_H - cam_y);
+            let a = t * 2.6;
+            let r = ts * (0.35 + 0.1 * (t * 0.7).sin());
+            let (mx, my) = (cx + a.cos() * r, cy + a.sin() * r * 0.6);
+            let flap = (t * 30.0).sin().abs() * scale;
+            let c = Color::new(0.9, 0.85, 0.7, 0.9);
+            draw_rectangle(mx - scale * 0.5, my - scale * 0.5, scale, scale, c);
+            draw_rectangle(mx - scale * 1.5, my - flap, scale, scale, c);
+            draw_rectangle(mx + scale * 0.5, my - flap, scale, scale, c);
+        }
+        // frogs sit on the pond bank on warm rainy days and hop now and then
+        if world.weather == Weather::Rain && matches!(world.season(), Season::Spring | Season::Summer) {
+            let t = get_time() as f32;
+            let (px0, py0, _, ph) = POND;
+            for i in 0..3 {
+                let h = hash(i, 517) as f32;
+                let hop = ((t * 0.5 + h).fract() * 3.0).min(1.0);
+                let up = (hop * std::f32::consts::PI).sin() * 0.25 * ts * if hop < 1.0 { 1.0 } else { 0.0 };
+                let x = (px0 as f32 + 0.4 + (h % 5.0)) * ts - cam_x;
+                let y = (py0 + ph) as f32 * ts + HUD_H - cam_y - scale - up;
+                let g = Color::new(0.25, 0.65, 0.25, 1.0);
+                draw_rectangle(x, y, scale * 3.0, scale * 2.0, g);
+                draw_rectangle(x, y - scale, scale, scale, g);
+                draw_rectangle(x + scale * 2.0, y - scale, scale, scale, g);
+            }
+        }
+        // sun glints sparkle on the snow on clear winter days
+        if world.season() == Season::Winter && world.weather == Weather::Sunny && dark < 0.3 {
+            let t = get_time() as f32;
+            for i in 0..16 {
+                let h = hash(i, 613) as f32;
+                let tw = ((t * 1.5 + h).sin() * 0.5 + 0.5).powi(6);
+                let x = (h * 0.37).rem_euclid(screen_width());
+                let y = wy + (h * 0.21).rem_euclid(wh);
+                draw_rectangle(x, y, scale, scale, Color::new(1.0, 1.0, 1.0, 0.9 * tw));
+            }
+        }
         // fireflies drift over the grass on warm nights
         if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
             let t = get_time() as f32;

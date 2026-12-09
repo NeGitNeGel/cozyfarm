@@ -199,3 +199,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: bunting strung across the dock on fishing-contest day (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that the three festivals pay 1-18 coins once a year each over four years and no coins appear on other days
 - [x] Visuals: icicles under the winter roof snow, longer while it snows (render-only, clippy clean, not verified on a display)
+
+## Next (auto run 2026-12-09, twelfth session)
+- [x] Visuals: a moth circles the lantern at night, frogs sit on the pond bank in warm rain, sun glints sparkle on winter snow (render-only, clippy clean, not verified on a display)
