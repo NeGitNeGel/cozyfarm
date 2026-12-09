@@ -158,3 +158,6 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: test for the eating order (perishables first, potatoes when starving)
 - [x] Travelling trader: every fifth day the market pays 1.5x and the farmer sells a little more eagerly (0.45 vs 0.4); HUD tag GEZGIN TUCCAR; no save change; test (honey test pinned to a non-trader day). Seeds 7/1/42: fish 15.5/16.1/17.4% -> 16.8/15.7/16.4%, wander 0.0% unchanged, 'No problems flagged' on all, no faints
 - [x] Visuals: a covered cart stands beside the market on trader days (render-only, clippy clean, not verified on a display; binary 966,920 -> 969,880 B over the whole run)
+
+## Next (auto run 2026-12-09, ninth session)
+- [x] Quality: test that fainting wakes the farmer beside the house with reset needs and that health regrows when fed (1 new test, no behaviour change)

@@ -2280,4 +2280,22 @@ mod tests {
         assert_eq!(sold(4), 20);
         assert_eq!(sold(5), 30);
     }
+
+    #[test]
+    fn fainting_wakes_the_farmer_at_home_and_health_regrows() {
+        let mut w = World::new(1);
+        w.agent.food = 0.0;
+        w.agent.health = 0.3;
+        w.agent.carrots = 0; w.agent.potatoes = 0; w.agent.eggs = 0; w.agent.fish = 0; w.agent.apples = 0;
+        w.agent.x = 40.0; w.agent.y = 20.0;
+        w.step(0.2);
+        assert_eq!(w.agent.faints, 1);
+        assert_eq!((w.agent.health, w.agent.food, w.agent.energy), (40.0, 30.0, 50.0));
+        assert!(dist(w.agent.x, w.agent.y, HOUSE) < 2.0, "wakes up beside the house");
+        // fed and rested, health climbs back up
+        let mut w = World::new(1);
+        w.agent.health = 50.0;
+        w.step(10.0);
+        assert!(w.agent.health > 50.0 && w.agent.faints == 0);
+    }
 }
