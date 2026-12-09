@@ -858,7 +858,10 @@ async fn main() {
                 let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + HUD_H - cam_y);
                 for i in 0..5 { draw_circle(cx, cy, r * ts * (1.0 - i as f32 * 0.18), Color::new(1.0, 0.8, 0.4, dark * 0.12)); }
             };
-            if world.has(Building::Lantern) { glow(Building::Lantern.site(), 3.5); }
+            // the lantern flame flickers: a slightly breathing radius
+            let tf = get_time() as f32;
+            let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
+            if world.has(Building::Lantern) { glow(Building::Lantern.site(), 3.5 * flicker); }
             glow(HOUSE, 2.0);
         }
 

@@ -178,3 +178,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals: a heart floats up from the dog when it sits beside the standing farmer (render-only, clippy clean, not verified on a display)
 - [x] Quality: test that starvation fear counts once a day and caps at 0.4 (no behaviour change)
 - [x] Visuals: pollen motes rise from the flower beds on warm dry days, spring and summer (render-only, clippy clean, not verified on a display)
+- [x] Visuals: the lantern glow flickers slightly at night (render-only, clippy clean, not verified on a display)
