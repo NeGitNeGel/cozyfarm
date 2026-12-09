@@ -2203,6 +2203,19 @@ mod tests {
     }
 
     #[test]
+    fn decision_scores_stay_finite_and_the_log_stays_short() {
+        let mut w = World::new(5);
+        for _ in 0..(DAY * 20.0 / 0.05) as usize {
+            w.step(0.05);
+            assert!(w.log.len() <= 6, "event log grew to {}", w.log.len());
+            for &(act, s) in &w.agent.scores {
+                assert!(s.is_finite() && (0.0..=3.0).contains(&s), "{act:?} scored {s}");
+            }
+        }
+        assert!(!w.agent.scores.is_empty(), "the farmer always weighs some options");
+    }
+
+    #[test]
     fn full_larder_caps_the_field_goal() {
         let mut w = World::new(1);
         w.agent.harvested = 200;

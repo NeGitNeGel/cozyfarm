@@ -173,3 +173,4 @@ finish it fully (code + tests), then check it off here.
 - [x] Quality: 3 new tests (weather matches the season, festival days never collide and repeat yearly, every building site starts on open ground); no behaviour change
 - [x] Visuals: three fish shadows glide under the pond surface by day, spring to autumn (render-only, clippy clean, not verified on a display)
 - [x] Visuals: until the scarecrow stands (day 10+), two crows hop and peck around the field on dry mornings (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that decision scores stay finite (0..=3) and the event log stays at six lines over 20 days (no behaviour change)
