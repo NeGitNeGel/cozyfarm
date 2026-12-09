@@ -106,6 +106,18 @@ def main():
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
 
+    # Notes are informational (not problems): things worth a look when planning the next change.
+    notes = []
+    for y in range(28, len(rows) - 27, 28):
+        ys = rows[y:y + 28]
+        h = sum(r["harvested_today"] for r in ys) / len(ys)
+        if h < 1.0:
+            notes.append(f"Yil {y // 28 + 1}: farming has stalled ({h:.1f} harvests/day); the larder stays full.")
+    if notes:
+        print("\n## Notes")
+        for n in notes:
+            print(f"- {n}")
+
     if events_path.exists():
         print(f"\n## Most common events ({events_path.name})")
         kinds = Counter()
