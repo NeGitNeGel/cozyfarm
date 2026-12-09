@@ -2516,6 +2516,19 @@ mod tests {
         }
     }
 
+    /// Saving a loaded save gives the same bytes (no field is lost or reordered), and the file stays tiny.
+    #[test]
+    fn save_is_stable_and_small() {
+        let mut w = World::new(11);
+        for days in [3.0, 20.0, 40.0] {
+            run_days(&mut w, days);
+            let a = w.save();
+            let b = World::load(&a).expect("loads").save();
+            assert_eq!(a, b, "day {}", w.day());
+            assert!(a.len() < 8000, "save is {} bytes", a.len());
+        }
+    }
+
     #[test]
     fn stockpiles_of_wood_and_stone_stop_at_twenty() {
         let score = |wood: u32, stone: u32, act: Act| {
