@@ -22,6 +22,8 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'W', [236, 214, 170, 255]), (b'V', [150, 200, 230, 255]),
     // rock
     (b'x', [170, 170, 175, 255]), (b'X', [130, 130, 138, 255]), (b'z', [95, 95, 105, 255]),
+    // water
+    (b'a', [96, 160, 214, 255]), (b'A', [176, 218, 242, 255]),
     // chicken
     (b'q', [248, 246, 240, 255]),
 ];
@@ -151,3 +153,169 @@ pub const FENCE: [&str; 16] = [
     "o6o..o6o..o6o...", "o6oooo6oooo6oooo", "o66666666666666o", "o6oooo6oooo6oooo",
     "o66666666666666o", "o4oooo4oooo4oooo", "ooo..ooo..ooo...", "................",
 ];
+
+pub const WELL: [&str; 16] = [
+    "................", "................", "...oooooooooo...", "..okkkkkkkkkko..",
+    ".okkkkkkkkkkkko.", "..o6o......o6o..", "..o6o..oo..o6o..", "..o6o.o66o.o6o..",
+    "..o6oooooooo6o..", "..oxxxxxxxxxxo..", ".oxXxXxXxXxXxXo.", ".oXxXxXxXxXxXxo.",
+    ".oxXxXBBBBXxXxo.", ".oXxXxBBBBxXxXo.", "..oooooooooooo..", "................",
+];
+
+pub const WINDMILL: [&str; 16] = [
+    "....o........o..", "...oWo......oWo.", "....oWo....oWo..", ".....oWo..oWo...",
+    "......oWooWo....", ".......oyyo.....", "......oWooWo....", ".....oWo..oWo...",
+    "....oWo.oWWo....", "...oWo.oWWWWo...", "......oWWVWWo...", "......oWWWWWo...",
+    ".....oWWWWWWWo..", ".....oWWnnWWWo..", ".....oWWnnWWWo..", ".....oooooooooo.",
+];
+
+pub const LANTERN: [&str; 16] = [
+    "................", "................", "......oooo......", ".....oyyyyo.....",
+    ".....oyLLyo.....", ".....oyLLyo.....", "......oooo......", ".......o6o......",
+    ".......o6o......", ".......o6o......", ".......o6o......", ".......o6o......",
+    ".......o4o......", "......o44oo.....", "......oooooo....", "................",
+];
+
+/// Second windmill frame: blades turned 45 degrees (a plus instead of an X).
+pub const WINDMILL_B: [&str; 16] = [
+    ".......oWo......", ".......oWo......", ".......oWo......", ".......oWo......",
+    ".......oWo......", "oWWWWWWWyyWWWWWo", ".......oWo......", ".......oWo......",
+    "........oWWo....", ".......oWWWWo...", "......oWWVWWo...", "......oWWWWWo...",
+    ".....oWWWWWWWo..", ".....oWWnnWWWo..", ".....oWWnnWWWo..", ".....oooooooooo.",
+];
+
+/// Pond water, two frames so the ripples drift.
+pub const WATER: [&str; 16] = [
+    "BBBBBBBBBBBBBBBB", "BBBaBBBBBBBBBaBB", "BBaAaBBBBBBBaAaB", "BBBaBBBBBBBBBaBB",
+    "BBBBBBBBBaBBBBBB", "BBBBBBBBaAaBBBBB", "BaBBBBBBBaBBBBBB", "aAaBBBBBBBBBBBaB",
+    "BaBBBBBBBBBBBaAa", "BBBBBBaBBBBBBBaB", "BBBBBaAaBBBBBBBB", "BBBBBBaBBBBBBBBB",
+    "BBaBBBBBBBBBaBBB", "BaAaBBBBBBBaAaBB", "BBaBBBBBBBBBaBBB", "BBBBBBBBBBBBBBBB",
+];
+
+pub const WATER_B: [&str; 16] = [
+    "BBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBB", "BBBBaBBBBBBBBBaB", "BBBaAaBBBBBBBaAa",
+    "BBBBaBBBBaBBBBaB", "BBBBBBBBaAaBBBBB", "BBBBBBBBBaBBBBBB", "BaBBBBBBBBBBBBBB",
+    "aAaBBBBBBBBBBBaB", "BaBBBBBaBBBBBaAa", "BBBBBBaAaBBBBBaB", "BBBBBBBaBBBBBBBB",
+    "BBBaBBBBBBBBBBBB", "BBaAaBBBBBBBaBBB", "BBBaBBBBBBBaAaBB", "BBBBBBBBBBBBBBBB",
+];
+
+/// Market stall: striped awning over a counter with goods.
+pub const MARKET: [&str; 16] = [
+    "................", "................", "...oooooooooooo.", "..obqbqbqbqbqbo.",
+    "..obqbqbqbqbqbo.", "..ooooooooooooo.", "..ow........wo..", "..ow..O.cy..wo..",
+    "..ow.OOLcyy.wo..", "..owhhhhhhhhhwo.", "..owhHHHHHHhwo..", "..ownnnnnnnnwo..",
+    "..ow........wo..", "..ow........wo..", "..oo........oo..", "................",
+];
+
+/// House upgrade overlays, drawn over the base house (level 1: flower boxes, 2: porch lamps, 3: gold ridge).
+pub const HOUSE_UP1: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "...bp......bp...", "................", "................", "................",
+];
+pub const HOUSE_UP2: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+    "................", "................", "................", "......y..y......",
+    "......o..o......", "................", "................", "................",
+];
+pub const HOUSE_UP3: [&str; 16] = [
+    "................", "................", "................", "................",
+    "......yyyy......", "....yy....yy....", "................", "................",
+    "................", "................", "................", "................",
+    "................", "................", "................", "................",
+];
+
+/// Straw skep beehive on a stand.
+pub const BEEHIVE: [&str; 16] = [
+    "................", "................", "................", ".......oo.......",
+    ".....oooyyo.....", "....oyyyyyyo....", "...ohhhhhhhho...", "...oyyyyyyyyo...",
+    "...ohhhhhhhho...", "...oyyyyoyyyo...", "...ohhhhhhhho...", "....oyyyyyyo....",
+    ".....oooooo.....", ".....w....w.....", ".....w....w.....", "................",
+];
+
+/// Flower bed laid over grass.
+pub const GARDEN: [&str; 16] = [
+    "................", "................", "..oooooooooooo..", ".o555555555555o.",
+    ".o4p44f44p44f4o.", ".o4g44g44g44g4o.", ".o444444444444o.", ".o4f44p44f44p4o.",
+    ".o4g44g44g44g4o.", ".o444444444444o.", ".o4p44f44p44f4o.", ".o4g44g44g44g4o.",
+    ".o555555555555o.", "..oooooooooooo..", "................", "................",
+];
+
+/// Scarecrow in a straw hat.
+pub const SCARECROW: [&str; 16] = [
+    "................", "......oooo......", ".....oHHHHo.....", "...ooooooooooo..",
+    ".....osssso.....", ".....oesseo.....", "......oSSo......", "..ooookkkkooo...",
+    ".yyyoHkkkkHoyyy.", "...o..kkkk..o...", "......okko......", ".......w........",
+    ".......w........", ".......w........", ".......w........", "......www.......",
+];
+
+/// Young apple tree.
+pub const SAPLING: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "......oo.oo.....", ".....olgoglo....", ".....olllgGo....",
+    "......ogGGo.....", ".......o4o......", ".......o4o......", ".......o4o......",
+    "......oo4oo.....", "................", "................", "................",
+];
+
+/// Apple tree without fruit.
+pub const APPLE_TREE: [&str; 16] = [
+    "................", "....oooooo......", "..ooglllgggoo...", ".oglllgggggGGo..",
+    ".ogllgggggggGGo.", "ogglggggglgggGo.", "oggggglgggggGGo.", ".oGgggggggGGGo..",
+    "..oGGggggGGGo...", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
+    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
+];
+
+/// Apple tree heavy with ripe fruit.
+pub const APPLE_RIPE: [&str; 16] = [
+    "................", "....oooooo......", "..ooglllgbgoo...", ".ogbllgggggGGo..",
+    ".ogllggbggggGGo.", "ogglggggglgbgGo.", "obggggbgggggGGo.", ".oGgggggggbGGo..",
+    "..oGGgbggGGGGo..", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
+    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
+];
+
+/// Cobbled path tile, drawn over grass.
+pub const PATH: [&str; 16] = [
+    "................", "................", "..xxxXxxxXxx....", ".xXXzxxXXzxxX...",
+    ".xxxxXxxxxXxxx..", "..XzxxxXzxxxx...", ".xxxXxxxXxzxxx..", ".xzxxxXxxxXxx...",
+    "..xxXxxxzxxxXx..", ".xXxxzxxxXxxxx..", "..xxxXxxxxzxx...", ".xzxxxxXxxxxxx..",
+    "..xxXxxxXxxXx...", "................", "................", "................",
+];
+
+/// Small brown dog, facing right.
+pub const DOG: [&str; 16] = [
+    "................", "................", "................", "................",
+    "................", "................", ".............oo.", "...........ooHHo",
+    "..o.ooooooooHHHo", ".oHooHHHHHHHeHHo", "..oHHHHHHHHHHooo", "...oHHHHHHHHHo..",
+    "...oHooHHooHHo..", "...ohoohhoohho..", "...oo.oo.oo.oo..", "................",
+];
+
+/// Every sprite in atlas order; the indices are the `S_*` constants in main.rs.
+pub fn sheet() -> Vec<Vec<&'static str>> {
+    vec![
+        GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
+        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
+        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every row is exactly 16 characters wide and uses only palette colours (or '.'), so no pixel silently turns transparent.
+    #[test]
+    fn sprites_are_16x16_and_use_the_palette() {
+        let sheet = sheet();
+        assert!(sheet.len() > 30);
+        for (i, s) in sheet.iter().enumerate() {
+            assert!(s.len() >= TILE && s.len() % 4 == 0, "sprite {i} has {} rows", s.len()); // the farmer is taller than a tile
+            for (r, row) in s.iter().enumerate() {
+                assert_eq!(row.len(), TILE, "sprite {i} row {r} is {} chars: {row}", row.len());
+                for c in row.bytes().filter(|c| *c != b'.') {
+                    assert!(PALETTE.iter().any(|(k, _)| *k == c), "sprite {i} row {r}: '{}' is not in the palette", c as char);
+                }
+            }
+        }
+    }
+}

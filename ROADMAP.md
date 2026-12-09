@@ -33,10 +33,118 @@ finish it fully (code + tests), then check it off here.
 - [x] Daily diary written from the day's stats (template-based, D to open; not saved yet)
 
 ## Next (from telemetry, 60-day headless run, seed 7)
-- [ ] Rot is 16% of harvests: cap field growth by how much the farmer can actually harvest
-- [ ] Economy too easy (2000+ food stored): raise needs, lower yields, or add uses for food (selling, cooking)
-- [ ] Sleep is 46% of time: shorten nights or let the farmer do quiet indoor work (crafting) at night
-- [ ] All buildings done by day 3: add longer goals (house upgrade, well, windmill, second field)
-- [ ] Farming maxes out early: slower XP curve or more levels
-- [ ] Save the diary in the save file
+- [x] Rot is 16% of harvests: cap field growth by how much the farmer can actually harvest
+- [x] Economy too easy (2000+ food stored): raise needs, lower yields, or add uses for food (selling, cooking)
+- [x] Sleep is 46% of time: shorten nights or let the farmer do quiet indoor work (crafting) at night
+- [x] All buildings done by day 3: well (day 8+, crops grow 1.25x) and windmill (day 16+, meals 1.3x) as long goals
+  - Not yet: house upgrade, second field
+- [x] Lantern (day 5+): without it night work is 1.25x slower; glows at night (new sprite + light overlay)
+- [x] Diary is stored in the save file (old saves still load)
+- [x] Farming maxes out early: fixed as a side effect of demand-driven planting (harvests ~2/day, no longer a finding)
+- [x] Save the diary in the save file
 
+
+## Next (from run on 2026-12-08, 60-day headless, 3 seeds)
+- [x] Fishing pond: spare time goes to fishing (wander 34% -> ~12%; fish spoil overnight, saved in the save extension)
+- [x] Market stall (day 6+): sells surplus food for coins, but only while a coin goal is pending (otherwise it just overproduced)
+- [x] Coins buy 3 house upgrades (bed +30% energy regen each, visible overlays); sleep 38.6% -> ~28%
+- [x] Rocks respawn daily (stone ran out for good by day ~30 and blocked the windmill)
+- [x] Animate windmill blades (2 frames) and chimney smoke (thicker at night, in winter and while the farmer is home)
+- [x] Perf: decide() gathers all targets and counts in one map pass (was 6 nearest + 2 count scans; output identical)
+- [x] Perf: soil count comes from the decide() map pass (no extra full-map count per decision; output identical, 60-day sim 0.10s -> 0.09s)
+- [x] Visuals: fishing line + bobber, frozen pond in winter, orange dawn/dusk light, fireflies on warm nights (render-only, no sim change)
+- [x] Quality: tests for old-save compatibility (pre-extension saves load) and rock respawn
+- [x] Steel tools: last coin goal after the 3 house levels (150 coins), hoe/axe work 0.5x -> 0.4x time; saved in the save extension
+- [x] Night fishing by lantern light (wander 14% -> ~10%)
+- [ ] Second field as a long goal; wander still ~10%
+- [x] Skill levels go to 8 (was 5) so progression lasts the run; analyzer threshold follows
+- [x] Beehive (day 20+, last building): 1 honey/day (2 in summer, none in winter), sold at the market for 5 coins; new sprite, saved in the save extension. Buildings now finish day 20 (was 16)
+- [x] Flower beds: after day 18 one bed a day (36 max, 1 wood each) north of the house, new Garden action + sprite; wander 10.9/9.4/9.7% -> 7.3/7.2/7.4% (seeds 7/1/42)
+- [x] Fish cap rises to 14 while saving coins at the market (no measurable change, kept: harmless)
+- [x] Visuals: stars and a moon on clear nights, drifting autumn leaves, bees circling the hive (render-only)
+- [x] Perf: field size kept as a counter in set() (HUD no longer scans 1344 tiles per frame; report/till use it) and HUD sorts score references instead of cloning the Vec every frame; test checks counter == map count
+- [x] Quality: new-day logic pulled out of step() into start_day() with random_tile/random_wild_grass helpers (fixes the mis-indented block; 60-day output byte-identical)
+- [x] Scarecrow (day 12+, before windmill): until it stands a crow may peck one crop on half the nights from day 10; new sprite; wander 7.3/7.2/7.4% -> 6.1/6.8/7.8%
+- [x] HUD: day clock strip (night hours shaded), skill levels as n/8, beds and crow losses, memory line moved below (HUD 190px; render-only, not visually verified on a display)
+- [ ] Idea: crow lessons memory so the farmer prioritises the scarecrow after a loss; second field
+
+
+## Next (auto run 2026-12-09)
+- [x] Perf: decide() evaluates can_build()/next_bed() once instead of twice each; raid_crows collects crop indices in one pass (no extra count scan); 3-seed analyzer output byte-identical
+- [x] Quality: tests for market surplus reserve, field-goal larder cap and building unlock order (3 new tests, previously untested)
+- [x] Crow lessons memory: a crow raid unlocks the scarecrow early and gives it build priority 0.7; saved in the save extension (7 fields), shown on the HUD memory line. Analyzer: seeds 7/1 identical, seed 42 neutral (no new findings)
+- [x] Fishing skill (levels 1-8, 1 xp per cast): fish sell for 3 + level/3 coins; HUD shows Balik n/8; xp in save extension (8 fields). First tried speeding casts up, but wander rose 6->11%, so it only raises price (time use identical on seeds 7/1)
+- [x] Orchard (day 22+, after all buildings): one apple tree a day (max 12, 2 wood each) north-east of the house; trees bear fruit only in autumn, picked apples are food (20, spoil to 4 overnight); new Orchard action, 3 sprites, saved (tiles 19-21 + 2 extension fields, CSV t_orchard); wander 6.1/6.8/7.8% -> 5.0/4.4/5.5% (seeds 7/1/42)
+- [x] Visuals: ripe crops glint, soft shadow under the farmer (fainter at night) (render-only, builds clean, not visually verified on a display)
+- [x] Visuals: lightning flashes during storms (render-only, same caveat)
+- [x] HUD: goal line turns green when the farmer holds all materials, and shows the orchard (trees n/12) once everything else stands (render-only, goal_ready() tested)
+- [x] Analyzer: 'no long-term goals' now means no goal work in the last 14 days (orchard/garden/build/upgrade); new finding when one non-sleep activity exceeds 35% of time. 3 seeds: 'No problems flagged'
+
+## Next (auto run 2026-12-09, second session)
+- [x] Quality: clippy-clean (0 warnings, was 20): is_multiple_of, needless borrows, `Candidate` type alias in decide(); 3-seed analyzer output byte-identical
+- [x] Visuals: spring petals drift by day, summer butterflies flutter over the field (render-only, not verified on a display; binary 1,017,608 -> 1,020,344 B)
+- [x] Winter firewood: the stove burns 1 wood a day in winter; with none, sleep restores 0.6x energy and the farmer chops (priority 0.45 when wood < 3). Wander 5.0/4.4/5.5% -> 3.6/4.5/4.6% (seeds 7/1/42), min winter food 54/54/56 -> 52/56/53, no new findings
+- [ ] Ice fishing (winter casts 1.6x slower): tried, fish share rose 30.2/30.0/30.2% -> 31.7/33.0/32.8% (same casts, longer), reverted. A real fix needs a lower fish utility or a cap on casts per day, not slower casts
+- [x] Quality: late-game save test (day 45) checks coins, house, steel, honey, beds, trees, apples, crow lessons, fish xp survive a save and the loaded world keeps thriving (resume path is not identical: the current task is not saved)
+- [x] Visuals/HUD: house windows light up at night; HUD shows '(soba sonuk!)' next to wood in winter at 0 wood (render-only, not verified on a display)
+- [x] Perf: scan() compares squared distances (no sqrt per tile); output identical on 3 seeds, 60-day sim 0.08-0.09s before and after (no measurable change, kept: simpler arithmetic)
+- [ ] Pond stock (10 fish restocked at dawn, empty pond = no fishing): tried, fish share 30.2/30.0/30.2% -> 29.6/30.0/29.4% and wander 3.6/4.5/4.6% -> 3.3/5.6/4.3%: too small a gain for a save-format change, reverted. Fish stays the late-game idle sink; real fix is more late-game goals (second field)
+- [x] Quality: test that every action/building/weather label, log line, event and diary entry is ASCII over a 60-day run (enforces the HUD rule)
+- [x] Visuals: drifting dawn mist on rainy mornings and in autumn/winter (render-only, not verified on a display; binary now 1,021,272 B)
+
+## Next (auto run 2026-12-09, third session)
+- [x] Cobbled paths (day 14+, 1 stone each, 16 tiles from the house door to the dock): walking on them is 1.4x faster; new Path tile + sprite, saved (tile 22 + extension field 11). Time use: fish 30.2/30.0/30.2% -> 29.2/29.5/30.3%, no new findings (seeds 7/1/42)
+- [x] Quality: 3 new tests: planned sites (house, buildings, beds, orchard, paths) never overlap (caught a duplicate path tile, fixed: path now 4 down + 6 west + 6 east, fish 29.1/29.4/29.0%), truncated/corrupt saves never panic, same seed = identical world
+- [ ] Fish cap 6 -> 4 when not saving: tried, fish 30% -> 23% but wander 4% -> 8-9% (idle time just moves), reverted
+- [x] Visuals/HUD: pond ripples (more in rain, none when frozen), birds crossing the sky on clear days, HUD shows paved path count Yol n/16 (render-only, not verified on a display; binary 1,021,272 -> 1,025,440 B incl. path sprite)
+- [x] Flower garden gives sleep bonus up to +20% (scaled by beds laid, GARDEN_BOOST), test; sleep vs previous step 23.3/23.5/24.0% (late-game only, effect small, kept: gives the garden a purpose)
+- [x] Visuals: a dog companion (new sprite) trots after the farmer, waits at the door while they sleep (render-only, not part of the sim or save, not verified on a display)
+- [x] Visuals: farmer carries a warm lantern glow at night once the lantern stands; fading footprints in winter snow (render-only, not verified on a display)
+- [x] Analyzer prints a late-game (day 31+) time-use line; stockpile cap for wood/stone 12 -> 20 (more path/bed/orchard material): wander 3.6/4.5/4.6% -> 2.9/4.3/3.1% (seeds 7/1/42), no new findings
+
+## Next (auto run 2026-12-09, second pass)
+- [x] Golden fish: from fishing level 3, 1 cast in 20 lands a golden fish worth 12 coins; counted and saved (extension field 12, old saves load). 60-day sims: 12/12/22 catches, no new analyzer findings (fish time 30.2/29.0/30.8% -> 30.6/29.3/31.4%)
+- [x] Perf: decide() scores into a fixed array and reuses the HUD score Vec (no per-decision allocations); 3-seed analyzer output byte-identical, binary 1028504 -> 1028568 bytes (neutral)
+- [ ] Cellar building (day 21+, fish/apples keep 10 overnight instead of 4): reverted. It cut fishing 30% -> 24% but wander rose 3% -> 7% (late game 13-16%) because the fish stock stays full and the spare-time filler vanishes, even with a higher fish cap. Needs a new use for stored fish (cooking, trading) first
+- [x] Quality: HUD drawing moved out of the 450-line main() into draw_hud() (render-only, no behaviour change, builds without warnings)
+- [x] Visuals: soft cloud shadows drift over the ground on sunny days (render-only, builds clean, not visually verified on a display)
+- [x] Fix + test: the low-food boost (+0.3) revived blocked actions (winter planting without a greenhouse, fishing in a storm or in the dark); it now only boosts actions that already score > 0. New test basic_priorities_hold also covers eat/sleep priorities. 3-seed analyzer output byte-identical
+- [x] Survival pressure: awake energy drains 1.25x in rain or snow (new test). Seeds 7/1/42 sleep 22.7/23.8/23.1% -> 24.3/24.7/24.2%, wander unchanged (2.0/3.4/3.2 -> 1.9/3.3/3.6%), no findings, no faints
+- [x] HUD readability: need bars get quarter ticks and a pulsing red outline below 25 (render-only, builds clean, not visually verified)
+- [x] Visuals: floating z's rise from the house while the farmer sleeps (render-only, same caveat)
+- [x] Quality: doc comments of COLD_HOUSE_REST / CROW_DAY were swapped; fixed
+
+## Next (auto run 2026-12-09, fifth session)
+- [x] Harvest festival on the last autumn day (day 21 of each year): prize 5 + stock/10 coins if the farmer ever harvested; no save change; test. Analyzer output on seeds 7/1/42 identical (coins only matter during coin goals)
+- [x] Heat wave: ~1 in 4 summer days (from the day number, no rng, no save change) drains awake energy 1.2x (1.1x once the well stands); HUD/visual tint. Fish 30.1/30.4/28.5% -> 29.3/29.5/~28%, sleep 24.3/24.7/24.2% -> 25.2/25.0/23.6%, wander 1.9/3.3/3.6% -> 3.1/3.4/4.0%, no findings, no faints
+- [x] Quality: clippy clean (manual is_multiple_of)
+- [x] Visuals/HUD: heat haze veil on heat-wave days, confetti all day at the harvest festival, HUD tag SICAK DALGASI / HASAT SENLIGI (render-only, compile-checked, not verified on a display; binary 1,029,608 -> 1,031,272 B)
+- [x] Storm damage: each storm day flattens one growing crop (`storm_losses`, test); seed 42 min food 26/42/49/54 -> 26/41/37/51 (autumn dips as storms hit), no findings, no faints. Not saved (counter only)
+- [x] Perf/quality: crow raids and storms share crop_count()/flatten_crop() (no per-night Vec of crop indices, duplicate code removed); 3-seed analyzer output byte-identical
+- [x] Visuals: rain splash rings on the ground (more in storms) and snow caps on the house, coop and market roofs in winter (render-only, compile-checked, not verified on a display)
+- [x] Flagpole: fifth and last coin goal (250 coins, 6 wood, 4 stone, after steel tools): a waving flag on the roof, HUD goal `bayrak`, saved as extension field 13 (old saves load); test. The longer coin goal keeps the market busy: fish 30.1/30.4/28.5% -> 26.9/27.8/28.2%, wander 1.9/3.3/3.6% -> 3.2/3.3/2.8%; it pushed farming XP to the old cap by day 20, so skill cap 8 -> 10 (analyzer follows). No findings, no faints
+
+## Next (auto run 2026-12-09, sixth session)
+- [x] Quality: tests for pure helpers (fish_price, level, skill_speed, season_of, upgrade_cost) and the field-goal larder cap (2 new tests, no behaviour change)
+- [x] Weathervane: sixth and last coin goal (400 coins, 8 wood, 6 stone) after the flag; a swinging cock on the roof, HUD goal `yelkovan`, saved as extension field 14 (old saves load); tests updated. Wander 3.2/3.3/2.8% -> 1.0/2.3/~2%, fish 26.9/27.8/28.2% -> 27.5/27.2/27.2%, no findings, no faints (render-only part not verified on a display)
+- [x] Visuals/quality: the farmer bobs while working (dig, plant, harvest, chop, mine, fish, garden, build); removed a duplicated `prints.retain` line in main.rs (render-only, builds clean, not verified on a display)
+- [x] Size: release opt-level "z" -> "s": binary 1,032,936 -> 957,584 B (-7.3%), tests 0.28s -> 0.24s, same behaviour
+- [x] HUD: gold progress bar (coins / price of the next coin goal) beside the day clock once all buildings stand (render-only, builds clean, not verified on a display)
+- [ ] Drought (heat-wave days slow crops 0.8x without a well): tried, 3-seed analyzer output byte-identical (the well stands before the first summer heat wave matters), reverted
+- [x] Visuals: shooting stars streak across clear night skies (render-only, clippy and build clean, not verified on a display)
+- [x] Visuals: work debris (dirt, wood chips, stone dust, water drops) flies from the target tile while the farmer works (render-only, clippy clean, not verified on a display)
+- [x] Quality: test for fishing rules (no night fishing without a lantern, lantern allows it, full basket stops it)
+
+## Next (auto run 2026-12-09, seventh session)
+- [x] Visuals: a rainbow arches over the field when the sun returns after rain (fades over 0.3 day), a snowman stands by the house all winter (render-only, clippy clean, not verified on a display)
+- [x] Quality: test that 60 days of daily CSV rows keep the header width, needs inside 0..=100 and action time ~1 day (no behaviour change)
+- [x] Flower festival on the last spring day (day 7 of each year): 3 + beds/3 coins if any flower bed is laid; HUD tag CICEK SENLIGI; test. 3-seed CSV byte-identical (no beds laid by day 7/35 in the 60-day sims, matters only from year 2 on)
+- [ ] Garden/orchard sapling priority 0.1 -> 0.25 (above fishing 0.2): tried, garden starts earlier but wander 1.0/2.3/1.3% -> 2.6/3.6/~2% for ~1% less fishing, reverted. Finding: seed 7 lays no flower bed until day ~38 because fishing (0.2) beats garden (0.1) and chop (0.12); fish basket is what lets goal work run
+- [ ] Fish cap 6 -> 2 while garden/path/sapling work waits: tried, fish 27.5/27.2/27.2% -> 22.4/21.8/22.0% but wander 1.0/2.3/1.3% -> 4.1/6.1/3.8% (late game 8-12%), reverted. Fishing is the only filler; lowering it only moves time to wander. Needs a new productive late-game sink (not just a lower fish priority)
+- [ ] Wind chime as 7th coin goal (600 coins, 10 wood, 8 stone): tried; wander 1.0/2.3/1.3% -> 0.0/1.1/0.6% but fish stays ~35% late, forage 15 -> 22%, garden/orchard slower (no beds by day 45 in the save test) and a new analyzer finding (farming skill capped early); reverted
+- [x] Visuals: slanting sunbeams on clear mornings (spring-autumn, fade in/out around phase 0.33; render-only, clippy clean, not verified on a display)
+- [x] HUD: day banner "Gun N - season" fades in and out over the world at each new day (only at speed 1x/4x, render-only, clippy clean, not verified on a display)
+- [x] Quality: test that over a year on two seeds the farmer and every task target stay on the map and needs stay finite and in 0..=100 (no behaviour change)
+- [x] Quality: sprite sheet moved from main() into sprites::sheet() and a test checks every sprite row is 16 chars wide and uses only palette colours (the 16-char rule was unenforced). No behaviour change
+- [x] Visuals: lily pads (summer blossoms) float on the pond and a fish leaps every 9 s by day, spring to autumn (render-only, clippy clean, not verified on a display)
+- [x] Visuals: the farmer holds a small red umbrella outdoors in rain and storms while walking (render-only, clippy clean, not verified on a display)

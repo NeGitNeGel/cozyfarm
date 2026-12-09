@@ -9,7 +9,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander"]
+ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard"]
 
 
 def load(path):
@@ -40,10 +40,20 @@ def main():
     tot = Counter()
     for r in rows:
         for a in ACTS:
-            tot[a] += r[f"t_{a}"]
+            tot[a] += r.get(f"t_{a}", 0)
     total = sum(tot.values()) or 1
     for a, t in tot.most_common():
         print(f"  {a:<8} {100 * t / total:5.1f}%")
+
+    late = rows[30:]
+    if late:
+        lt = Counter()
+        for r in late:
+            for a in ACTS:
+                lt[a] += r.get(f"t_{a}", 0)
+        ltotal = sum(lt.values()) or 1
+        top = ", ".join(f"{a} {100 * t / ltotal:.0f}%" for a, t in lt.most_common(4))
+        print(f"\n## Late game (day 31+, {len(late)} days): {top}")
 
     print("\n## By season")
     by = defaultdict(list)
@@ -54,7 +64,7 @@ def main():
         harvest = sum(r["harvested_today"] for r in rs) / n
         rot = sum(r["rotted_today"] for r in rs) / n
         minf = min(r["min_food"] for r in rs)
-        stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"]
+        stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"] + rs[-1].get("fish", 0)
         print(f"  {season:<9} days={n:<3} harvest/day={harvest:5.1f} rot/day={rot:4.1f} min_food={minf:3.0f} end_stock={stock:.0f}")
 
     print("\n## Findings")
@@ -65,7 +75,7 @@ def main():
     if rot_total / harv_total > 0.1:
         findings.append(f"Rot is high: {rot_total:.0f} rotted vs {harv_total:.0f} harvested "
                         f"({100 * rot_total / harv_total:.0f}%). Field grows faster than the farmer can harvest.")
-    stock = last["carrots"] + last["potatoes"] + last["eggs"]
+    stock = last["carrots"] + last["potatoes"] + last["eggs"] + last.get("fish", 0)
     if stock > 100:
         findings.append(f"Economy too easy: {stock:.0f} food items stored at the end. Survival pressure is gone.")
     if min(r["min_food"] for r in rows) < 10:
@@ -76,10 +86,15 @@ def main():
         findings.append(f"Idle wandering is {100 * tot['wander'] / total:.0f}% of the time: the AI runs out of useful work.")
     if 100 * tot["sleep"] / total > 45:
         findings.append(f"Sleeping takes {100 * tot['sleep'] / total:.0f}% of the time.")
-    done_day = next((r["day"] for r in rows if r["buildings"] >= 4), None)
-    if done_day:
-        findings.append(f"All buildings finished by day {done_day:.0f}; after that there are no long-term goals.")
-    if last["farm_lvl"] >= 5 and rows[len(rows) // 3]["farm_lvl"] >= 5:
+    done_day = next((r["day"] for r in rows if r["buildings"] >= 10 and r.get("house", 3) >= 3), None)
+    late = rows[-14:]
+    late_goal_time = sum(r.get("t_orchard", 0) + r.get("t_garden", 0) + r.get("t_build", 0) + r.get("t_upgrade", 0) for r in late)
+    if done_day and late_goal_time == 0:
+        findings.append(f"All buildings finished by day {done_day:.0f}; the last 14 days had no goal work (orchard, garden, building).")
+    top, top_t = tot.most_common(1)[0]
+    if top not in ("sleep",) and 100 * top_t / total > 35:
+        findings.append(f"One activity ({top}) takes {100 * top_t / total:.0f}% of the time: the day lacks variety.")
+    if last["farm_lvl"] >= 10 and rows[len(rows) // 3]["farm_lvl"] >= 10:
         findings.append("Farming skill maxes out in the first third of the run; progression ends early.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
