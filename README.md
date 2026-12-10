@@ -25,6 +25,7 @@ ne ekeceğine, ne zaman uyuyacağına, ne inşa edeceğine o karar verir. Sen sa
 | D | Günlük |
 | S | Hemen kaydet (oyun her gün kendiliğinden kaydeder) |
 | F / F11 | Tam ekran |
+| ↑ / ↓ (ya da paneldeki ok) | Üst paneli gizle / aç |
 | + / - veya fare tekerleği | Yakınlaştır / uzaklaştır |
 | C | Kamera turu: kamera araziyi dolaşır (çiftçi uyurken kendiliğinden de) |
 | Esc | Çık (masaüstü) |

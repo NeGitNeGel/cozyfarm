@@ -214,6 +214,23 @@ fn bld_pic(b: Building) -> Option<usize> {
     }
 }
 
+/// The arrow tab that opens and hides the top panel: centred just under the panel's visible edge, big enough
+/// for a thumb.
+fn hud_tab(hud_h: f32) -> Rect {
+    let (w, h) = (56.0, 26.0);
+    Rect::new((screen_width() - w) / 2.0, hud_h, w, h)
+}
+
+/// Draws the tab: a down arrow when the panel is hidden (tap to open), an up arrow when it is shown (tap to hide).
+fn draw_hud_tab(r: Rect, open: bool) {
+    draw_rectangle(r.x, r.y, r.w, r.h, Color::from_rgba(40, 30, 35, 220));
+    draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::from_rgba(150, 120, 110, 255));
+    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let c = Color::from_rgba(240, 220, 170, 255);
+    if open { draw_triangle(vec2(cx - 9.0, cy + 4.0), vec2(cx + 9.0, cy + 4.0), vec2(cx, cy - 5.0), c); }
+    else { draw_triangle(vec2(cx - 9.0, cy - 4.0), vec2(cx + 9.0, cy - 4.0), vec2(cx, cy + 5.0), c); }
+}
+
 /// The tool the farmer holds for a job (an index into `sprites_life::tool`).
 fn tool_for(act: Act) -> Option<usize> {
     use sprites_life as l;
@@ -429,7 +446,8 @@ async fn main() {
     let mut saved_day = world.day();
     let mut show_diary = false;
     let mut welcome = first_visit && !opts.quiet;
-    let mut hud_hidden = false; // full screen: the top panel is hidden until the next tap
+    let mut hud_open = true; // the top panel: the arrow tab (or the up/down keys) slides it away and back
+    let mut hud_slide = 1.0f32; // 1 shown .. 0 hidden above the screen, eased towards hud_open
     let mut speed = opts.speed.filter(|s| *s > 0).map_or(1.0, |s| s as f32);
     let mut paused = opts.speed == Some(0);
     let mut acc = 0.0f32;
@@ -460,31 +478,34 @@ async fn main() {
         if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
             fullscreen = !fullscreen;
             set_fullscreen(fullscreen);
-            hud_hidden = fullscreen;
         }
+        if is_key_pressed(KeyCode::Up) { hud_open = false; }
+        if is_key_pressed(KeyCode::Down) { hud_open = true; }
         if is_key_pressed(KeyCode::Escape) { break; }
         // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
         // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
         let max_ui = if screen_height() >= 900.0 { 1.3 } else { 1.0 };
         let ui = (screen_width() / HUD_W).clamp(0.5, max_ui);
         // whole screen pixels, so the map never starts half a pixel down (that drew lines between tile rows on phones)
-        let hud_h = if hud_hidden { 0.0 } else { (HUD_H * ui).round() };
+        hud_slide += ((if hud_open { 1.0 } else { 0.0 }) - hud_slide) * (1.0 - (-get_frame_time() * 12.0).exp());
+        if (hud_slide - if hud_open { 1.0 } else { 0.0 }).abs() < 0.002 { hud_slide = if hud_open { 1.0 } else { 0.0 }; }
+        // the map starts under the panel's visible part, on a whole pixel
+        let hud_h = (HUD_H * ui * hud_slide).round();
+        let tab = hud_tab(hud_h);
         let asking = feedback::available() && feedback::consent() == 0;
         if asking {
             // the consent card below takes this tap
         } else if welcome && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some()) {
             welcome = false;
-        } else if hud_hidden && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some_and(|k| k != KeyCode::F && k != KeyCode::F11)) {
-            // full screen hides the top panel; any tap or key brings it back (and does nothing else)
-            hud_hidden = false;
-        } else if is_mouse_button_pressed(MouseButton::Left) {
+        } else if is_mouse_button_pressed(MouseButton::Left) && tab.contains(mouse_position().into()) {
+            hud_open = !hud_open;
+        } else if is_mouse_button_pressed(MouseButton::Left) && hud_open {
             let (mx, my) = mouse_position();
             match button_at(mx / ui, my / ui) {
                 Some(i @ 0..=3) => { speed = [1., 4., 16., 64.][i]; paused = false; }
                 Some(4) => paused = !paused,
                 Some(5) => show_diary = !show_diary,
-                // full screen (where the browser has it; iPhone does not) and the top panel hides until the next tap
-                Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); hud_hidden = fullscreen; }
+                Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
                 _ => {}
             }
         }
@@ -492,7 +513,7 @@ async fn main() {
         if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) || mouse_wheel().1 > 0.0 { zoom += 1; }
         if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) || mouse_wheel().1 < 0.0 { zoom -= 1; }
         // Largest whole-number pixel scale that still shows about 14 tiles of height, then the player's zoom.
-        let auto = ((screen_height() - hud_h) / (14.0 * TILE as f32)).floor().max(2.0) as i32;
+        let auto = ((screen_height() - if hud_open { HUD_H * ui } else { 0.0 }) / (14.0 * TILE as f32)).floor().max(2.0) as i32;
         zoom = zoom.clamp(1 - auto, 8 - auto);
         let scale = (auto + zoom) as f32;
         let ts = TILE as f32 * scale;
@@ -1730,7 +1751,8 @@ async fn main() {
         let icon = |i: usize, x: f32, y: f32, size: f32| {
             draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(art.rects[S_LIFE + sprites_life::ICON + i]), dest_size: Some(vec2(size, size)), ..Default::default() });
         };
-        if !hud_hidden { draw_hud(&world, speed, paused, active, ui, &icon); }
+        if hud_slide > 0.0 { draw_hud(&world, speed, paused, active, ui, HUD_H * (1.0 - hud_slide), &icon); }
+        draw_hud_tab(tab, hud_open);
         // a banner fades in and out over the world at the start of every day
         if banner.0 != world.day() { banner = (world.day(), get_time()); }
         let shown = (get_time() - banner.1) as f32;

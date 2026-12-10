@@ -27,6 +27,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   `Obj::Building` shows construction while the farmer builds; festival stalls/revellers/bunting in the village;
   camera tour (`tour_points`, key C). New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
 - `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
+  The top panel collapses: `hud_open` (Up/Down keys or the arrow tab `hud_tab`) eases `hud_slide`; `draw_hud` takes the slide offset.
   `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
 - `web/index.html` overrides miniquad's `sapp_set_fullscreen` with a version that never throws (iPhone has no
   Fullscreen API; the old TypeError froze the game).
