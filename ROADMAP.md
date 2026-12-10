@@ -33,6 +33,7 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
   so the game now writes proper Turkish (Gün, Yıl, Çiftçilik, şenlik...). One fixed texture, no more WebGL font-atlas growth.
   Test: every label, log line and diary entry uses only letters the font has; `lower_tr` for Turkish lower case. Checked in 23 web screenshots
 - [x] 4.2 HUD polish: coin bar moved right of the memory line (they overlapped)
+- [x] 4.3 Visual review at 1920x1080/1366x768: HUD scales up to 1.3x on screens 900+ px tall (text was tiny); web footer note readable (shadow, Turkish letters, no click capture)
 - [x] 5.1 Split modules: sim.rs -> sim/{mod, ai, actions, diary, save, tests}.rs; main.rs -> main, hud, font. No behaviour change (107 tests)
 - [x] 5.2 Save keeps the task in hand (extension fields 23-25), so a loaded farmer carries on mid-job. Extension list kept instead of a new
   tagged v2 format: it already lets old saves load and new fields append
