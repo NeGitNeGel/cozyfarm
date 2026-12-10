@@ -21,13 +21,17 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
 - Ekinler daha çok evreden geçiyor: tohum, filiz, fide, yapraklı, olgun; fazla bekleyen ekinin yaprakları sararıyor.
 - Yolun sonunda bir köy var: evler, kuyu, tabela. Köylüler gündüz yoldan pazara yürüyüp geri dönüyor.
 - Yaban hayatı: çayırda tavşanlar, orman kenarında otlayan geyikler, suda ördekler, gece tilki. Çiftçiden ve köpekten kaçıyorlar.
-- Rüzgâr: esintiyle ağaçlar dalga dalga sallanıyor, fırtınada daha çok; duman, değirmen, bayrak, yağmur ve yapraklar rüzgârla gidiyor.
+- Rüzgâr: esintiyle ağaçların tepesi dalga dalga eğiliyor (gövde yerinde kalıyor, her ağaç için ayrı çizilmiş kareler), fırtınada daha çok; duman, değirmen, bayrak, yağmur ve yapraklar rüzgârla gidiyor.
 - Kıyıdaki ağaçlar, kayalar ve binalar suya yansıyor, yansıma dalgalanıyor.
 - Şenlik günlerinde köy meydanında tezgâhlar, kuyunun çevresinde dans eden köylüler ve geceleri yanan bayrak süsleri var.
 - Kamera turu: C tuşuyla (ve çiftçi uyurken kendiliğinden) kamera çiftliği, gölü, ormanı, tepeyi, köprüyü ve köyü dolaşıyor.
 - İnşaat evreleri: çiftçi bina yaparken iskele içinde bina yerden yükseliyor.
 - Üst paneldeki erzak sayıları artık küçük simgelerle gösteriliyor.
 - Kar kışın ilk gününde yavaş yavaş yağıp yerleşiyor, ilkbaharın ilk gününde eriyor; göl de onunla donup çözülüyor.
+
+### Düzeltildi
+- Telefonda "Tam ekran" düğmesi oyunu donduruyordu (iPhone'da tam ekran yok, hata oyun döngüsünü durduruyordu). Artık tam ekran
+  olmayan tarayıcıda düğme hiçbir şey yapmıyor, oyun akmaya devam ediyor.
 
 ### Değişti
 - Kayıt biçimi CFS2: harita boyutunu ve tohumu saklıyor, sıkıştırılmış. Eski kayıtlar yeni haritanın ortasına taşınarak yüklenir;

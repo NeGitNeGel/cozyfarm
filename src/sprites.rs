@@ -589,6 +589,12 @@ pub fn sheet() -> Vec<Vec<String>> {
     all.push(g::flowers(0)); all.push(g::flowers(1));
     all.extend(crate::sprites_bld::all());
     all.extend(crate::sprites_life::all());
+    // wind sway frames (crown moves, trunk stays): every tree, then the apple trees and the scarecrow
+    let still: Vec<Vec<String>> = (0..g::TREE_KINDS).flat_map(|k| (0..g::TREE_VARIANTS).map(move |v| g::tree(k, v as u32))).collect();
+    for t in &still { for off in g::SWAYS { all.push(g::sway(t, off)); } }
+    for t in [&APPLE_TREE, &APPLE_RIPE] { let t: Vec<String> = t.iter().map(|r| r.to_string()).collect(); for off in g::SWAYS { all.push(g::sway(&t, off)); } }
+    let sc: Vec<String> = SCARECROW.iter().map(|r| r.to_string()).collect();
+    for off in g::SWAYS { all.push(g::sway_with(&sc, off, b"w")); }
     all
 }
 
