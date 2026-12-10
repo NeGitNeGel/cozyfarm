@@ -5,8 +5,41 @@ finish it fully (code + tests), then check it off here.
 
 ## Vision
 - Tiny, system-friendly: single binary, all art as text grids in `src/sprites.rs`, no asset files.
-- Utility AI in `src/sim.rs` makes every decision; rendering in `src/main.rs` only draws.
+- Utility AI in `src/sim/` makes every decision; rendering in `src/main.rs` only draws.
 - Cozy 16x16 pixel art, one shared palette.
+
+## Development plan (2026-12-09), phases 0-6
+The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers below follow it.
+- [x] 0.1 PR #5 merged; 0.2-0.3 CI runs tests, clippy -D warnings, wasm build, 1.1 MB size budget and 3-seed telemetry on every PR
+- [x] 0.4-0.5 `tools/shots.js` screenshots 23 moments of the web build; fixed: WebGL "deleted texture" spam (sleeping z's grew the font atlas every frame), HUD overlaps (scores/log/coin bar/minimap)
+- [x] 1.1 Browser save (localStorage); 1.2 clickable/touch HUD buttons; 1.3 welcome card; 1.4 HUD scales on narrow screens; 1.5 URL options (?seed=&day=&phase=&weather=&speed=&new=&quiet=); 1.7 page meta + favicon
+- [ ] 1.6 Feedback form: needs a Google Form from the owner (FORM_URL / ENTRY in web/index.html)
+- [x] 2.1 Kitchen (from house level 1): fish+potato stew, apple+honey pie, egg+carrot pastry; meals keep, fill 60, sell 12
+- [x] 2.3 Village orders every third day from day 10 (6+day/3 crops, max 24, 5 days, 3-4 coins each); open orders raise the larder and field goals
+- [x] 2.7 Decor coin goals after the weathervane: bench, birdhouse, fountain, statue (500/650/800/1000 coins), new sprites
+- [x] 2.9 Ripe crops only age by day (rot was mostly overnight): rot 9/27 -> 0/0 (seeds 7/42)
+- [x] 2.10 Analyzer: variety score, coin-goal days, orders/meals/decor, finding for idle coins and for a year-2 stall
+  - Result (seeds 7/1/42, 60 days): year-2 harvest/day 0.6/0.8/0.5 -> 21.4/24.5/21.8; last coin goal day 21 -> 50/51/48;
+    late-game fish 24% -> 8-12%, forage 17% -> <5%; min food 23 -> 14 (no faints); old baseline now flags "228 coins unspent"
+- [x] 2.6 Barn (day 29, 16 wood, 12 stone) east of the coop; its cow adds a cheese to the kitchen every other day outside winter (new sprites, tile 23)
+- [x] Endless coin sink after the statue: gifts of 300 coins to the village square (`donations`, HUD goal, save field 21).
+  Seeds 7/1/42: no findings (the idle-coin finding was back with the barn alone: 161/209 coins idle after day 49); goals now reached every 3-4 days to day 60
+- [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.8 evening crafts
+- [x] 3.1 Character: each seed gives two of five traits (caliskan, uykucu, balikci, bahcivan, tutumlu) that lean a few weights; HUD memory line, save field 22. Fish weight +0.06 for anglers (test: more fishing XP over 30 days on 3 seeds)
+- [x] 3.4 Richer diary: the day's notable moments (orders, goals, storms, foxes) and a trait-coloured closing line
+- [x] 3.5 Year summary on the first day banner and in the diary (harvest, orders, goals, coins).
+  Seeds 7/1/42 (60 days): no findings, no faints, year-2 harvest/day 24.4/23.1/24.5, late fish 2-13% (angler seed 1 highest)
+- [x] 4.1 Pixel font with Turkish letters (`sprites::FONT`, 5x11 glyphs, proportional): replaces macroquad's font in every HUD text,
+  so the game now writes proper Turkish (Gün, Yıl, Çiftçilik, şenlik...). One fixed texture, no more WebGL font-atlas growth.
+  Test: every label, log line and diary entry uses only letters the font has; `lower_tr` for Turkish lower case. Checked in 23 web screenshots
+- [x] 4.2 HUD polish: coin bar moved right of the memory line (they overlapped)
+- [x] 4.3 Visual review at 1920x1080/1366x768: HUD scales up to 1.3x on screens 900+ px tall (text was tiny); web footer note readable (shadow, Turkish letters, no click capture)
+- [x] 5.1 Split modules: sim.rs -> sim/{mod, ai, actions, diary, save, tests}.rs; main.rs -> main, hud, font. No behaviour change (107 tests)
+- [x] 5.2 Save keeps the task in hand (extension fields 23-25), so a loaded farmer carries on mid-job. Extension list kept instead of a new
+  tagged v2 format: it already lets old saves load and new fields append
+- [ ] 5.3 Tuning struct: left as consts; worth it only once balance values need changing without a rebuild
+- [x] 6.1 Release workflow: a `v*` tag builds Linux, Windows and web packages and publishes a GitHub release with the CHANGELOG section
+- [x] 6.2 README (Turkish: what it is, play link, keys, start options, build, workflow) and CHANGELOG; version 0.2.0
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
@@ -89,7 +122,7 @@ finish it fully (code + tests), then check it off here.
 - [x] Visuals/HUD: house windows light up at night; HUD shows '(soba sonuk!)' next to wood in winter at 0 wood (render-only, not verified on a display)
 - [x] Perf: scan() compares squared distances (no sqrt per tile); output identical on 3 seeds, 60-day sim 0.08-0.09s before and after (no measurable change, kept: simpler arithmetic)
 - [ ] Pond stock (10 fish restocked at dawn, empty pond = no fishing): tried, fish share 30.2/30.0/30.2% -> 29.6/30.0/29.4% and wander 3.6/4.5/4.6% -> 3.3/5.6/4.3%: too small a gain for a save-format change, reverted. Fish stays the late-game idle sink; real fix is more late-game goals (second field)
-- [x] Quality: test that every action/building/weather label, log line, event and diary entry is ASCII over a 60-day run (enforces the HUD rule)
+- [x] Quality: test that every action/building/weather label, log line, event and diary entry is drawable over a 60-day run (was ASCII-only before the pixel font)
 - [x] Visuals: drifting dawn mist on rainy mornings and in autumn/winter (render-only, not verified on a display; binary now 1,021,272 B)
 
 ## Next (auto run 2026-12-09, third session)
