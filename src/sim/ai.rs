@@ -14,7 +14,7 @@ impl World {
         let night = if night_now { 1.0 } else { 0.0 };
         let winter = self.season() == Season::Winter;
         let storm = self.storm_now();
-        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing, soil, soil2, wheat_growing } = self.scan(ax, ay);
+        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing, soil, soil2, wheat_growing, pumpkin_growing } = self.scan(ax, ay);
         let (need_wood, need_stone) = self.material_need();
         let tools_missing = !a.hoe || !a.axe;
         // Food security: with almost nothing stored, farming jumps the queue.
@@ -44,7 +44,9 @@ impl World {
 
         // The second field: dug once the windmill stands, sown with wheat while the mill's stock is short.
         let dig2 = self.next_field2();
-        let sow_wheat = soil2.filter(|_| a.wheat >= 1 && !winter && a.wheat + wheat_growing as u32 * 2 < WHEAT_GOAL);
+        // In summer a few of its plots go to pumpkins.
+        let sow_pumpkin = self.season() == Season::Summer && a.pumpkin_seeds > 0 && pumpkin_growing < PUMPKIN_PLOTS;
+        let sow_wheat = soil2.filter(|_| sow_pumpkin || (a.wheat >= 1 && !winter && a.wheat + (wheat_growing as u32) < WHEAT_GOAL));
         let main_plant = if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { if stock + growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 };
         let (plant, plant_at) = if main_plant == 0.0 && sow_wheat.is_some() { (0.4, sow_wheat) } else { (main_plant, empty_soil) };
         let main_till = if field < self.field_goal() && (a.seeds as usize) + 1 > soil { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 };
@@ -70,7 +72,7 @@ impl World {
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f, h, ap, m) = self.surplus(); if self.order_ready() { 0.5 } else if self.has(Building::Market) && c + p + e + f + h + ap + m + a.flour.saturating_sub(FLOUR_KEEP) >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h, ap, m) = self.surplus(); if self.order_ready() { 0.5 } else if self.has(Building::Market) && c + p + e + f + h + ap + m + a.flour.saturating_sub(FLOUR_KEEP) + a.pumpkins.saturating_sub(PUMPKIN_KEEP) >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
             // a sapling (one a day at most) beats spare-time fishing and cooking, which are always on offer now
@@ -78,7 +80,7 @@ impl World {
             // Spoiling fish, apples and eggs become meals that keep.
             (Act::Cook, if self.can_cook() { 0.23 } else { 0.0 }, Some(HOUSE)),
             // Grain becomes flour at the windmill (above spare-time fishing).
-            (Act::Mill, if self.can_mill() { 0.26 } else { 0.0 }, Some(Building::Windmill.site())),
+            (Act::Mill, if self.can_mill() { if a.wheat >= WHEAT_PILE { 0.32 } else { 0.26 } } else { 0.0 }, Some(Building::Windmill.site())),
             (Act::Wander, 0.05, Some((HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3))),
         ];
         // Character: a few weights lean one way or the other.

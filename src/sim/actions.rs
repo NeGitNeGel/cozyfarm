@@ -39,7 +39,7 @@ impl World {
         let t = self.tile(task.target.0, task.target.1);
         let succeeded = match task.act {
             Act::Harvest => self.is_ripe(t),
-            Act::Plant => t == Tile::Soil && if in_field2(task.target.0, task.target.1) { self.agent.wheat > 0 } else { self.agent.seeds + self.agent.potato_seeds > 0 },
+            Act::Plant => t == Tile::Soil && if in_field2(task.target.0, task.target.1) { self.agent.wheat + self.agent.pumpkin_seeds > 0 } else { self.agent.seeds + self.agent.potato_seeds > 0 },
             Act::Till => t == Tile::Grass || (t == Tile::Flower && in_field2(task.target.0, task.target.1)),
             Act::Chop => t == Tile::Tree,
             Act::Mine => t == Tile::Rock,
@@ -69,6 +69,9 @@ impl World {
                 } else if a.apples > 0 && a.food >= 40.0 {
                     a.apples -= 1;
                     a.food = (a.food + APPLE_FOOD).min(100.0);
+                } else if a.pumpkins > 0 && a.food < 40.0 {
+                    a.pumpkins -= 1;
+                    a.food = (a.food + PUMPKIN_FOOD * boost).min(100.0);
                 } else if a.carrots + a.potatoes > 0 {
                     let kind = if a.carrots == 0 || (a.potatoes > 0 && a.food < 40.0) { CropKind::Potato } else { CropKind::Carrot };
                     match kind { CropKind::Carrot => a.carrots -= 1, _ => a.potatoes -= 1 }
@@ -82,6 +85,9 @@ impl World {
                 } else if a.apples > 0 {
                     a.apples -= 1;
                     a.food = (a.food + APPLE_FOOD).min(100.0);
+                } else if a.pumpkins > 0 {
+                    a.pumpkins -= 1;
+                    a.food = (a.food + PUMPKIN_FOOD * boost).min(100.0);
                 } else {
                     a.meals -= 1;
                     a.food = (a.food + MEAL_FOOD * boost).min(100.0);
@@ -102,16 +108,26 @@ impl World {
                     CropKind::Carrot => { a.carrots += 1 + extra; a.seeds += bonus; }
                     CropKind::Potato => { a.potatoes += 1 + extra; a.potato_seeds += bonus; }
                     CropKind::Wheat => a.wheat += 2 + extra,
+                    CropKind::Pumpkin => { a.pumpkins += 1; a.pumpkin_seeds += 1 + extra; }
                 }
                 a.harvested += 1;
                 let n = a.harvested;
                 if first_potato { self.say("İlk patatesini hasat etti!"); }
+                if kind == CropKind::Pumpkin && self.pumpkins_in_field() == 0 {
+                    let n = self.agent.pumpkins;
+                    self.say(&format!("Balkabağı hasadı bitti, kilerde {n} balkabağı var."));
+                }
                 if n == 1 { self.say("İlk havucunu hasat etti!"); }
                 else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("{n}. hasat!")); }
             }
-            Act::Plant if t == Tile::Soil && in_field2(task.target.0, task.target.1) => if self.agent.wheat > 0 {
-                self.agent.wheat -= 1;
-                self.set(task.target, Tile::Crop { growth: 0.0, kind: CropKind::Wheat });
+            Act::Plant if t == Tile::Soil && in_field2(task.target.0, task.target.1) => {
+                if self.season() == Season::Summer && self.agent.pumpkin_seeds > 0 && self.pumpkins_in_field() < PUMPKIN_PLOTS {
+                    self.agent.pumpkin_seeds -= 1;
+                    self.set(task.target, Tile::Crop { growth: 0.0, kind: CropKind::Pumpkin });
+                } else if self.agent.wheat > 0 {
+                    self.agent.wheat -= 1;
+                    self.set(task.target, Tile::Crop { growth: 0.0, kind: CropKind::Wheat });
+                }
             }
             Act::Plant if t == Tile::Soil && self.agent.seeds + self.agent.potato_seeds > 0 => {
                 // Potatoes are slow but filling: favoured in autumn to stock up for winter,
@@ -168,17 +184,18 @@ impl World {
                 if self.order_ready() {
                     let o = self.order.take().unwrap();
                     let a = &mut self.agent;
-                    match o.kind { CropKind::Carrot => a.carrots -= o.qty, CropKind::Potato => a.potatoes -= o.qty, CropKind::Wheat => a.wheat -= o.qty }
+                    match o.kind { CropKind::Carrot => a.carrots -= o.qty, CropKind::Potato => a.potatoes -= o.qty, CropKind::Wheat => a.wheat -= o.qty, CropKind::Pumpkin => a.pumpkins -= o.qty }
                     a.coins += o.reward;
                     a.orders_done += 1;
                     self.say(&format!("Köy siparişini teslim etti: {} altın.", o.reward));
                 }
                 let (c, p, e, f, h, ap, m) = self.surplus();
                 let fl = self.agent.flour.saturating_sub(FLOUR_KEEP);
-                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2 + m * MEAL_PRICE + fl * FLOUR_PRICE;
+                let pk = self.agent.pumpkins.saturating_sub(PUMPKIN_KEEP);
+                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2 + m * MEAL_PRICE + fl * FLOUR_PRICE + pk * PUMPKIN_PRICE;
                 let earned = if self.trader_today() { earned * 3 / 2 } else { earned };
                 let a = &mut self.agent;
-                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m; a.flour -= fl;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m; a.flour -= fl; a.pumpkins -= pk;
                 a.coins += earned;
                 if earned >= 10 { self.say(&format!("Pazarda {earned} altın kazandı.")); }
             }

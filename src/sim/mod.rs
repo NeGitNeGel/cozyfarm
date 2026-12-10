@@ -99,13 +99,15 @@ pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato,
     /// Grown on the second field once the windmill stands; its grain is both seed and flour (never eaten raw).
-    Wheat }
+    Wheat,
+    /// Sown on the second field in summer, ripe by autumn; keeps all winter, sells well, wins the festival contest.
+    Pumpkin }
 
 impl CropKind {
     /// Growth speed multiplier before ripening.
-    pub fn speed(self) -> f32 { match self { CropKind::Carrot => 1.0, CropKind::Potato => 0.6, CropKind::Wheat => 0.7 } }
+    pub fn speed(self) -> f32 { match self { CropKind::Carrot => 1.0, CropKind::Potato => 0.6, CropKind::Wheat => 0.7, CropKind::Pumpkin => PUMPKIN_SPEED } }
     /// Food restored when eaten.
-    pub fn food(self) -> f32 { match self { CropKind::Carrot => 40.0, CropKind::Potato => 65.0, CropKind::Wheat => 0.0 } }
+    pub fn food(self) -> f32 { match self { CropKind::Carrot => 40.0, CropKind::Potato => 65.0, CropKind::Wheat => 0.0, CropKind::Pumpkin => PUMPKIN_FOOD } }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -168,8 +170,10 @@ pub const PATH_SPEED: f32 = 1.4;
 /// The second field: six tiles across and three deep south-west of the house, below the dock path. Wheat grows
 /// there (later more), apart from the food field, so the larder's demand-driven planting is untouched.
 pub const FIELD2: (usize, usize, usize, usize) = (HOUSE.0 - 5, HOUSE.1 + 7, 6, 3);
-/// Grain (in the barn plus twice what grows) the farmer wants; below it the second field is sown.
-const WHEAT_GOAL: u32 = 16;
+/// Grain in store plus plots of wheat growing: below it the second field is sown (it fills up when grain allows).
+const WHEAT_GOAL: u32 = 30;
+/// With this much grain in store the mill becomes more urgent than other spare-time work.
+const WHEAT_PILE: u32 = 16;
 /// Flour kept for the kitchen; the rest sells at the market.
 const FLOUR_KEEP: u32 = 2;
 const FLOUR_PRICE: u32 = 4;
@@ -177,6 +181,13 @@ const FLOUR_PRICE: u32 = 4;
 pub const FLOUR_CAP: u32 = 8;
 /// Grain the village gives when the windmill stands and the farmer has none to sow.
 const WHEAT_GIFT: u32 = 3;
+/// Pumpkins grow slowly: sown early in summer they ripen in about a week, around the start of autumn.
+const PUMPKIN_SPEED: f32 = 0.016;
+pub const PUMPKIN_FOOD: f32 = 80.0;
+/// Pumpkins growing on the second field at most (the rest stays wheat), and kept in store before selling.
+const PUMPKIN_PLOTS: usize = 6;
+const PUMPKIN_KEEP: u32 = 4;
+const PUMPKIN_PRICE: u32 = 8;
 
 /// The i-th tile of the second field, row by row.
 pub fn field2_site(i: usize) -> (usize, usize) { (FIELD2.0 + i % FIELD2.2, FIELD2.1 + i / FIELD2.2) }
@@ -373,6 +384,8 @@ pub struct Agent {
     pub wood: u32, pub stone: u32,
     /// Wheat grain (seed for the second field and grist for the mill) and flour ground from it (bakes bread).
     pub wheat: u32, pub flour: u32,
+    /// Pumpkin seeds (from the village each summer, and from every pumpkin) and pumpkins in store (they keep).
+    pub pumpkin_seeds: u32, pub pumpkins: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
     pub farm_xp: f32, pub wood_xp: f32, pub fish_xp: f32, // skills grow with practice
@@ -407,16 +420,16 @@ struct Scan {
     tree: Option<(usize, usize)>, rock: Option<(usize, usize)>, grass: Option<(usize, usize)>,
     field: usize, growing: usize, soil: usize,
     /// The second field: nearest bare soil, and wheat growing there.
-    soil2: Option<(usize, usize)>, wheat_growing: usize,
+    soil2: Option<(usize, usize)>, wheat_growing: usize, pumpkin_growing: usize,
 }
 
 impl Agent {
     /// Everything edible in the pantry.
-    pub fn stock(&self) -> u32 { self.carrots + self.potatoes + self.eggs + self.fish + self.apples + self.meals }
+    pub fn stock(&self) -> u32 { self.carrots + self.potatoes + self.eggs + self.fish + self.apples + self.meals + self.pumpkins }
     /// Coin goals reached so far: house levels, then steel tools, the flag, the weathervane.
     pub fn upgrades(&self) -> u32 { self.house_lvl + self.steel as u32 + self.flag as u32 + self.vane as u32 + self.decor }
     /// How many of a crop are stored.
-    pub fn crop(&self, kind: CropKind) -> u32 { match kind { CropKind::Carrot => self.carrots, CropKind::Potato => self.potatoes, CropKind::Wheat => self.wheat } }
+    pub fn crop(&self, kind: CropKind) -> u32 { match kind { CropKind::Carrot => self.carrots, CropKind::Potato => self.potatoes, CropKind::Wheat => self.wheat, CropKind::Pumpkin => self.pumpkins } }
 }
 
 /// Highest skill level; the climb past 5 is slow so progression lasts the whole run.
@@ -495,7 +508,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2 };
@@ -576,7 +589,7 @@ impl World {
             for x in 0..MAP_W {
                 let t = self.tile(x, y);
                 let slot = match t {
-                    Tile::Crop { kind, .. } if in_field2(x, y) => { sc.wheat_growing += (kind == CropKind::Wheat) as usize; if self.is_ripe(t) { Some(0) } else { None } }
+                    Tile::Crop { kind, .. } if in_field2(x, y) => { sc.wheat_growing += (kind == CropKind::Wheat) as usize; sc.pumpkin_growing += (kind == CropKind::Pumpkin) as usize; if self.is_ripe(t) { Some(0) } else { None } }
                     Tile::Soil if in_field2(x, y) => Some(6),
                     Tile::Crop { .. } => { sc.field += 1; sc.growing += 1; if self.is_ripe(t) { Some(0) } else { None } }
                     Tile::Soil => { sc.field += 1; sc.soil += 1; Some(1) }
@@ -715,8 +728,10 @@ impl World {
     }
 
     /// Wheat on the second field, ripe or not.
-    fn wheat_in_field(&self) -> usize {
-        (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(self.tile(x, y), Tile::Crop { kind: CropKind::Wheat, .. })).count()
+    fn wheat_in_field(&self) -> usize { self.in_field2_count(CropKind::Wheat) }
+    fn pumpkins_in_field(&self) -> usize { self.in_field2_count(CropKind::Pumpkin) }
+    fn in_field2_count(&self, k: CropKind) -> usize {
+        (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(self.tile(x, y), Tile::Crop { kind, .. } if kind == k)).count()
     }
 
     /// The mill has grain to grind (one grain is kept back for sowing) and room for the flour.
@@ -882,6 +897,12 @@ impl World {
             let prize = 5 + self.agent.stock() / 10;
             self.agent.coins += prize;
             self.say(&format!("Hasat şenliğinde {prize} altın ödül aldı."));
+            // and the biggest pumpkin contest: the more pumpkins to choose from, the better the prize
+            if self.agent.pumpkins > 0 {
+                let prize = 4 + 2 * self.agent.pumpkins.min(6);
+                self.agent.coins += prize;
+                self.say(&format!("Balkabağı yarışmasında {prize} altın kazandı."));
+            }
         }
         // Flower festival on the last day of spring: every flower bed laid out earns a little.
         if self.flower_festival_today() && self.agent.beds > 0 {
@@ -916,6 +937,11 @@ impl World {
             if self.agent.wood > 0 { self.agent.wood -= 1; } else { self.say("Odun bitti, ev soğuk."); }
         }
         // With the windmill standing and no grain to sow, the village brings a sack of seed wheat.
+        // First day of summer: a neighbour brings pumpkin seeds to a farmer who has none (the second field must be dug).
+        if self.season() == Season::Summer && (self.day() - 1).is_multiple_of(SEASON_DAYS) && self.agent.pumpkin_seeds == 0 && self.has(Building::Windmill) {
+            self.agent.pumpkin_seeds = 3;
+            self.say("Bir komşu üç balkabağı tohumu getirdi.");
+        }
         if self.has(Building::Windmill) && self.agent.wheat + self.agent.flour == 0 && self.wheat_in_field() == 0 {
             self.agent.wheat = WHEAT_GIFT;
             self.say("Köylüler değirmen için bir kese buğday tohumu getirdi.");

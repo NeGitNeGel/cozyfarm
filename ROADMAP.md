@@ -27,9 +27,13 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 2.4 Wheat + flour: once the windmill stands the farmer digs a second field (6x3, below the dock path, `FIELD2`; not counted in the
   food field) and sows wheat there (the village gives 3 grains when he has none); Mill at the windmill turns 2 grain into 1 flour,
   the kitchen bakes bread from flour, spare flour sells (4 coins). Save fields 27-28, CSV t_mill/wheat/flour.
-  Seeds 7/1/42, 120 days, late game (day 31+): fish share of awake time 7.0/32.2/7.9% -> 2.4/8.0/2.0%, mill 5.9/7.6/6.8%,
-  sleep 37.2/32.7/35.5% -> 38.5/38.9/35.2%, year-2 harvest/day 24.5/24.3/25.8 -> 26.1/27.7/26.7, no faints, same findings
-- [ ] 2.5 autumn pumpkins, 2.8 evening crafts
+- [x] 2.5 Pumpkins: a neighbour brings 3 seeds on the first day of summer; up to 6 plots of the second field go to pumpkins, which
+  ripen in ~5 days, keep all winter (80 food, eaten when hungry), sell beyond 4 for 8 coins and win a contest at the harvest festival
+  (4 + 2 per pumpkin, up to 6). Save fields 29-30. Size: font glyph list instead of a HashMap, non-generic text drawing and a
+  slice-based sprite sheet saved ~8 KB, so the binary stays inside the budget.
+  2.4+2.5, seeds 7/1/42, 120 days, late game (day 31+): fish share of awake time 7.0/32.2/7.9% -> 0.8/5.5/1.7%, mill 9.3/9.5/9.7%,
+  sleep 37.2/32.7/35.5% -> 36.2/40.3/34.6%, year-2 harvest/day 24.5/24.3/25.8 -> 27.8/27.1/29.4, no faints, same findings
+- [ ] 2.8 evening crafts
 - [x] 3.1 Character: each seed gives two of five traits (caliskan, uykucu, balikci, bahcivan, tutumlu) that lean a few weights; HUD memory line, save field 22. Fish weight +0.06 for anglers (test: more fishing XP over 30 days on 3 seeds)
 - [x] 3.4 Richer diary: the day's notable moments (orders, goals, storms, foxes) and a trait-coloured closing line
 - [x] 3.5 Year summary on the first day banner and in the diary (harvest, orders, goals, coins).

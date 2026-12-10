@@ -603,7 +603,7 @@ fn old_saves_without_the_extension_still_load() {
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
-    let old = &bytes[..bytes.len() - (1 + 29 * 4)]; // drop the extension block
+    let old = &bytes[..bytes.len() - (1 + 31 * 4)]; // drop the extension block
     let l = World::load(old).expect("pre-extension save must load");
     assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
     assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1700,10 +1700,10 @@ fn saves_from_before_the_farmyard_move_their_buildings() {
     for b in [Building::Chest, Building::Coop, Building::Well] { w.set(b.old_site(), b.tile()); }
     w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
     let bytes = w.save();
-    let cut = &bytes[..bytes.len() - 3 * 4]; // drop fields 26-28 (the layout, wheat, flour)
+    let cut = &bytes[..bytes.len() - 5 * 4]; // drop fields 26-30 (the layout, wheat, flour, pumpkins)
     let mut old = cut.to_vec();
     let count_at = old.len() - 26 * 4 - 1;
-    assert_eq!(old[count_at], 29);
+    assert_eq!(old[count_at], 31);
     old[count_at] = 26;
     let l = World::load(&old).expect("loads");
     for b in [Building::Chest, Building::Coop, Building::Well] {
@@ -1872,4 +1872,45 @@ fn wheat_and_flour_survive_a_save() {
     assert_eq!((l.agent.wheat, l.agent.flour), (5, 4));
     assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 1.0, kind: CropKind::Wheat });
     assert_eq!(l.field_size(), w.field_size());
+}
+
+#[test]
+fn pumpkins_sown_in_summer_ripen_by_autumn_keep_and_win_the_contest() {
+    let mut w = World::new(7);
+    let (mut sown_day, mut picked_day, mut most) = (0, 0, 0);
+    for _ in 0..50 {
+        run_days(&mut w, 1.0);
+        let mut growing = false;
+        for y in 0..MAP_H { for x in 0..MAP_W { if let Tile::Crop { kind: CropKind::Pumpkin, .. } = w.tile(x, y) {
+            assert!(in_field2(x, y));
+            growing = true;
+        } } }
+        if growing && sown_day == 0 { sown_day = w.day(); }
+        if w.agent.pumpkins > 0 && picked_day == 0 { picked_day = w.day(); }
+        most = most.max(w.agent.pumpkins);
+    }
+    assert!(sown_day > 0 && season_of(sown_day) == Season::Summer, "sown on day {sown_day}");
+    assert!(picked_day >= sown_day + 4, "ripe too fast: sown {sown_day}, picked {picked_day}");
+    assert!(most >= 3, "only {most} pumpkins in store");
+    // stored pumpkins do not spoil overnight, and the harvest festival pays for them
+    let mut w = World::new(7);
+    w.agent.pumpkins = 5; w.agent.harvested = 1;
+    w.time = DAY * (3 * SEASON_DAYS - 2) as f64 + DAY * 0.9;
+    w.last_day = w.day();
+    let before = w.agent.coins;
+    run_days(&mut w, 0.2);
+    assert!(w.festival_today());
+    assert_eq!(w.agent.pumpkins, 5);
+    assert!(w.agent.coins >= before + 4 + 2 * 5, "contest prize missing: {} -> {}", before, w.agent.coins);
+}
+
+#[test]
+fn pumpkins_survive_a_save() {
+    let mut w = World::new(7);
+    w.agent.pumpkins = 3; w.agent.pumpkin_seeds = 2;
+    let p = field2_site(1);
+    w.set(p, Tile::Crop { growth: 0.5, kind: CropKind::Pumpkin });
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.agent.pumpkins, l.agent.pumpkin_seeds), (3, 2));
+    assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 0.5, kind: CropKind::Pumpkin });
 }
