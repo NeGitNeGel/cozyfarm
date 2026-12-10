@@ -241,6 +241,81 @@ fn tool_for(act: Act) -> Option<usize> {
     }
 }
 
+/// How long a caught fish hangs from the rod before it goes in the basket, real seconds.
+const CATCH_SHOW: f64 = 0.9;
+
+/// The fishing animation, render-only: each fishing job is a cast, a wait with the bobber out, and a reel-in over
+/// its last moments; a catch swings a fish up on the line. Timed in real seconds, so it reads at any speed.
+#[derive(Default)]
+struct Fishing {
+    active: bool,
+    left: f32,     // sim seconds of work left last frame (a jump up means a new cast)
+    total: f32,    // real seconds the job lasts at the pace it began
+    cast_at: f64,  // real time the cast starts (held back while a catch is still shown)
+    catches: u32,  // fish + golden fish, to notice a catch
+    caught_at: f64,
+}
+
+/// Where the bobber is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Bobber { Tip, Flying(f32), Water { pull: f32 } }
+
+/// What to draw this frame: the body pose (None = the plain standing picture), the rod's swing, the bobber.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct FishView { pose: Option<usize>, swing: f32, bobber: Bobber }
+
+fn ease(t: f32) -> f32 { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+
+impl Fishing {
+    /// `left`: sim seconds of fishing left while the farmer stands at the pier, else None; `pace`: sim s per real s.
+    fn update(&mut self, left: Option<f32>, catches: u32, pace: f32, now: f64) {
+        if catches > self.catches && (self.active || left.is_some()) { self.caught_at = now; }
+        self.catches = catches;
+        match left {
+            Some(l) => {
+                if !self.active || l > self.left + 0.01 {
+                    self.active = true;
+                    self.total = l / pace.max(1e-3);
+                    self.cast_at = now.max(self.caught_at + CATCH_SHOW);
+                }
+                self.left = l;
+            }
+            None => self.active = false,
+        }
+    }
+    /// Age of the fish on the line, while one is shown.
+    fn catch_age(&self, now: f64) -> Option<f32> {
+        let age = now - self.caught_at;
+        (self.caught_at > 0.0 && (0.0..CATCH_SHOW).contains(&age)).then_some(age as f32)
+    }
+    fn view(&self, now: f64, pace: f32) -> FishView {
+        use sprites_life::{CAST_BACK, CAST_OUT, REEL};
+        let rest = FishView { pose: None, swing: 0.3 + (now as f32 * 1.3).sin() * 0.04, bobber: Bobber::Water { pull: 0.0 } };
+        if !self.active { return rest; }
+        let cast_d = (self.total * 0.25).min(1.1);
+        let reel_d = (self.total * 0.3).min(1.6);
+        let rem = (self.left / pace.max(1e-3)).max(0.0);
+        let u = ((now - self.cast_at) as f32 / cast_d.max(1e-3)).max(-1.0);
+        if u < 0.0 {
+            // a fish is still being shown: hold the rod up
+            return FishView { pose: None, swing: 0.05, bobber: Bobber::Tip };
+        }
+        if rem < reel_d && u >= 1.0 {
+            let v = 1.0 - rem / reel_d.max(1e-3);
+            let t = now as f32;
+            return FishView { pose: Some(REEL + (t * 10.0) as usize % 2), swing: 0.12 + (t * 23.0).sin() * 0.06, bobber: Bobber::Water { pull: ease(v) } };
+        }
+        if u < 0.45 {
+            FishView { pose: Some(CAST_BACK), swing: 0.3 + (-1.25 - 0.3) * ease(u / 0.45), bobber: Bobber::Tip }
+        } else if u < 0.6 {
+            FishView { pose: Some(CAST_OUT), swing: -1.25 + 2.05 * ease((u - 0.45) / 0.15), bobber: Bobber::Tip }
+        } else if u < 1.0 {
+            let w = (u - 0.6) / 0.4;
+            FishView { pose: Some(CAST_OUT), swing: 0.8 - 0.5 * ease(w), bobber: Bobber::Flying(w) }
+        } else { rest }
+    }
+}
+
 /// The villagers' walk from the village square along the road to the farm's market stall, as waypoints in tiles.
 fn villager_route(seed: u32) -> Vec<(f32, f32)> {
     let end = sim::HOME.0 + sim::HOME.2;
@@ -470,6 +545,12 @@ async fn main() {
     let village = sim::terrain::village_spots(world.seed);
     let route = villager_route(world.seed);
     let mut last_pos = (world.agent.x, world.agent.y);
+    // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
+    // position before the last step and after it by how far the clock is towards the next one. Render-only.
+    let mut prev_pos = (world.agent.x, world.agent.y);
+    let mut walk_clock = 0.0f32; // real seconds spent walking, drives the leg frames
+    let mut pier = 0.0f32; // how far the farmer has stepped out on the pier (0 grass .. 1.5 tiles)
+    let mut fishing = Fishing::default();
     let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
     let mut tour = false; // C: the camera tours the land (it also does while the farmer sleeps)
     let tour_pts = tour_points(world.seed);
@@ -529,8 +610,17 @@ async fn main() {
         if !paused {
             vt += (get_frame_time().min(0.1) * speed) as f64;
             acc += get_frame_time().min(0.1) * speed * sim::TIME_SCALE;
-            while acc >= SIM_STEP { world.step(SIM_STEP); acc -= SIM_STEP; }
+            while acc >= SIM_STEP { prev_pos = (world.agent.x, world.agent.y); world.step(SIM_STEP); acc -= SIM_STEP; }
         }
+        // where the farmer is drawn: between the last two sim positions (a faint or a load jumps straight there)
+        let (rx, ry, walking) = {
+            let (cx, cy) = (world.agent.x, world.agent.y);
+            let (dx, dy) = (cx - prev_pos.0, cy - prev_pos.1);
+            let k = (acc / SIM_STEP).clamp(0.0, 1.0);
+            let d = dx.hypot(dy);
+            if d > 3.0 { prev_pos = (cx, cy); (cx, cy, false) } else { (prev_pos.0 + dx * k, prev_pos.1 + dy * k, d > 1e-4) }
+        };
+        if walking && !paused { walk_clock += get_frame_time().min(0.1); }
         // Autosave once per in-game day, and on demand with S.
         if !guest && (world.day() != saved_day || is_key_pressed(KeyCode::S)) {
             saved_day = world.day();
@@ -546,7 +636,7 @@ async fn main() {
         {
             let asleep = matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && world.is_night();
             let touring = tour || asleep;
-            let (gx, gy) = if touring { tour_at(&tour_pts, get_time()) } else { (world.agent.x, world.agent.y) };
+            let (gx, gy) = if touring { tour_at(&tour_pts, get_time()) } else { (rx, ry) };
             let k = 1.0 - (-get_frame_time() * if touring { 0.8 } else { 3.0 }).exp();
             if (gx - cam.0).hypot(gy - cam.1) > 25.0 { cam = (gx, gy); } else { cam.0 += (gx - cam.0) * k; cam.1 += (gy - cam.1) * k; }
         }
@@ -668,8 +758,7 @@ async fn main() {
         }
 
         if winter {
-            let a = &world.agent;
-            if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, vt)); }
+            if walking && prints.last().is_none_or(|p| (p.0 - rx).hypot(p.1 - ry) > 0.5) { prints.push((rx, ry + 0.3, vt)); }
             prints.retain(|p| vt - p.2 < 20.0);
             for p in &prints {
                 draw_rectangle(p.0 * ts - cam_x, p.1 * ts + hud_h - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((vt - p.2) / 20.0) as f32)));
@@ -685,12 +774,21 @@ async fn main() {
         draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + hud_h - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
 
         let a = &world.agent;
-        // while fishing the farmer stands out on the pier, not on the grass
-        let ax = a.x - if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving { 1.5 } else { 0.0 };
+        // while fishing the farmer steps out on the pier, not on the grass
+        let at_pier = matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving && !walking;
+        pier += ((if at_pier { 1.5 } else { 0.0 }) - pier) * (1.0 - (-get_frame_time() * 8.0).exp());
+        if (pier - if at_pier { 1.5 } else { 0.0 }).abs() < 0.01 { pier = if at_pier { 1.5 } else { 0.0 }; }
+        let ax = rx - pier;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
-        let (fx, fy) = (ax * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + hud_h - cam_y);
+        let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - 20.0 * scale + hud_h - cam_y).round());
+        // the fishing animation: cast, wait, reel in, and a fish swung up on a catch
+        let catches = a.fish + a.golden;
+        let fish_left = match a.task { Some(Task { act: Act::Fish, work, .. }) if at_pier => Some(work - acc), _ => None };
+        let fish_pace = speed * sim::TIME_SCALE; // sim seconds per real second
+        fishing.update(fish_left, catches, fish_pace, get_time());
+        let fv = fishing.view(get_time(), fish_pace);
         // the dog trots after the farmer and waits by the door while they sleep
-        let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (a.x - if a.flip { -0.9 } else { 0.9 }, a.y + 0.2) };
+        let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
@@ -736,9 +834,9 @@ async fn main() {
 
         // which way the farmer faces: from behind while walking mostly up the screen
         {
-            let (dx, dy) = (world.agent.x - last_pos.0, world.agent.y - last_pos.1);
-            if world.agent.moving && dx.hypot(dy) > 1e-4 { facing_up = dy < 0.0 && dy.abs() > dx.abs() * 1.2; }
-            last_pos = (world.agent.x, world.agent.y);
+            let (dx, dy) = (rx - last_pos.0, ry - last_pos.1);
+            if walking && dx.hypot(dy) > 1e-4 { facing_up = dy < 0.0 && dy.abs() > dx.abs() * 1.2; }
+            last_pos = (rx, ry);
         }
         let mut rod_tip: Option<Vec2> = None;
         let mut build_progress = 0.0f32;
@@ -758,7 +856,7 @@ async fn main() {
         // wild animals around the view, the village and its people
         let view = (cam_x / ts, cam_y / ts, (cam_x + view_w) / ts, (cam_y + view_h) / ts);
         let night_now = darkness(world.phase()) > 0.35;
-        update_critters(&mut critters, &world, view, [(world.agent.x, world.agent.y), dog], get_frame_time() * if paused { 0.0 } else { 1.0 }, night_now, icy);
+        update_critters(&mut critters, &world, view, [(rx, ry), dog], get_frame_time() * if paused { 0.0 } else { 1.0 }, night_now, icy);
         for (i, c) in critters.iter().enumerate() { objs.push((c.y, Obj::Critter(i))); }
         let in_view = |x: f32, y: f32| x > view.0 - 4.0 && x < view.2 + 4.0 && y > view.1 - 1.0 && y < view.3 + 4.0;
         for (i, &(vx, vy, _)) in village.iter().enumerate() { if in_view(vx as f32, vy as f32) { objs.push((vy as f32 + 0.6, Obj::Village(i))); } }
@@ -801,7 +899,7 @@ async fn main() {
             (ccx as f32 + 0.5 + ox, ccy as f32 + oy, t.cos() < 0.0)
         }).collect();
         for (i, c) in chickens.iter().enumerate() { objs.push((c.1 + 0.9, Obj::Chicken(i))); }
-        if !sleeping_inside { objs.push((a.y + 0.25, Obj::Farmer)); }
+        if !sleeping_inside { objs.push((ry + 0.25, Obj::Farmer)); }
         objs.push((dog.1 + 0.3, Obj::Dog));
         if winter { objs.push((HOUSE.1 as f32 + 1.95, Obj::Snowman)); }
         objs.sort_by(|p, q| p.0.total_cmp(&q.0));
@@ -905,11 +1003,12 @@ async fn main() {
                 Obj::Farmer => {
                     // soft shadow under the farmer, fainter at night
                     draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade));
-                    let frame = if a.moving { 1 + ((vt * 8.0) as usize % 2) } else { 0 };
+                    // legs step in real time (a little quicker when the clock runs fast), not on sim steps
+                    let frame = if walking { 1 + ((walk_clock * 8.0 * speed.sqrt().min(2.0)) as usize % 2) } else { 0 };
                     // working (digging, chopping, casting) is a quick up-and-down bob
-                    let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
+                    let busy = !a.moving && !walking && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
                     // work debris at the target tile: dirt, wood chips, stone dust or water drops
-                    if let (true, Some(task)) = (busy, a.task) {
+                    if let (true, Some(task)) = (busy && !at_pier, a.task) {
                         let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
                         let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + hud_h - cam_y);
                         let t = get_time() as f32 * 3.0;
@@ -919,8 +1018,13 @@ async fn main() {
                             draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
                         }
                     }
-                    let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
-                    let body = if facing_up && !busy { S_LIFE + sprites_life::BACK + frame } else { S_FARMER + frame };
+                    let bob = if busy && !at_pier { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    let pose = if busy && at_pier { fv.pose } else { None };
+                    let body = match pose {
+                        Some(p) => S_LIFE + sprites_life::FISHING + p,
+                        None if facing_up && !busy => S_LIFE + sprites_life::BACK + frame,
+                        None => S_FARMER + frame,
+                    };
                     draw(body, fx, fy - bob, a.flip);
                     // the tool for the job in hand: swung while working, held while walking to it
                     if let Some(k) = a.task.and_then(|t| tool_for(t.act)) {
@@ -929,11 +1033,13 @@ async fn main() {
                             match k {
                                 sprites_life::HOE | sprites_life::AXE | sprites_life::PICK | sprites_life::HAMMER => -0.9 + 1.5 * (1.0 - (t * 1.9).fract()).powi(2),
                                 sprites_life::CAN => 0.7 + (t * 3.0).sin() * 0.1,
-                                sprites_life::ROD => 0.25 + (t * 1.3).sin() * 0.05,
+                                sprites_life::ROD => fv.swing,
                                 _ => (t * 4.0).sin() * 0.2,
                             }
                         };
-                        let (hand, rot) = if a.flip { (vec2(fx + 3.0 * scale, fy - bob + 17.0 * scale), -swing) } else { (vec2(fx + 13.0 * scale, fy - bob + 17.0 * scale), swing) };
+                        let (hx, hy) = pose.map_or((13.0, 17.0), |p| sprites_life::FISH_HAND[p]);
+                        let hx = if a.flip { 16.0 - hx } else { hx };
+                        let (hand, rot) = (vec2(fx + hx * scale, fy - bob + hy * scale), if a.flip { -swing } else { swing });
                         let r = rects[S_LIFE + sprites_life::TOOL + k];
                         let (gx, gy) = sprites_life::GRIP;
                         let gx = if a.flip { 16.0 - gx } else { gx };
@@ -1059,13 +1165,49 @@ async fn main() {
             }
         }
 
-        // fishing line and bobber
-        if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving {
+        // fishing line, bobber, and a fish swung up on a catch (no splashes: the water stays calm)
+        if let Some(tip) = rod_tip {
             let t = get_time() as f32;
-            let (bx, by) = ((DOCK.0 as f32 - 3.0 + (t * 1.3).sin() * 0.05) * ts - cam_x + ts * 0.5, (DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04) * ts + hud_h - cam_y);
-            let tip = rod_tip.unwrap_or(vec2(fx + ts * 0.7, fy + ts * 0.35));
-            draw_line(tip.x, tip.y, bx, by, 1.0, Color::new(0.9, 0.9, 0.9, 0.9));
-            draw_circle(bx, by, 0.6 * scale, RED);
+            let to_px = |x: f32, y: f32| vec2(x * ts - cam_x, y * ts + hud_h - cam_y);
+            let spot = to_px(DOCK.0 as f32 - 2.5 + (t * 1.3).sin() * 0.05, DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04);
+            let pier_end = to_px(DOCK.0 as f32 - 2.15, DOCK.1 as f32 + 0.75);
+            let line = Color::new(0.92, 0.92, 0.9, 0.85);
+            let caught = fishing.catch_age(get_time());
+            let (end, sag) = match (fv.bobber, caught) {
+                (_, Some(age)) => (tip + vec2((age * 9.0).sin() * 1.5 * scale, 6.0 * scale), 0.0),
+                (Bobber::Tip, _) => (tip + vec2((t * 3.0).sin() * scale, 4.0 * scale), 0.0),
+                (Bobber::Flying(w), _) => (tip.lerp(spot, ease(w)) - vec2(0.0, (w * std::f32::consts::PI).sin() * 1.1 * ts), 0.0),
+                (Bobber::Water { pull }, _) => {
+                    // a nibble now and then tugs the bobber under; reeling drags it to the pier, the line taut
+                    let nibble = if pull == 0.0 && (t * 0.45).fract() < 0.06 { 1.5 * scale } else { 0.0 };
+                    let jerk = if pull > 0.0 { vec2((t * 31.0).sin(), (t * 17.0).cos().max(0.0) * 1.5) * scale } else { Vec2::ZERO };
+                    (spot.lerp(pier_end, pull) + vec2(0.0, nibble) + jerk, 0.35 * ts * (1.0 - pull))
+                }
+            };
+            // the line sags in a soft curve while it waits
+            let mid = (tip + end) * 0.5 + vec2(0.0, sag);
+            let mut p = tip;
+            for i in 1..=8 {
+                let k = i as f32 / 8.0;
+                let q = tip * (1.0 - k) * (1.0 - k) + mid * 2.0 * k * (1.0 - k) + end * k * k;
+                draw_line(p.x, p.y, q.x, q.y, 1.0, line);
+                p = q;
+            }
+            if let Some(age) = caught {
+                // the fish hangs from the hook by its mouth, flapping, then drops into the basket
+                let r = rects[S_LIFE + sprites_life::ICON + sprites_life::ICON_FISH];
+                let fade = ((CATCH_SHOW as f32 - age) / 0.2).clamp(0.0, 1.0);
+                let flap = (age * 22.0).sin() * 0.3;
+                // the picture's mouth (2, 7.5) sits on the hook; a quarter turn hangs the body below it
+                draw_texture_ex(atlas, end.x - 2.0 * scale, end.y - 7.5 * scale, Color::new(1.0, 1.0, 1.0, fade), DrawTextureParams {
+                    source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), rotation: std::f32::consts::FRAC_PI_2 + flap,
+                    pivot: Some(end), ..Default::default()
+                });
+            } else {
+                // red and white float
+                draw_rectangle(end.x - scale, end.y - scale, 2.0 * scale, scale, Color::new(0.85, 0.2, 0.2, 1.0));
+                draw_rectangle(end.x - scale, end.y, 2.0 * scale, scale, Color::new(0.95, 0.95, 0.92, 1.0));
+            }
         }
 
         // Chimney smoke: thicker while the farmer is home or it is cold; drifts with real time.
@@ -1303,7 +1445,7 @@ async fn main() {
             lights.push(Light { x: lx as f32 + 0.5, y: ly as f32 - 0.2, r: 5.5 * flicker, k: 0.95 });
         }
         // with a lantern built the farmer carries a warm glow through the night
-        if world.has(Building::Lantern) && !sleeping_inside { lights.push(Light { x: world.agent.x, y: world.agent.y - 0.3, r: 3.2, k: 0.8 }); }
+        if world.has(Building::Lantern) && !sleeping_inside { lights.push(Light { x: rx, y: ry - 0.3, r: 3.2, k: 0.8 }); }
         // festival bunting: strings of little flags between the village roofs, lit by lanterns after dark
         if world.festival_today() || world.fishing_festival_today() || world.flower_festival_today() {
             let roofs: Vec<(f32, f32)> = village.iter().filter(|v| v.2 < 2).map(|v| (v.0 as f32 + 1.5, v.1 as f32 - 1.6)).collect();
@@ -1662,7 +1804,7 @@ async fn main() {
             let t = get_time() as f32;
             for k in 0..3 {
                 let age = (t * 0.7 + k as f32 / 3.0).fract();
-                let (bx, by) = (world.agent.x * ts - cam_x + ts * 0.25 + age * 6.0 * scale, world.agent.y * ts - ts * 0.55 + hud_h - cam_y - age * 8.0 * scale);
+                let (bx, by) = (rx * ts - cam_x + ts * 0.25 + age * 6.0 * scale, ry * ts - ts * 0.55 + hud_h - cam_y - age * 8.0 * scale);
                 draw_circle(bx, by, scale * (0.8 + age * 1.6), Color::new(1.0, 1.0, 1.0, 0.35 * (1.0 - age)));
             }
         }
@@ -1870,5 +2012,36 @@ mod tests {
         for t in [Tile::Grass, Tile::Soil, Tile::Tree, Tile::Rock, Tile::Pond, Tile::Path, Tile::Fence, Tile::House, Tile::Wall, Tile::Apple { ripe: true }] {
             assert_eq!(minimap_color(t).a, 1.0);
         }
+    }
+
+    /// A fishing job reads as cast, wait, reel in at any speed; a catch holds the next cast back while it shows.
+    #[test]
+    fn fishing_animation_casts_waits_and_reels_in() {
+        use sprites_life::{CAST_BACK, CAST_OUT, REEL};
+        for speed in [1.0f32, 4.0, 16.0, 64.0] {
+            let pace = speed * sim::TIME_SCALE;
+            let work = 8.0f32; // sim seconds of one fishing job
+            let mut f = Fishing::default();
+            let mut poses = Vec::new();
+            let (mut now, dt) = (10.0f64, 1.0 / 60.0);
+            let mut left = work;
+            while left > 0.0 {
+                f.update(Some(left), 0, pace, now);
+                let v = f.view(now, pace);
+                let tag = match v.pose { Some(CAST_BACK) => 'b', Some(CAST_OUT) => 'o', Some(p) if p >= REEL => 'r', _ => 'w' };
+                if poses.last() != Some(&tag) { poses.push(tag); }
+                now += dt; left -= dt as f32 * pace;
+            }
+            assert_eq!(poses.iter().collect::<String>(), "bowr", "speed {speed}");
+        }
+        // a fish caught at the end of a job is shown before the next cast starts
+        let mut f = Fishing::default();
+        f.update(Some(1.0), 0, 0.25, 5.0);
+        f.update(None, 1, 0.25, 5.1);
+        assert!(f.catch_age(5.3).is_some());
+        f.update(Some(8.0), 1, 0.25, 5.2);
+        assert_eq!(f.view(5.3, 0.25).bobber, Bobber::Tip);
+        assert_eq!(f.view(5.3, 0.25).pose, None);
+        assert_eq!(f.view(5.1 + CATCH_SHOW + 0.05, 0.25).pose, Some(CAST_BACK));
     }
 }

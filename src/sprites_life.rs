@@ -27,6 +27,35 @@ pub fn farmer_back(frame: usize) -> Vec<String> {
     BACK_TOP.iter().map(|r| r.to_string()).chain(front[20..].iter().map(|r| r.to_string())).collect()
 }
 
+// ---- fishing poses: the front view with the arms redrawn ----
+
+/// Rod raised back over the shoulder, ready to cast.
+pub const CAST_BACK: usize = 0;
+/// Arm thrown forward as the line flies out.
+pub const CAST_OUT: usize = 1;
+/// Both hands on the reel, winding (two frames).
+pub const REEL: usize = 2;
+pub const FISH_POSES: usize = 4;
+/// Where the rod's grip sits in each pose, px from the picture's top-left (the walking frames hold it at (13, 17)).
+pub const FISH_HAND: [(f32, f32); FISH_POSES] = [(14.0, 10.0), (14.0, 14.0), (8.5, 16.0), (9.5, 16.0)];
+
+/// The front-view farmer with the arms in a fishing pose (`CAST_BACK`, `CAST_OUT`, `REEL`, `REEL + 1`).
+pub fn fishing_pose(pose: usize) -> Vec<String> {
+    // the right arm no longer hangs at the side
+    const SIDE: [(usize, &str); 4] = [(15, ".occcBBBBBBco..."), (16, ".occByBBBByBo..."), (17, ".osoBBBBBBBBo..."), (18, "..ooBBBBBBBBo...")];
+    let rows: &[(usize, &str)] = match pose {
+        CAST_BACK => &[(8, "...owsssssswooo."), (9, "...osessssesosso"), (10, "...osrssssrsosso"), (11, "....oSssssSoocco"),
+            (12, ".....ooooooocco."), (13, "...occcccccccco.")],
+        CAST_OUT => &[(13, "...occccccccooo."), (14, "..occBccccBcccso"), (15, ".occcBBBBBBcooo.")],
+        REEL => &[(15, ".occccBBBBcccco."), (16, "..ooccssssccoo.."), (17, "..oBBBooooBBBo.."), (18, "..ooBBBBBBBBoo..")],
+        _ => &[(15, ".occccBBBBcccco."), (16, "..oocccsssscoo.."), (17, "..oBBBBooooBBo.."), (18, "..ooBBBBBBBBoo..")],
+    };
+    let mut g: Vec<String> = farmer(0).iter().map(|r| r.to_string()).collect();
+    if pose <= CAST_OUT { for (y, r) in SIDE { g[y] = r.to_string(); } }
+    for &(y, r) in rows { g[y] = r.to_string(); }
+    g
+}
+
 // ---- tools: drawn turning round the grip, which sits at (3, 13) ----
 
 /// Tools in sheet order.
@@ -352,7 +381,8 @@ pub const VHOUSE: usize = VILLAGER + VILLAGER_LOOKS * 6;
 pub const SIGN: usize = VHOUSE + 2;
 pub const ICON: usize = SIGN + 1;
 #[allow(dead_code)] // the sheet tests check it
-pub const COUNT: usize = ICON + ICONS;
+pub const FISHING: usize = ICON + ICONS; // 4 poses, see fishing_pose
+pub const COUNT: usize = FISHING + FISH_POSES;
 
 pub fn all() -> Vec<Vec<String>> {
     let mut v: Vec<Vec<String>> = (0..3).map(farmer_back).collect();
@@ -370,6 +400,7 @@ pub fn all() -> Vec<Vec<String>> {
     v.push(village_house(1));
     v.push(signpost());
     v.extend((0..ICONS).map(icon));
+    v.extend((0..FISH_POSES).map(fishing_pose));
     v
 }
 
