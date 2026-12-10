@@ -1436,7 +1436,7 @@ fn fainting_wakes_the_farmer_at_home_and_health_regrows() {
     w.agent.health = 0.3;
     w.agent.carrots = 0; w.agent.potatoes = 0; w.agent.eggs = 0; w.agent.fish = 0; w.agent.apples = 0;
     w.agent.x = 40.0; w.agent.y = 20.0;
-    w.step(0.2);
+    w.step(0.11); // short: he walks 12 tiles per sim second once awake
     assert_eq!(w.agent.faints, 1);
     assert_eq!((w.agent.health, w.agent.food, w.agent.energy), (40.0, 30.0, 50.0));
     assert!(dist(w.agent.x, w.agent.y, HOUSE) < 2.0, "wakes up beside the house");
@@ -1743,4 +1743,14 @@ fn the_village_stands_at_the_end_of_the_road() {
     assert_eq!(l.tile(vx, vy), Tile::Wall);
     assert_eq!(l.tile(HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
     assert_eq!(l.layout, 2);
+}
+
+#[test]
+fn a_walk_across_the_farmyard_takes_minutes_not_hours() {
+    // 15 tiles (field to pond) must take well under half an in-game hour.
+    let tiles = 15.0;
+    let game_minutes = tiles / WALK_SPEED / DAY as f32 * 24.0 * 60.0;
+    assert!(game_minutes < 20.0, "walk took {game_minutes} game minutes");
+    // and a day at 1x lasts several real minutes
+    assert!(DAY as f32 / TIME_SCALE >= 360.0);
 }

@@ -83,7 +83,13 @@ pub const BED_BOOST: f32 = 0.3;
 /// A full flower garden makes sleep this much more restful (scales with beds laid).
 pub const GARDEN_BOOST: f32 = 0.2;
 pub const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5);
-const WALK_SPEED: f32 = 3.0; // tiles per second
+/// Sim seconds per real second at 1x: one in-game day lasts DAY / TIME_SCALE real seconds (8 minutes).
+pub const TIME_SCALE: f32 = 0.25;
+/// Every job takes this much longer than its base time, so the day's output stays about where it was before the
+/// walk got faster (walking used to eat a large part of the day).
+pub const WORK_PACE: f32 = 2.0;
+/// Tiles per sim second: 3 tiles per real second at 1x, so a walk across the farmyard takes minutes, not hours.
+const WALK_SPEED: f32 = 12.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow, Sapling, Apple { ripe: bool }, Path, Barn,
@@ -275,7 +281,7 @@ impl Act {
     }
     /// Seconds of work once the agent reaches the target.
     fn work_time(self) -> f32 {
-        match self {
+        WORK_PACE * match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
             Act::Fish => 4.0, Act::Sell => 2.0, Act::Upgrade => 8.0, Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0, Act::Garden => 3.0, Act::Orchard => 2.0, Act::Cook => 3.0,
