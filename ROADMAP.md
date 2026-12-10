@@ -48,6 +48,15 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
   before 26.2/25.4/25.4, walk only 37.4/33.3/37.6 (skill maxed early, goals every day), with WORK_PACE 2.0 28.8/25.9/29.2,
   no findings, goals every 2-5 days to day 60.
 
+## Evenings and energy (2026-12-10)
+- [x] Nobody vanishes at dusk: villagers walk home and fade in through their own cottage door (out again by day; storms too),
+  the cow walks into the barn, the farmer steps in through the open, lamp-lit door, rabbits/deer/fox walk out of view,
+  festival dancers fade at nightfall. At night the camera stays on the sleeping farm (the tour is key C only).
+- [x] Meals give energy (0.5 per food point), each fishing spell +4; sleep is for the night, a daytime nap only below 15 energy
+  (ends at 50). Awake drain 0.9 -> 1.05 days per full bar (no more naps to top up).
+  Seeds 7/1/42, 60 days: daytime naps 47/38/50 -> 0/0/0, sleep share 35.5/33.8/35.8% -> 37.3/36.2/35.6%, no faints, no findings;
+  year-2 harvest/day 28.8/25.9/29.2 -> 25.5/24.1/25.9; coin goals reached on about the same days (last 60/60/58 -> 59/57/60)
+
 ## Map and visuals (2026-12-10; list: https://claude.ai/artifact/J3AVRchQXS2BNqYB4Ma2SK)
 Leo's choices: a very large map that keeps growing with roughly weekly map updates; a more detailed art style; HUD small but visible.
 - [x] Phase A: map 48x28 -> 160x96 generated from the seed around the house (north forest, rocky hill, river + bridge,

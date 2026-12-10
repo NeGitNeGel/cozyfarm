@@ -130,6 +130,16 @@ pub const HONEY_PRICE: u32 = 5;
 const GOLDEN_FISH_LEVEL: u32 = 3;
 const GOLDEN_FISH_COINS: u32 = 12;
 /// Awake energy drains this much faster in rain or snow.
+/// Energy a meal gives back per point of food it fills (a full meal of 60 food: +30 energy).
+pub const EAT_ENERGY: f32 = 0.5;
+/// Energy a quiet spell of fishing on the pier gives back.
+pub const FISH_ENERGY: f32 = 4.0;
+/// Below this energy a farmer lies down even in daylight (a safety net: meals and fishing should keep them up).
+pub const NAP_ENERGY: f32 = 15.0;
+/// Days of steady work that drain a full bar of energy (0.9 while the farmer still napped by day).
+pub const AWAKE_DAYS: f32 = 1.05;
+/// A daytime nap ends at this energy.
+pub const NAP_WAKE: f32 = 50.0;
 const WET_DRAIN: f32 = 1.25;
 /// Awake energy drain on a summer heat wave (halved once the well stands).
 const HEAT_DRAIN: f32 = 1.2;
@@ -465,6 +475,8 @@ impl World {
     /// 0..1 through the day; 0.25 = morning, 0.75 = dusk.
     pub fn phase(&self) -> f64 { (self.time / DAY).fract() }
     pub fn is_night(&self) -> bool { let p = self.phase(); !(0.2..=0.8).contains(&p) }
+    /// Working hours: morning to early evening, when the farmer stays up (naps only when exhausted).
+    pub fn daytime(&self) -> bool { (0.25..0.72).contains(&self.phase()) }
 
     pub fn season(&self) -> Season { season_of(self.day()) }
     /// Storms only rage for part of the day (midday to afternoon).
@@ -897,7 +909,7 @@ impl World {
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
         let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
         if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32 + GARDEN_BOOST * a.beds as f32 / MAX_BEDS as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
-        else { a.energy = (a.energy - wet * dt * 100.0 / (DAY as f32 * 0.9)).max(0.0); }
+        else { a.energy = (a.energy - wet * dt * 100.0 / (DAY as f32 * AWAKE_DAYS)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }
         if a.health <= 0.0 {
             a.faints += 1; a.health = 40.0; a.food = 30.0; a.energy = 50.0; a.task = None;
@@ -946,7 +958,10 @@ impl World {
         }
         if task.act == Act::Sleep {
             // Sleep lasts until dawn: a rested farmer stays in bed instead of working in the dark.
-            let done = a.energy >= 99.0 && !self.is_night();
+            // A daytime nap is short: up again once half rested.
+            let (night, day) = (self.is_night(), self.daytime());
+            let e = self.agent.energy;
+            let done = (e >= 99.0 && !night) || (day && e >= NAP_WAKE);
             self.agent.task = if done { None } else { Some(task) };
             return;
         }

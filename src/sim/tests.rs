@@ -1754,3 +1754,31 @@ fn a_walk_across_the_farmyard_takes_minutes_not_hours() {
     // and a day at 1x lasts several real minutes
     assert!(DAY as f32 / TIME_SCALE >= 360.0);
 }
+
+#[test]
+fn eating_and_fishing_give_back_energy() {
+    let mut w = World::new(7);
+    w.agent.carrots = 3; w.agent.food = 30.0; w.agent.energy = 40.0; w.agent.task = None;
+    w.perform(Task { act: Act::Eat, target: (20, 12), work: 0.0 });
+    assert!(w.agent.energy > 40.0 + 5.0, "a meal should pick the farmer up: {}", w.agent.energy);
+    let e = w.agent.energy;
+    w.perform(Task { act: Act::Fish, target: DOCK, work: 0.0 });
+    assert!((w.agent.energy - (e + FISH_ENERGY)).abs() < 0.01, "fishing should rest the farmer a little");
+}
+
+#[test]
+fn the_farmer_sleeps_at_night_not_by_day() {
+    // Meals and quiet fishing keep the farmer up: over 30 days the bed is (almost) only used at night.
+    for seed in [7u32, 1, 42] {
+        let mut w = World::new(seed);
+        let (mut day_sleep, mut night_sleep) = (0.0f32, 0.0f32);
+        for _ in 0..(DAY * 30.0 / 0.05) as usize {
+            w.step(0.05);
+            if matches!(w.agent.task, Some(Task { act: Act::Sleep, .. })) && !w.agent.moving {
+                if (0.3..0.7).contains(&w.phase()) { day_sleep += 0.05 } else { night_sleep += 0.05 }
+            }
+        }
+        assert!(day_sleep < 0.02 * night_sleep, "seed {seed}: {day_sleep:.0}s asleep by day vs {night_sleep:.0}s at night");
+        assert_eq!(w.agent.faints, 0, "seed {seed}");
+    }
+}
