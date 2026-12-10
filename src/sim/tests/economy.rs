@@ -202,3 +202,31 @@ fn stockpiles_of_wood_and_stone_stop_at_twenty() {
     assert_eq!(score(20, 10, Act::Chop), 0.0);
     assert_eq!(score(10, 20, Act::Mine), 0.0);
 }
+
+#[test]
+fn evenings_go_to_carving_spoons_and_bowls_that_sell() {
+    let mut w = World::new(7);
+    w.agent.house_lvl = 1;
+    w.agent.wood = 30;
+    w.time = DAY * 40.0 + DAY * 0.5; // midday: no carving
+    w.last_day = w.day();
+    assert!(!w.can_whittle());
+    w.time = DAY * 40.0 + DAY * 0.75;
+    assert!(w.can_whittle(), "an evening with spare wood");
+    w.perform(Task { act: Act::Whittle, target: HOUSE, work: 0.0 });
+    assert_eq!((w.agent.wood, w.agent.crafts), (29, 2));
+    // never the wood the next goal needs
+    w.agent.wood = w.material_need_wood();
+    assert!(!w.can_whittle());
+    // the market buys them
+    w.place(Building::Market);
+    let coins = w.agent.coins;
+    w.perform(Task { act: Act::Sell, target: Building::Market.site(), work: 0.0 });
+    assert_eq!(w.agent.crafts, 0);
+    assert!(w.agent.coins >= coins + 2 * CRAFT_PRICE);
+    // over a season of play the farmer carves on some evenings
+    let mut w = World::new(42);
+    let mut carved = 0;
+    for _ in 0..50 { run_days(&mut w, 1.0); carved += w.agent.crafts.min(1); }
+    assert!(carved > 0, "never carved in 50 days");
+}

@@ -139,7 +139,7 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
         use crate::sprites_life as l;
         let items = [
             (l::ICON_SEED, format!("{}/{}", a.seeds, a.potato_seeds)), (l::ICON_CARROT, a.carrots.to_string()), (l::ICON_POTATO, a.potatoes.to_string()),
-            (l::ICON_WHEAT, format!("{}/{}", a.wheat, a.flour)), (l::ICON_PUMPKIN, a.pumpkins.to_string()),
+            (l::ICON_WHEAT, format!("{}/{}", a.wheat, a.flour)), (l::ICON_PUMPKIN, a.pumpkins.to_string()), (l::ICON_CRAFT, a.crafts.to_string()),
             (l::ICON_FISH, a.fish.to_string()), (l::ICON_HONEY, a.honey.to_string()), (l::ICON_MEAL, a.meals.to_string()),
             (l::ICON_COIN, a.coins.to_string()), (l::ICON_HOUSE, a.house_lvl.to_string()), (l::ICON_BASKET, a.harvested.to_string()),
             (l::ICON_ROT, world.withered.to_string()), (l::ICON_FIELD, format!("{}/{}", world.field_size(), world.field_goal())),

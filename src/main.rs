@@ -352,9 +352,11 @@ async fn main() {
         if (pier - if at_pier { 1.5 } else { 0.0 }).abs() < 0.01 { pier = if at_pier { 1.5 } else { 0.0 }; }
         let ax = rx - pier;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
+        // evening handwork happens indoors too, by the stove
+        let indoors = sleeping_inside || matches!(a.task, Some(Task { act: Act::Whittle, .. })) && !a.moving;
         // the farmer steps in through the door (fading) instead of vanishing on the doorstep, and out again at dawn
         let fdt = get_frame_time() * if paused { 0.0 } else { 4.0 };
-        farmer_in = if sleeping_inside { (farmer_in + fdt).min(1.0) } else { (farmer_in - fdt).max(0.0) };
+        farmer_in = if indoors { (farmer_in + fdt).min(1.0) } else { (farmer_in - fdt).max(0.0) };
         let farmer_door = farmer_in > 0.0 && farmer_in < 1.0;
         let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - 20.0 * scale + hud_h - cam_y).round());
         // the fishing animation: cast, wait, reel in, and a fish swung up on a catch
@@ -364,7 +366,7 @@ async fn main() {
         fishing.update(fish_left, catches, fish_pace, get_time());
         let fv = fishing.view(get_time(), fish_pace);
         // the dog trots after the farmer and waits by the door while they sleep
-        let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
+        let (gx, gy) = if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
@@ -1046,7 +1048,7 @@ async fn main() {
             lights.push(Light { x: lx as f32 + 0.5, y: ly as f32 - 0.2, r: 5.5 * flicker, k: 0.95 });
         }
         // with a lantern built the farmer carries a warm glow through the night
-        if world.has(Building::Lantern) && !sleeping_inside { lights.push(Light { x: rx, y: ry - 0.3, r: 3.2, k: 0.8 }); }
+        if world.has(Building::Lantern) && !indoors { lights.push(Light { x: rx, y: ry - 0.3, r: 3.2, k: 0.8 }); }
         // festival bunting: strings of little flags between the village roofs, lit by lanterns after dark
         if world.festival_today() || world.fishing_festival_today() || world.flower_festival_today() {
             let roofs: Vec<(f32, f32)> = village.iter().filter(|v| v.2 < 2).map(|v| (v.0 as f32 + 1.5, v.1 as f32 - 1.6)).collect();

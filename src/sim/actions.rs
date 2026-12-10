@@ -192,10 +192,11 @@ impl World {
                 let (c, p, e, f, h, ap, m) = self.surplus();
                 let fl = self.agent.flour.saturating_sub(FLOUR_KEEP);
                 let pk = self.agent.pumpkins.saturating_sub(PUMPKIN_KEEP);
-                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2 + m * MEAL_PRICE + fl * FLOUR_PRICE + pk * PUMPKIN_PRICE;
+                let cr = self.agent.crafts;
+                let earned = c * 2 + p * 3 + e * 2 + f * fish_price(level(self.agent.fish_xp)) + h * HONEY_PRICE + ap * 2 + m * MEAL_PRICE + fl * FLOUR_PRICE + pk * PUMPKIN_PRICE + cr * CRAFT_PRICE;
                 let earned = if self.trader_today() { earned * 3 / 2 } else { earned };
                 let a = &mut self.agent;
-                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m; a.flour -= fl; a.pumpkins -= pk;
+                a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m; a.flour -= fl; a.pumpkins -= pk; a.crafts = 0;
                 a.coins += earned;
                 if earned >= 10 { self.say(&format!("Pazarda {earned} altın kazandı.")); }
             }
@@ -241,6 +242,10 @@ impl World {
                 else if a.eggs >= 1 && a.carrots >= 1 { a.eggs -= 1; a.carrots -= 1; }
                 else { a.flour -= 1; } // a loaf of bread
                 a.meals += 1;
+            }
+            Act::Whittle if self.agent.wood >= 1 && self.agent.crafts < CRAFT_CAP => {
+                self.agent.wood -= 1;
+                self.agent.crafts = (self.agent.crafts + 2).min(CRAFT_CAP); // a log makes a spoon and a bowl
             }
             Act::Mill if self.can_mill() => {
                 let a = &mut self.agent;

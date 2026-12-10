@@ -80,7 +80,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(31);
+        w.u8(32);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -116,6 +116,7 @@ impl World {
         w.u32(a.flour);
         w.u32(a.pumpkin_seeds);
         w.u32(a.pumpkins);
+        w.u32(a.crafts);
         w.0
     }
 
@@ -179,7 +180,7 @@ impl World {
                         24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize + ox).min(MAP_W - 1), ((v >> 16) as usize + oy).min(MAP_H - 1)) },
                         25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
                         26 => w.layout = v,
-                        27 => w.agent.wheat = v, 28 => w.agent.flour = v, 29 => w.agent.pumpkin_seeds = v, 30 => w.agent.pumpkins = v,
+                        27 => w.agent.wheat = v, 28 => w.agent.flour = v, 29 => w.agent.pumpkin_seeds = v, 30 => w.agent.pumpkins = v, 31 => w.agent.crafts = v,
                         _ => {} }
                 }
                 if !r.0.is_empty() { return None; }

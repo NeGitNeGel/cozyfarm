@@ -111,11 +111,11 @@ impl CropKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander, Fish, Sell, Upgrade, Garden, Orchard, Cook, Mill }
+pub enum Act { Eat, Sleep, Harvest, Plant, Till, Forage, Shelter, Chop, Mine, Craft, Build, Wander, Fish, Sell, Upgrade, Garden, Orchard, Cook, Mill, Whittle }
 
-pub const NACTS: usize = 19;
+pub const NACTS: usize = 20;
 pub const ALL_ACTS: [Act; NACTS] = [Act::Eat, Act::Sleep, Act::Harvest, Act::Plant, Act::Till, Act::Forage,
-    Act::Shelter, Act::Chop, Act::Mine, Act::Craft, Act::Build, Act::Wander, Act::Fish, Act::Sell, Act::Upgrade, Act::Garden, Act::Orchard, Act::Cook, Act::Mill];
+    Act::Shelter, Act::Chop, Act::Mine, Act::Craft, Act::Build, Act::Wander, Act::Fish, Act::Sell, Act::Upgrade, Act::Garden, Act::Orchard, Act::Cook, Act::Mill, Act::Whittle];
 
 /// Buildings the farmer works towards, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -188,6 +188,11 @@ pub const PUMPKIN_FOOD: f32 = 80.0;
 const PUMPKIN_PLOTS: usize = 6;
 const PUMPKIN_KEEP: u32 = 4;
 const PUMPKIN_PRICE: u32 = 8;
+/// Evening handwork: after the working day the farmer carves a log into spoons and bowls by the stove.
+pub const EVENING: std::ops::Range<f64> = 0.70..0.9;
+/// Carvings kept at home at most; each sells for this much.
+pub const CRAFT_CAP: u32 = 6;
+pub const CRAFT_PRICE: u32 = 6;
 
 /// The i-th tile of the second field, row by row.
 pub fn field2_site(i: usize) -> (usize, usize) { (FIELD2.0 + i % FIELD2.2, FIELD2.1 + i / FIELD2.2) }
@@ -328,6 +333,7 @@ impl Act {
             Act::Orchard => "Meyve bahçesi",
             Act::Cook => "Yemek pişiriyor",
             Act::Mill => "Değirmende öğütüyor",
+            Act::Whittle => "El işi yapıyor",
         }
     }
     /// Seconds of work once the agent reaches the target.
@@ -335,7 +341,7 @@ impl Act {
         WORK_PACE * match self {
             Act::Eat => 1.5, Act::Harvest => 1.0, Act::Plant => 1.0,
             Act::Till => 2.0, Act::Forage => 1.5, Act::Wander => 0.5,
-            Act::Fish => 4.0, Act::Sell => 2.0, Act::Upgrade => 8.0, Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0, Act::Garden => 3.0, Act::Orchard => 2.0, Act::Cook => 3.0, Act::Mill => 3.0,
+            Act::Fish => 4.0, Act::Sell => 2.0, Act::Upgrade => 8.0, Act::Chop => 3.0, Act::Mine => 4.0, Act::Craft => 3.0, Act::Build => 6.0, Act::Garden => 3.0, Act::Orchard => 2.0, Act::Cook => 3.0, Act::Mill => 3.0, Act::Whittle => 4.0,
             Act::Sleep | Act::Shelter => f32::INFINITY, // end on a condition, see step()
         }
     }
@@ -386,6 +392,8 @@ pub struct Agent {
     pub wheat: u32, pub flour: u32,
     /// Pumpkin seeds (from the village each summer, and from every pumpkin) and pumpkins in store (they keep).
     pub pumpkin_seeds: u32, pub pumpkins: u32,
+    /// Carved wooden spoons and bowls from evening handwork, waiting to be sold.
+    pub crafts: u32,
     pub hoe: bool, // halves farming work time
     pub axe: bool, // halves chopping and mining time
     pub farm_xp: f32, pub wood_xp: f32, pub fish_xp: f32, // skills grow with practice
@@ -508,7 +516,7 @@ impl World {
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
-            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
+            seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, crafts: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
         let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2 };
@@ -732,6 +740,19 @@ impl World {
     fn pumpkins_in_field(&self) -> usize { self.in_field2_count(CropKind::Pumpkin) }
     fn in_field2_count(&self, k: CropKind) -> usize {
         (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(self.tile(x, y), Tile::Crop { kind, .. } if kind == k)).count()
+    }
+
+    /// An evening at home with a spare log (beyond what the next goal needs) and room on the shelf (needs the first extension).
+    fn can_whittle(&self) -> bool {
+        let a = &self.agent;
+        EVENING.contains(&self.phase()) && a.house_lvl >= 1 && a.crafts < CRAFT_CAP && a.wood > self.material_need_wood()
+    }
+
+    /// Wood the next building or coin goal needs (kept back from evening carving).
+    fn material_need_wood(&self) -> u32 {
+        let mut need = self.next_building().map_or(0, |b| b.cost().0) + self.upgrade_goal().map_or(0, |c| c.1);
+        if self.season() == Season::Winter { need += 3; } // and the stove's
+        need
     }
 
     /// The mill has grain to grind (one grain is kept back for sowing) and room for the flour.

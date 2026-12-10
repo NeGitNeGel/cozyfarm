@@ -4,6 +4,11 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- 2.8 evening crafts (PR 18): from house level 1, in the evening (phase 0.70-0.9) the farmer goes indoors and carves a spare log
+  (wood beyond the next goal's need) into a spoon and a bowl (2 carvings, max 6, 6 coins each at the market); chopping leans in
+  (0.21) when carving wood runs short. Save field 31, CSV t_whittle/crafts. Seeds 7/1/42, 120 days, day 31+: whittle 2.5/2.4/2.6%,
+  fish share of awake time 0.8/5.5/1.7% -> 0.8/2.7/2.1% (start of this work: 7.0/32.2/7.9%), sleep 36.2/40.3/34.6% -> 37.7/39.1/35.4%,
+  no faints, same findings. Seed 1's home woods (few trees) end at ~9 instead of ~14
 - 2.4+2.5 (PR 18): second field (6x3, `FIELD2`) dug once the windmill stands; wheat there, Mill (2 grain -> 1 flour), bread, flour sells 4;
   pumpkins (3 seeds each summer, up to 6 plots, keep all winter, 8 coins, harvest-festival contest); save fields 27-30; ~8 KB size savings
   (font list, non-generic text, slice sprite sheet). Seeds 7/1/42, 120 days, day 31+: fish share of awake time 7.0/32.2/7.9% -> 0.8/5.5/1.7%,

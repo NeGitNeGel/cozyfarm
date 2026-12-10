@@ -52,6 +52,9 @@ impl World {
         let main_till = if field < self.field_goal() && (a.seeds as usize) + 1 > soil { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 };
         let (till, till_at) = if main_till == 0.0 && dig2.is_some() { (0.3, dig2) } else { (main_till, grass) };
 
+        // Evening carving wants a few spare logs beyond the goals' needs.
+        let carve_wood = a.house_lvl >= 1 && a.crafts < CRAFT_CAP && a.wood < self.material_need_wood() + 3;
+
         let mut opts: [Candidate; NACTS] = [
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             // Sleep is for the night (and the late evening); by day only an exhausted farmer lies down.
@@ -66,13 +69,13 @@ impl World {
             } else { 0.0 }, flower),
             (Act::Shelter, if storm { 1.0 } else { 0.0 }, Some(HOUSE)),
             // Tools are urgent (they speed up everything); buildings are long-term goals.
-            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if garden_wood { 0.24 } else if a.wood < 20 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
+            (Act::Chop, if tree.is_some() { if need_wood > 0 { if tools_missing { 0.6 } else { build_prio } } else if winter && a.wood < 3 { 0.45 } else if garden_wood { 0.24 } else if carve_wood { 0.21 } else if a.wood < 20 { 0.12 } else { 0.0 } } else { 0.0 }, tree),
             (Act::Mine, if rock.is_some() { if need_stone > 0 { if tools_missing { 0.6 } else { build_prio } } else if a.stone < 20 { 0.12 } else { 0.0 } } else { 0.0 }, rock),
             (Act::Craft, if self.can_craft() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Build, if build.is_some() { 0.7 } else { 0.0 }, build.map(|b| b.site())),
             // Spare time goes to the pond; fish don't keep, so only a few are stocked.
             (Act::Fish, if self.tile(DOCK.0 - 1, DOCK.1) == Tile::Pond && (!night_now || self.has(Building::Lantern)) && !storm && a.fish < fish_cap { 0.2 } else { 0.0 }, Some(DOCK)),
-            (Act::Sell, { let (c, p, e, f, h, ap, m) = self.surplus(); if self.order_ready() { 0.5 } else if self.has(Building::Market) && c + p + e + f + h + ap + m + a.flour.saturating_sub(FLOUR_KEEP) + a.pumpkins.saturating_sub(PUMPKIN_KEEP) >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
+            (Act::Sell, { let (c, p, e, f, h, ap, m) = self.surplus(); if self.order_ready() { 0.5 } else if self.has(Building::Market) && c + p + e + f + h + ap + m + a.flour.saturating_sub(FLOUR_KEEP) + a.pumpkins.saturating_sub(PUMPKIN_KEEP) + a.crafts >= 4 && self.upgrade_goal().is_some_and(|g| a.coins < g.0) { if self.trader_today() { 0.45 } else { 0.4 } } else { 0.0 } }, Some(Building::Market.site())),
             (Act::Upgrade, if self.can_upgrade() { 0.7 } else { 0.0 }, Some(HOUSE)),
             (Act::Garden, if bed.is_some() { 0.25 } else { 0.0 }, bed),
             // a sapling (one a day at most) beats spare-time fishing and cooking, which are always on offer now
@@ -80,6 +83,8 @@ impl World {
             // Spoiling fish, apples and eggs become meals that keep.
             (Act::Cook, if self.can_cook() { 0.23 } else { 0.0 }, Some(HOUSE)),
             // Grain becomes flour at the windmill (above spare-time fishing).
+            // Evenings by the stove: a log becomes spoons and bowls for the market.
+            (Act::Whittle, if self.can_whittle() { 0.45 } else { 0.0 }, Some(HOUSE)),
             (Act::Mill, if self.can_mill() { if a.wheat >= WHEAT_PILE { 0.32 } else { 0.26 } } else { 0.0 }, Some(Building::Windmill.site())),
             (Act::Wander, 0.05, Some((HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3))),
         ];

@@ -305,7 +305,8 @@ pub const ICON_WOOD: usize = 11;
 pub const ICON_STONE: usize = 12;
 pub const ICON_WHEAT: usize = 13;
 pub const ICON_PUMPKIN: usize = 14;
-pub const ICONS: usize = 15;
+pub const ICON_CRAFT: usize = 15;
+pub const ICONS: usize = 16;
 
 pub fn icon(i: usize) -> Vec<String> {
     let rows: [&str; 16] = match i {
@@ -358,6 +359,12 @@ pub fn icon(i: usize) -> Vec<String> {
             p.rotate_left(3);
             return p;
         }
+        ICON_CRAFT => [
+            "................", "................", "...........oo...", "..........o6o...",
+            ".........o6o....", "........o6o.....", ".......o6o......", "..oooooo4oooooo.",
+            "..o6666464666o..", "..o4444444444o..", "...o54444445o...", "....o554455o....",
+            ".....oooooo.....", "................", "................", "................",
+        ],
         ICON_WHEAT => [
             "................", "....o..o..o.....", "...oyooyooyo....", "...oHyoHyoHyo...",
             "....oHooHooHo...", ".....oh.h.ho....", "......ohhho.....", ".....oyyyyyo....",

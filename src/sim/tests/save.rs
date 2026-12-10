@@ -46,7 +46,7 @@ fn old_saves_without_the_extension_still_load() {
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
-    let old = &bytes[..bytes.len() - (1 + 31 * 4)]; // drop the extension block
+    let old = &bytes[..bytes.len() - (1 + 32 * 4)]; // drop the extension block
     let l = World::load(old).expect("pre-extension save must load");
     assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
     assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -171,10 +171,10 @@ fn saves_from_before_the_farmyard_move_their_buildings() {
     for b in [Building::Chest, Building::Coop, Building::Well] { w.set(b.old_site(), b.tile()); }
     w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
     let bytes = w.save();
-    let cut = &bytes[..bytes.len() - 5 * 4]; // drop fields 26-30 (the layout, wheat, flour, pumpkins)
+    let cut = &bytes[..bytes.len() - 6 * 4]; // drop fields 26-31 (the layout, wheat, flour, pumpkins, crafts)
     let mut old = cut.to_vec();
     let count_at = old.len() - 26 * 4 - 1;
-    assert_eq!(old[count_at], 31);
+    assert_eq!(old[count_at], 32);
     old[count_at] = 26;
     let l = World::load(&old).expect("loads");
     for b in [Building::Chest, Building::Coop, Building::Well] {
