@@ -145,7 +145,8 @@ pub fn tile_at(x: usize, y: usize, seed: u32) -> Tile {
         let rim = x + 1 >= POND.0 && x <= POND.0 + POND.2 && y + 1 >= POND.1 && y <= POND.1 + POND.3;
         let corner = (x + 1 == POND.0 || x == POND.0 + POND.2) && (y + 1 == POND.1 || y == POND.1 + POND.3);
         if rim && !corner && x < DOCK.0 - 1 && noise(x, y, 3.0, seed, WET) > 0.45 { return Tile::Pond; }
-        if (x, y) == DOCK || (x.abs_diff(HOUSE.0) <= 2 && y.abs_diff(HOUSE.1) <= 2) { return if h.is_multiple_of(11) { Tile::Flower } else { Tile::Grass }; }
+        if house_tiles().any(|p| p == (x, y)) { return Tile::Wall; }
+        if (x, y) == DOCK || reserved(x, y) || (x.abs_diff(HOUSE.0) <= 2 && y.abs_diff(HOUSE.1) <= 2) { return if h.is_multiple_of(11) { Tile::Flower } else { Tile::Grass }; }
         // the old density (a tree in 17, a rock in 31), gathered into groves and outcrops
         let grove = noise(x, y, 4.0, seed, FOREST);
         let r = h % 340;

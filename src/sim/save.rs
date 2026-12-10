@@ -38,7 +38,7 @@ fn write_tile(w: &mut Writer, t: Tile) {
         Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
         Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
         Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-        Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22), Tile::Barn => w.u8(23),
+        Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22), Tile::Barn => w.u8(23), Tile::Wall => w.u8(24),
     }
 }
 
@@ -47,7 +47,7 @@ fn read_tile(r: &mut Reader) -> Option<Tile> {
         0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
         3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
         4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-        8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn,
+        8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn, 24 => Tile::Wall,
         _ => return None,
     })
 }
@@ -80,7 +80,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(26);
+        w.u8(27);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -111,6 +111,7 @@ impl World {
         w.u32(t.map_or(0, |t| ALL_ACTS.iter().position(|x| *x == t.act).unwrap_or(0) as u32 + 1));
         w.u32(t.map_or(0, |t| t.target.0 as u32 | (t.target.1 as u32) << 16));
         w.u32(t.map_or(0, |t| t.work.to_bits()));
+        w.u32(self.layout);
         w.0
     }
 
@@ -131,6 +132,7 @@ impl World {
             || old_w - old_hx > MAP_W - HOUSE.0 || old_h - old_hy > MAP_H - HOUSE.1 { return None; }
         let (ox, oy) = (HOUSE.0 - old_hx, HOUSE.1 - old_hy);
         let mut w = World::new(seed);
+        w.layout = 0; // saves without field 26 predate the farmyard layout
         w.log.clear();
         w.agent.traits = 0; // saves from before traits have a plain farmer
         w.time = r.f64()?;
@@ -172,11 +174,13 @@ impl World {
                         23 => w.agent.task = ALL_ACTS.get((v as usize).wrapping_sub(1)).map(|&act| Task { act, target: HOUSE, work: 0.0 }),
                         24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize + ox).min(MAP_W - 1), ((v >> 16) as usize + oy).min(MAP_H - 1)) },
                         25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
+                        26 => w.layout = v,
                         _ => {} }
                 }
                 if !r.0.is_empty() { return None; }
             }
         }
+        if w.layout == 0 { w.lay_out_farmyard(); }
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         w.refit_field_box();
         let day = w.day();

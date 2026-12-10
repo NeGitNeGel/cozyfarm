@@ -86,7 +86,9 @@ pub const FIELD_ANCHOR: (f32, f32) = (HOUSE.0 as f32 + 6.5, HOUSE.1 as f32 + 4.5
 const WALK_SPEED: f32 = 3.0; // tiles per second
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow, Sapling, Apple { ripe: bool }, Path, Barn }
+pub enum Tile { Grass, Flower, Soil, Crop { growth: f32, kind: CropKind }, House, Tree, Rock, Chest, Greenhouse, Coop, Fence, Well, Windmill, Lantern, Pond, Market, Beehive, Garden, Scarecrow, Sapling, Apple { ripe: bool }, Path, Barn,
+    /// The rest of a building wider than one tile: blocks walking, draws nothing (the site tile draws the whole building).
+    Wall }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropKind { Carrot, Potato }
@@ -155,7 +157,19 @@ pub fn path_site(i: u32) -> (usize, usize) {
 
 /// Where the i-th decor piece stands: the free row two tiles north of the house (beds start further north).
 pub fn decor_site(i: usize) -> (usize, usize) {
-    [(HOUSE.0 - 2, HOUSE.1 - 2), (HOUSE.0 + 2, HOUSE.1 - 2), (HOUSE.0 - 1, HOUSE.1 - 2), (HOUSE.0 + 1, HOUSE.1 - 2)][i]
+    [(HOUSE.0 - 2, HOUSE.1 - 1), (HOUSE.0 + 2, HOUSE.1 - 1), (HOUSE.0 - 3, HOUSE.1 - 1), (HOUSE.0 + 3, HOUSE.1 - 1)][i]
+}
+
+/// The house covers three tiles across and two deep; the house tile itself is the middle of the bottom row (the door).
+pub fn house_tiles() -> impl Iterator<Item = (usize, usize)> {
+    (0..2).flat_map(|j| (0..3).map(move |i| (HOUSE.0 - 1 + i, HOUSE.1 - j))).filter(|p| *p != HOUSE)
+}
+
+/// Tiles kept free for the farmyard (the house, every building's footprint, the decor spots): no field, no new trees.
+pub fn reserved(x: usize, y: usize) -> bool {
+    if x + 9 < HOUSE.0 || x > HOUSE.0 + 13 || y + 4 < HOUSE.1 || y > HOUSE.1 + 4 { return false; }
+    (x, y) == HOUSE || house_tiles().any(|p| p == (x, y)) || ALL_BUILDINGS.iter().any(|b| b.tiles().any(|p| p == (x, y)))
+        || (0..DECOR.len()).any(|i| decor_site(i) == (x, y))
 }
 
 /// The i-th planned bed site: three rows of twelve north-west of the house.
@@ -174,8 +188,28 @@ impl Building {
     pub fn cost(self) -> (u32, u32) {
         match self { Building::Chest => (4, 0), Building::Greenhouse => (6, 4), Building::Coop => (5, 2), Building::Fence => (3, 0), Building::Lantern => (4, 3), Building::Well => (8, 10), Building::Windmill => (14, 10), Building::Market => (6, 3), Building::Beehive => (10, 6), Building::Scarecrow => (5, 2), Building::Barn => (16, 12) }
     }
-    /// Sites stay within 2 tiles of the house, where the farmer never tills.
+    /// The farmyard: each building's bottom-left tile; it covers `footprint()` tiles to the right and upwards.
+    /// West of the house the animal yard (barn, coop and its pen) and the greenhouse, the well between them;
+    /// the chest, lantern and market by the house and its path; the scarecrow, hive and windmill by field and orchard.
     pub fn site(self) -> (usize, usize) {
+        let (dx, dy): (i32, i32) = match self {
+            Building::Chest => (2, 0), Building::Greenhouse => (-8, 1), Building::Coop => (-5, -2), Building::Fence => (-3, -2),
+            Building::Lantern => (-1, 1), Building::Well => (-4, 0), Building::Windmill => (11, 1), Building::Market => (1, 3),
+            Building::Beehive => (10, -3), Building::Scarecrow => (3, 1), Building::Barn => (-8, -2),
+        };
+        ((HOUSE.0 as i32 + dx) as usize, (HOUSE.1 as i32 + dy) as usize)
+    }
+    /// Width and height in tiles.
+    pub fn footprint(self) -> (usize, usize) {
+        match self { Building::Barn | Building::Greenhouse => (3, 2), Building::Coop | Building::Windmill => (2, 2), Building::Market => (2, 1), _ => (1, 1) }
+    }
+    /// Every tile the building covers (its site first).
+    pub fn tiles(self) -> impl Iterator<Item = (usize, usize)> {
+        let ((x, y), (w, h)) = (self.site(), self.footprint());
+        std::iter::once((x, y)).chain((0..h).flat_map(move |j| (0..w).map(move |i| (x + i, y - j))).skip(1))
+    }
+    /// Where it stood before the farmyard was laid out (saves from before then are moved).
+    pub fn old_site(self) -> (usize, usize) {
         match self {
             Building::Chest => (HOUSE.0 + 1, HOUSE.1), Building::Greenhouse => (HOUSE.0 - 1, HOUSE.1),
             Building::Coop => (HOUSE.0 + 1, HOUSE.1 + 1), Building::Fence => (HOUSE.0 + 2, HOUSE.1),
@@ -383,6 +417,8 @@ pub struct World {
     last_day: u32,
     /// The world seed: the land's shape (saved, so a loaded farm keeps its looks).
     pub seed: u32,
+    /// Farmyard layout: 0 before the planned farmyard (moved on load), 1 the farmyard of `Building::site`.
+    pub layout: u32,
     /// Bounding box (x0, y0, x1, y1) of every field tile ever tilled; crops only grow inside it.
     field_box: (usize, usize, usize, usize),
 }
@@ -411,7 +447,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0) };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 1 };
         w.say("Yeni bir hayata başladı. 3 tohum, 1 havuç.");
         w
     }
@@ -492,7 +528,7 @@ impl World {
                     Tile::Flower => Some(2),
                     Tile::Tree => Some(3),
                     Tile::Rock => Some(4),
-                    Tile::Grass if dist2(house.0, house.1, (x, y)) > 4.0 => Some(5),
+                    Tile::Grass if dist2(house.0, house.1, (x, y)) > 4.0 && !reserved(x, y) => Some(5),
                     _ => None,
                 };
                 if let Some(i) = slot {
@@ -510,6 +546,20 @@ impl World {
 
     pub const HOE_COST: (u32, u32) = (3, 2); // (wood, stone)
     pub const AXE_COST: (u32, u32) = (2, 3);
+
+    /// Put up a building: its site gets the building, the rest of its footprint becomes wall.
+    pub(crate) fn place(&mut self, b: Building) {
+        for (i, p) in b.tiles().enumerate() { self.set(p, if i == 0 { b.tile() } else { Tile::Wall }); }
+    }
+
+    /// Move a farm from before the planned farmyard: buildings from their old spots to their sites.
+    fn lay_out_farmyard(&mut self) {
+        let standing: Vec<Building> = ALL_BUILDINGS.into_iter().filter(|b| self.tile(b.old_site().0, b.old_site().1) == b.tile()).collect();
+        for b in &standing { self.set(b.old_site(), Tile::Grass); }
+        for p in house_tiles() { self.set(p, Tile::Wall); }
+        for b in standing { self.place(b); }
+        self.layout = 1;
+    }
 
     pub fn has(&self, b: Building) -> bool { self.tile(b.site().0, b.site().1) == b.tile() }
 
@@ -625,7 +675,7 @@ impl World {
     /// A random grass tile more than `min` tiles from the house, if the roll hits one.
     fn random_wild_grass(&mut self, min: f32) -> Option<(usize, usize)> {
         let (x, y) = self.random_tile();
-        (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
+        (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min && !reserved(x, y)).then_some((x, y))
     }
 
     /// Map indices of the field's bounding box, row by row (crops only ever grow inside it).
@@ -772,7 +822,7 @@ impl World {
         let flowers = if self.season() == Season::Winter { 0 } else { 3 };
         for _ in 0..flowers {
             let (x, y) = self.random_tile();
-            if self.tile(x, y) == Tile::Grass { self.set((x, y), Tile::Flower); }
+            if self.tile(x, y) == Tile::Grass && !reserved(x, y) { self.set((x, y), Tile::Flower); }
         }
     }
 

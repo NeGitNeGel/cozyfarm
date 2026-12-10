@@ -12,10 +12,16 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
 - Göl, tarla ve yol kenarları yumuşak ve yuvarlak (autotile); gölün kıyısında köpük, kışın buz.
 - Derinlik: ağaçlar, binalar, çiftçi ve hayvanlar öne-arkaya doğru sırayla çiziliyor, altlarında gölge var.
 - Kamera çiftçiyi yumuşakça izliyor; + / - ya da fare tekerleği ile yakınlaştırma.
+- Planlı çiftlik avlusu: ev, ahır, sera, kümes, değirmen ve pazar tezgâhı artık birkaç karelik büyük, detaylı binalar.
+  Ev her seviyede değişiyor (panjur, sundurma, çatı penceresi, taş kat). Değirmenin kanatları dönüyor, kışın çatılarda kar var.
+- Işık katmanı: gün boyunca renk değişiyor (şafakta mor ve turuncu, gece mavi); fener, çiftçinin lambası ve yanan pencereler
+  karanlığı yumuşak ışık halkalarıyla aydınlatıyor.
+- Kar kışın ilk gününde yavaş yavaş yağıp yerleşiyor, ilkbaharın ilk gününde eriyor; göl de onunla donup çözülüyor.
 
 ### Değişti
 - Kayıt biçimi CFS2: harita boyutunu ve tohumu saklıyor, sıkıştırılmış. Eski kayıtlar yeni haritanın ortasına taşınarak yüklenir;
   ileride harita yine büyüyünce kayıtlar aynı şekilde taşınacak.
+- Eski kayıtlardaki binalar yüklenirken avludaki yeni yerlerine taşınır.
 
 ## [0.2.0] - Geliştirme planı
 

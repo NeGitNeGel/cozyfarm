@@ -48,7 +48,12 @@ Leo's choices: a very large map that keeps growing with roughly weekly map updat
   seed, run-length map); old saves move into the middle. Generated art (ground kinds, oak/pine/birch/bush, rocks, flowers,
   cobbles) with season palettes; autotiled water/field/path/ice edges; y-sorted objects with shadows; gliding camera, zoom.
   Seeds 7/1/42 (60 days): no findings, coin goals on the same days (+/-1-3), year-2 harvest/day 24.5/21.0/25.4 (was 24.4/23.1/24.5)
-- [ ] Phase B: multi-tile buildings and a planned farmyard, real light layer, snow that settles and melts
+- [x] Phase B: planned farmyard (house 3x2, barn/greenhouse 3x2, coop/windmill 2x2, market 2x1; `Tile::Wall` fills the
+  rest of a footprint; save field 26 `layout`, older saves move their buildings). Buildings drawn by code at full size
+  (sprites_bld.rs, house per level, roofs snowy in winter, turning windmill sails); shelf-packed atlas. Light layer: a
+  day colour curve veil as a vertex-coloured mesh, thinned around the lantern, the farmer's lamp and lit windows.
+  Snow settles over the first day of winter and melts over the first day of spring (winter art faded over).
+  Seeds 7/1/42 (60 days): no findings, year-2 harvest/day 26.2/25.4/25.4 (was 24.5/21.0/25.4)
 - [ ] Phase C: farmer animations, village entrance with villagers, wildlife by region, HUD icons
 - [ ] Phase D: wind, reflections, festival square, cinematic camera
 

@@ -602,7 +602,7 @@ fn old_saves_without_the_extension_still_load() {
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
-    let old = &bytes[..bytes.len() - (1 + 26 * 4)]; // drop the extension block
+    let old = &bytes[..bytes.len() - (1 + 27 * 4)]; // drop the extension block
     let l = World::load(old).expect("pre-extension save must load");
     assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
     assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -656,7 +656,8 @@ fn planned_sites_never_overlap() {
         if let Some(prev) = seen.insert(p, what.to_string()) { panic!("{what} and {prev} both want {p:?}"); }
     };
     claim(HOUSE, "house");
-    for b in ALL_BUILDINGS { claim(b.site(), b.label()); }
+    for p in house_tiles() { claim(p, "house"); }
+    for b in ALL_BUILDINGS { for p in b.tiles() { claim(p, b.label()); } }
     for i in 0..MAX_BEDS { claim(bed_site(i), "bed"); }
     for i in 0..MAX_TREES { claim(orchard_site(i), "orchard"); }
     for i in 0..PATH_LEN { claim(path_site(i), "path"); }
@@ -1629,7 +1630,11 @@ fn old_small_saves_move_into_the_middle_of_the_big_map() {
     let (ox, oy) = (HOUSE.0 - 22, HOUSE.1 - 12);
     assert_eq!(w.tile(HOUSE.0, HOUSE.1), Tile::House);
     assert_eq!(w.tile(28 + ox, 16 + oy), Tile::Soil);
-    assert_eq!(w.tile(23 + ox, 13 + oy), Tile::Coop);
+    // the coop stood beside the house; the farmyard layout moves it to its own spot
+    assert_eq!(w.tile(23 + ox, 13 + oy), Tile::Grass);
+    assert!(w.has(Building::Coop));
+    assert!(Building::Coop.tiles().skip(1).all(|(x, y)| w.tile(x, y) == Tile::Wall));
+    assert!(house_tiles().all(|(x, y)| w.tile(x, y) == Tile::Wall));
     assert_eq!((w.agent.x, w.agent.y), (24.0 + ox as f32, 14.0 + oy as f32));
     assert_eq!((w.chickens, w.agent.wood, w.day()), (2, 1, 6));
     assert_eq!(w.field_size(), 1);
@@ -1662,4 +1667,53 @@ fn print_map() {
         let row: String = (0..MAP_W).map(|x| match w.tile(x, y) { Tile::Tree => 'T', Tile::Rock => 'o', Tile::Pond => '~', Tile::Path => '=', Tile::Flower => ',', Tile::House => 'H', _ => if in_home(x, y) { '.' } else { ' ' } }).collect();
         println!("{row}");
     }
+}
+
+/// Every building covers its whole footprint once built (its own tile at the site, walls on the rest), nothing
+/// grows on the farmyard, and buildings never stand on water.
+#[test]
+fn buildings_cover_their_footprint_and_the_farmyard_stays_clear() {
+    for seed in [1, 7, 42] {
+        let mut w = World::new(seed);
+        assert!(house_tiles().all(|(x, y)| w.tile(x, y) == Tile::Wall));
+        for b in ALL_BUILDINGS {
+            for (x, y) in b.tiles() {
+                assert!(reserved(x, y));
+                assert!(!matches!(w.tile(x, y), Tile::Tree | Tile::Rock | Tile::Pond | Tile::Soil | Tile::Path), "seed {seed}: {} site {:?} is {:?}", b.label(), (x, y), w.tile(x, y));
+            }
+            w.place(b);
+            assert!(w.has(b));
+            assert!(b.tiles().skip(1).all(|(x, y)| w.tile(x, y) == Tile::Wall));
+        }
+    }
+}
+
+/// A big-map save from before the farmyard layout (no layout field) moves its buildings from beside the house
+/// to their new sites, keeps the rest of the farm, and saves with the layout done.
+#[test]
+fn saves_from_before_the_farmyard_move_their_buildings() {
+    let mut w = World::new(9);
+    // an old-style farm: buildings on their old one-tile spots, no house walls
+    for p in house_tiles() { w.set(p, Tile::Grass); }
+    for b in ALL_BUILDINGS { for p in b.tiles() { w.set(p, Tile::Grass); } }
+    for b in [Building::Chest, Building::Coop, Building::Well] { w.set(b.old_site(), b.tile()); }
+    w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
+    let bytes = w.save();
+    let cut = &bytes[..bytes.len() - 4]; // drop field 26 (the layout)
+    let mut old = cut.to_vec();
+    let count_at = old.len() - 26 * 4 - 1;
+    assert_eq!(old[count_at], 27);
+    old[count_at] = 26;
+    let l = World::load(&old).expect("loads");
+    for b in [Building::Chest, Building::Coop, Building::Well] {
+        assert!(l.has(b), "{} moved", b.label());
+        let o = b.old_site();
+        let now = if house_tiles().any(|p| p == o) { Tile::Wall } else { Tile::Grass };
+        if !b.tiles().any(|p| p == o) { assert_eq!(l.tile(o.0, o.1), now, "{} old spot", b.label()); }
+    }
+    assert!(!l.has(Building::Barn));
+    assert_eq!(l.tile(HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
+    assert!(house_tiles().all(|(x, y)| l.tile(x, y) == Tile::Wall));
+    let again = World::load(&l.save()).unwrap();
+    assert!(again.map == l.map);
 }
