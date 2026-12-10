@@ -6,6 +6,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/sim/`: world, agent, utility AI. Pure logic, no macroquad. All gameplay goes here.
   `mod.rs` world/types/day cycle, `ai.rs` decide(), `actions.rs` perform(), `diary.rs` report + diary,
   `save.rs` save/load (append new state as an extension field; old saves must load), `tests.rs` headless tests,
+  Time: `TIME_SCALE` (sim seconds per real second at 1x; main.rs multiplies it in), `WALK_SPEED` in sim seconds,
+  `WORK_PACE` on every job time. Render animations use main.rs's own clock `vt`, not `world.time`.
   `terrain.rs` the generated map (regions, river, road; looks-only helpers `ground()` / `tree_kind()` for the renderer).
 - The map grows with updates: bump `MAP_W`/`MAP_H`; everything is placed relative to `HOUSE` (map centre) and the
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house position

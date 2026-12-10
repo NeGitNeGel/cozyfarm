@@ -5,6 +5,8 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
 ## [Yayımlanmadı] - Büyük harita
 
 ### Eklendi
+- Zaman daha yavaş akıyor: 1x hızda bir gün 2 değil 8 dakika sürüyor. Çiftçi ekranda aynı hızla yürüyor ama yol artık
+  oyun saatiyle saatler değil dakikalar sürüyor; işler biraz daha uzun sürüyor, günün verimi aynı kaldı.
 - Harita 48x28'den 160x96'ya büyüdü ve tohumdan üretiliyor: kuzeyde orman, kuzeydoğuda taşlık tepe, doğuda dere ve köprü,
   küçük göller, doğuya giden köy yolu, harita kenarında ağaç duvarı. Çiftliğin çevresi eski yoğunlukta kaldı.
 - Daha detaylı çizimler: zemin türleri (çayır, kuru ot, orman toprağı, çakıl), dört ağaç türü (meşe, çam, huş, çalı),

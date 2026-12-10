@@ -41,6 +41,13 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 6.1 Release workflow: a `v*` tag builds Linux, Windows and web packages and publishes a GitHub release with the CHANGELOG section
 - [x] 6.2 README (Turkish: what it is, play link, keys, start options, build, workflow) and CHANGELOG; version 0.2.0
 
+## Pace of time (2026-12-10, Leo: "the farmer took an hour to walk from the field to the pond")
+- [x] `TIME_SCALE` 0.25: at 1x a day lasts 8 real minutes (was 2). The farmer walks 12 tiles per sim second (was 3), so
+  on screen he moves as fast as before but a walk takes minutes of game time; animations run on a separate clock `vt`.
+- [x] `WORK_PACE` 2.0 on every job time keeps the day's output where it was. 3-seed telemetry (7/1/42), year-2 harvest/day:
+  before 26.2/25.4/25.4, walk only 37.4/33.3/37.6 (skill maxed early, goals every day), with WORK_PACE 2.0 28.8/25.9/29.2,
+  no findings, goals every 2-5 days to day 60.
+
 ## Map and visuals (2026-12-10; list: https://claude.ai/artifact/J3AVRchQXS2BNqYB4Ma2SK)
 Leo's choices: a very large map that keeps growing with roughly weekly map updates; a more detailed art style; HUD small but visible.
 - [x] Phase A: map 48x28 -> 160x96 generated from the seed around the house (north forest, rocky hill, river + bridge,

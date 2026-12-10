@@ -450,6 +450,8 @@ async fn main() {
     let mut hud_slide = 1.0f32; // 1 shown .. 0 hidden above the screen, eased towards hud_open
     let mut speed = opts.speed.filter(|s| *s > 0).map_or(1.0, |s| s as f32);
     let mut paused = opts.speed == Some(0);
+    // Animation clock: real seconds times speed (the sim clock runs TIME_SCALE slower, see sim::TIME_SCALE).
+    let mut vt = 0.0f64;
     let mut acc = 0.0f32;
     if platform::FILES { let _ = std::fs::create_dir_all(format!("{LOG_DIR}/shots")); }
     let stats_path = format!("{LOG_DIR}/days.csv");
@@ -525,7 +527,8 @@ async fn main() {
         if is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
 
         if !paused {
-            acc += get_frame_time().min(0.1) * speed;
+            vt += (get_frame_time().min(0.1) * speed) as f64;
+            acc += get_frame_time().min(0.1) * speed * sim::TIME_SCALE;
             while acc >= SIM_STEP { world.step(SIM_STEP); acc -= SIM_STEP; }
         }
         // Autosave once per in-game day, and on demand with S.
@@ -666,10 +669,10 @@ async fn main() {
 
         if winter {
             let a = &world.agent;
-            if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, world.time)); }
-            prints.retain(|p| world.time - p.2 < 20.0);
+            if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, vt)); }
+            prints.retain(|p| vt - p.2 < 20.0);
             for p in &prints {
-                draw_rectangle(p.0 * ts - cam_x, p.1 * ts + hud_h - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((world.time - p.2) / 20.0) as f32)));
+                draw_rectangle(p.0 * ts - cam_x, p.1 * ts + hud_h - cam_y, 2.0 * scale, 1.5 * scale, Color::new(0.45, 0.5, 0.6, 0.5 * (1.0 - ((vt - p.2) / 20.0) as f32)));
             }
         } else if !prints.is_empty() { prints.clear(); }
 
@@ -782,7 +785,7 @@ async fn main() {
         // the cow grazes beside the barn by day (render-only); in winter she stays inside
         let cow = if world.has(Building::Barn) && !winter && darkness(world.phase()) < 0.5 {
             let (bx, by) = Building::Barn.site();
-            let t = world.time as f32 * 0.15;
+            let t = vt as f32 * 0.15;
             let p = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.9, t.cos() < 0.0);
             objs.push((p.1 + 0.95, Obj::Cow));
             Some(p)
@@ -792,7 +795,7 @@ async fn main() {
         let (ccx, ccy) = Building::Coop.site();
         let roam = 1.0 - darkness(world.phase());
         let chickens: Vec<(f32, f32, bool)> = (0..world.chickens as usize).map(|i| {
-            let t = world.time as f32 * 0.4 + i as f32 * 2.1;
+            let t = vt as f32 * 0.4 + i as f32 * 2.1;
             let ox = t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3;
             let oy = (t * 0.7).cos() * 0.6 * roam + 0.9;
             (ccx as f32 + 0.5 + ox, ccy as f32 + oy, t.cos() < 0.0)
@@ -902,7 +905,7 @@ async fn main() {
                 Obj::Farmer => {
                     // soft shadow under the farmer, fainter at night
                     draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade));
-                    let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
+                    let frame = if a.moving { 1 + ((vt * 8.0) as usize % 2) } else { 0 };
                     // working (digging, chopping, casting) is a quick up-and-down bob
                     let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
                     // work debris at the target tile: dirt, wood chips, stone dust or water drops
@@ -1104,9 +1107,9 @@ async fn main() {
             let n = if world.storm_now() { 260 } else { 120 };
             for i in 0..n {
                 let h = hash(i, 17) as f32;
-                let fall = (world.time as f32 * if snow { 40. } else { 380. } + h) % wh;
+                let fall = (vt as f32 * if snow { 40. } else { 380. } + h) % wh;
                 // the wind drives the drops and flakes east, and slants the rain
-                let x = (h * 0.37 + world.time as f32 * if snow { 6. + wind * 30. } else { 30. + wind * 120. } + (fall * wind * 0.4)).rem_euclid(screen_width());
+                let x = (h * 0.37 + vt as f32 * if snow { 6. + wind * 30. } else { 30. + wind * 120. } + (fall * wind * 0.4)).rem_euclid(screen_width());
                 if snow { draw_rectangle(x, wy + fall, 3., 3., WHITE); }
                 else { draw_line(x, wy + fall, x + 1.0 + wind * 7.0, wy + fall + 9., 1.5, Color::new(0.7, 0.8, 1.0, 0.6)); }
             }
