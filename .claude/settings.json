@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./web/mq_js_bundle.js)",
+      "Read(./linklibs/**)"
+    ]
+  }
+}
