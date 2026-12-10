@@ -22,6 +22,49 @@ pub const ROAD_Y: usize = DOCK.1;
 /// The river runs north-south this many tiles east of the house (outside the home area).
 const RIVER_DX: f32 = 36.0;
 
+/// The village at the end of the road: columns east of the house it spans; houses stand on both sides of the road.
+pub const VILLAGE_DX: (usize, usize) = (50, 72);
+
+/// What stands in the village (looks only; the tiles under them are walls): (x, y of the bottom-left tile, kind).
+/// Kinds: 0 slate-roofed cottage (3x2), 1 wooden cottage (3x2), 2 well, 3 signpost by the road.
+pub fn village_spots(seed: u32) -> Vec<(usize, usize, u8)> {
+    // the road's rows at column x (it steps between its own row and the last column's)
+    let band = |x0: usize, x1: usize| (x0 - 1..=x1).map(|x| road_y(x, seed)).fold((usize::MAX, 0), |(a, b), y| (a.min(y), b.max(y)));
+    let sx = HOUSE.0 + VILLAGE_DX.0;
+    let mut v = vec![(sx, band(sx, sx).0 - 1, 3)];
+    for (i, dx) in [53usize, 57, 61, 65, 68].into_iter().enumerate() {
+        let x = HOUSE.0 + dx;
+        let (top, bottom) = band(x, x + 2);
+        let y = if i % 2 == 0 { top - 2 } else { bottom + 3 };
+        v.push((x, y, (tile_hash(x, y, seed) % 2) as u8));
+    }
+    let wx = HOUSE.0 + 63;
+    v.push((wx, band(wx, wx).1 + 2, 2));
+    v
+}
+
+/// The village's own area (kept clear of woods and water).
+pub fn in_village(x: usize, y: usize, seed: u32) -> bool {
+    x >= HOUSE.0 + VILLAGE_DX.0 - 2 && x <= HOUSE.0 + VILLAGE_DX.1 && y.abs_diff(road_y(x, seed)) <= 6
+}
+
+fn village_wall(x: usize, y: usize, seed: u32) -> bool {
+    village_spots(seed).into_iter().any(|(vx, vy, k)| {
+        let w = if k < 2 { 3 } else { 1 };
+        let h = if k < 2 { 2 } else { 1 };
+        x >= vx && x < vx + w && y + h > vy && y <= vy
+    })
+}
+
+/// Lays the village onto a map (older saves get it on load): clears its area and walls in what stands there.
+pub fn build_village(map: &mut [Tile], seed: u32) {
+    for y in 0..MAP_H {
+        for x in HOUSE.0 + VILLAGE_DX.0 - 2..=(HOUSE.0 + VILLAGE_DX.1).min(MAP_W - 1) {
+            if in_village(x, y, seed) { map[y * MAP_W + x] = tile_at(x, y, seed); }
+        }
+    }
+}
+
 pub fn in_home(x: usize, y: usize) -> bool {
     x >= HOME.0 && x < HOME.0 + HOME.2 && y >= HOME.1 && y < HOME.1 + HOME.3
 }
@@ -158,6 +201,10 @@ pub fn tile_at(x: usize, y: usize, seed: u32) -> Tile {
     // (a column steps between its own row and the last column's row, so the road never breaks diagonally)
     let (here, before) = (road_y(x, seed), road_y(x.saturating_sub(1), seed));
     if x >= HOME.0 + HOME.2 && y >= here.min(before) && y <= here.max(before) { return Tile::Path; }
+    if in_village(x, y, seed) {
+        if village_wall(x, y, seed) { return Tile::Wall; }
+        return if h.is_multiple_of(9) { Tile::Flower } else { Tile::Grass };
+    }
     if is_river(x, y, seed) { return Tile::Pond; }
     // small lakes in low, wet hollows
     if lake(x, y, seed) && (x as f32 - river_x(y, seed)).abs() > 5.0 { return Tile::Pond; }

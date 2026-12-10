@@ -38,6 +38,8 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     // generated buildings (sprites_bld.rs): red roof tiles, wooden shingles (both snowy in winter), plaster shade
     (b'i', [204, 96, 66, 255]), (b'j', [166, 68, 52, 255]), (b'(', [158, 118, 78, 255]), (b')', [122, 88, 58, 255]),
     (b'{', [212, 188, 146, 255]),
+    // village slate roofs (snowy in winter)
+    (b'[', [108, 118, 140, 255]), (b']', [84, 92, 114, 255]),
 ];
 
 /// Colours that change with the season: (char, [spring, summer, autumn, winter]). Grass browns in autumn and lies
@@ -64,6 +66,8 @@ pub const SEASON_PALETTE: &[(u8, [[u8; 3]; 4])] = &[
     (b'j', [[166, 68, 52], [166, 68, 52], [160, 66, 50], [212, 222, 238]]),
     (b'(', [[158, 118, 78], [158, 118, 78], [152, 112, 74], [244, 247, 252]]),
     (b')', [[122, 88, 58], [122, 88, 58], [118, 84, 56], [212, 222, 238]]),
+    (b'[', [[108, 118, 140], [108, 118, 140], [104, 112, 132], [244, 247, 252]]),
+    (b']', [[84, 92, 114], [84, 92, 114], [80, 88, 108], [212, 222, 238]]),
 ];
 
 /// A palette colour as it looks in the given season (0 spring, 1 summer, 2 autumn, 3 winter).
@@ -584,6 +588,7 @@ pub fn sheet() -> Vec<Vec<String>> {
     for i in 0..g::DETAILS { all.push(g::detail(i)); }
     all.push(g::flowers(0)); all.push(g::flowers(1));
     all.extend(crate::sprites_bld::all());
+    all.extend(crate::sprites_life::all());
     all
 }
 

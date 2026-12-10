@@ -181,6 +181,7 @@ impl World {
             }
         }
         if w.layout == 0 { w.lay_out_farmyard(); }
+        if w.layout < 2 { super::terrain::build_village(&mut w.map, w.seed); w.layout = 2; }
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
         w.refit_field_box();
         let day = w.day();
