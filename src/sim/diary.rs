@@ -3,7 +3,7 @@
 use super::*;
 
 impl World {
-    pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,fish,coins,house,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander,t_fish,t_sell,t_upgrade,t_garden,t_orchard,t_cook,meals,orders_done,decor,rocks,trees,flowers";
+    pub const REPORT_HEADER: &'static str = "day,season,weather,food,energy,health,min_food,carrots,potatoes,eggs,fish,coins,house,seeds,potato_seeds,harvested_today,rotted_today,wood,stone,hoe,axe,buildings,chickens,field,farm_lvl,wood_lvl,faints,hunger_scare,rot_lessons,fox_lessons,t_eat,t_sleep,t_harvest,t_plant,t_till,t_forage,t_shelter,t_chop,t_mine,t_craft,t_build,t_wander,t_fish,t_sell,t_upgrade,t_garden,t_orchard,t_cook,t_mill,t_whittle,meals,orders_done,decor,rocks,trees,flowers,wheat,flour,pumpkins,crafts";
 
     /// One CSV row describing the day that just ended (call before write_diary resets counters).
     pub(super) fn report_row(&self) -> String {
@@ -21,7 +21,7 @@ impl World {
             a.faints, a.memory.hunger_scare, a.memory.rot_lessons, a.memory.fox_lessons);
         for t in self.act_time { row.push_str(&format!(",{t:.0}")); }
         let [rocks, trees, flowers] = self.wild_counts();
-        row.push_str(&format!(",{},{},{},{rocks},{trees},{flowers}", a.meals, a.orders_done, a.decor));
+        row.push_str(&format!(",{},{},{},{rocks},{trees},{flowers},{},{},{},{}", a.meals, a.orders_done, a.decor, a.wheat, a.flour, a.pumpkins, a.crafts));
         row
     }
 

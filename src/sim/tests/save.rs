@@ -46,7 +46,7 @@ fn old_saves_without_the_extension_still_load() {
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
-    let old = &bytes[..bytes.len() - (1 + 27 * 4)]; // drop the extension block
+    let old = &bytes[..bytes.len() - (1 + 32 * 4)]; // drop the extension block
     let l = World::load(old).expect("pre-extension save must load");
     assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
     assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -171,10 +171,10 @@ fn saves_from_before_the_farmyard_move_their_buildings() {
     for b in [Building::Chest, Building::Coop, Building::Well] { w.set(b.old_site(), b.tile()); }
     w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
     let bytes = w.save();
-    let cut = &bytes[..bytes.len() - 4]; // drop field 26 (the layout)
+    let cut = &bytes[..bytes.len() - 6 * 4]; // drop fields 26-31 (the layout, wheat, flour, pumpkins, crafts)
     let mut old = cut.to_vec();
     let count_at = old.len() - 26 * 4 - 1;
-    assert_eq!(old[count_at], 27);
+    assert_eq!(old[count_at], 32);
     old[count_at] = 26;
     let l = World::load(&old).expect("loads");
     for b in [Building::Chest, Building::Coop, Building::Well] {
@@ -213,4 +213,27 @@ fn an_old_save_full_of_rocks_clears_up_within_weeks() {
     let n = w.wild_counts();
     for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "after 20 days: {n:?}"); }
     assert_eq!(w.agent.faints, 0);
+}
+
+#[test]
+fn wheat_and_flour_survive_a_save() {
+    let mut w = World::new(7);
+    w.agent.wheat = 5; w.agent.flour = 4;
+    let p = field2_site(0);
+    w.set(p, Tile::Crop { growth: 1.0, kind: CropKind::Wheat });
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.agent.wheat, l.agent.flour), (5, 4));
+    assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 1.0, kind: CropKind::Wheat });
+    assert_eq!(l.field_size(), w.field_size());
+}
+
+#[test]
+fn pumpkins_survive_a_save() {
+    let mut w = World::new(7);
+    w.agent.pumpkins = 3; w.agent.pumpkin_seeds = 2;
+    let p = field2_site(1);
+    w.set(p, Tile::Crop { growth: 0.5, kind: CropKind::Pumpkin });
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.agent.pumpkins, l.agent.pumpkin_seeds), (3, 2));
+    assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 0.5, kind: CropKind::Pumpkin });
 }

@@ -575,13 +575,15 @@ pub const FONT: &[(char, &str)] = &[
 /// (ground, trees, rocks, ground details, flowers, cobbles; see `main.rs` S_GROUND and on).
 pub fn sheet() -> Vec<Vec<String>> {
     use crate::sprites_gen as g;
-    let hand: Vec<Vec<&str>> = vec![
-        GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
-        SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
-        farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
-        BENCH.to_vec(), BIRDHOUSE.to_vec(), FOUNTAIN.to_vec(), STATUE.to_vec(), BARN.to_vec(), COW.to_vec(),
+    let f = [farmer(0), farmer(1), farmer(2)];
+    // slices, not one Vec per picture: each array size used to get its own copy of the conversion code
+    let hand: &[&[&str]] = &[
+        &GRASS, &FLOWER, &SOIL,
+        &SPROUT, &LEAFY, &CARROT, &HOUSE_SPRITE, &TREE, &ROCK, &CHEST, &GREENHOUSE, &POTATO, &COOP, &CHICKEN, &FENCE,
+        &f[0], &f[1], &f[2], &WELL, &WINDMILL, &LANTERN, &WINDMILL_B, &WATER, &WATER_B, &MARKET, &HOUSE_UP1, &HOUSE_UP2, &HOUSE_UP3, &BEEHIVE, &GARDEN, &SCARECROW, &SAPLING, &APPLE_TREE, &APPLE_RIPE, &PATH, &DOG,
+        &BENCH, &BIRDHOUSE, &FOUNTAIN, &STATUE, &BARN, &COW,
     ];
-    let mut all: Vec<Vec<String>> = hand.into_iter().map(|s| s.into_iter().map(String::from).collect()).collect();
+    let mut all: Vec<Vec<String>> = hand.iter().map(|s| s.iter().map(|r| r.to_string()).collect()).collect();
     for k in 0..g::GROUND_KINDS { for v in 0..g::GROUND_VARIANTS { all.push(g::ground(k, v as u32)); } }
     for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::tree(k, v as u32)); } }
     for v in 0..g::ROCK_VARIANTS { all.push(g::rock(v as u32)); }

@@ -249,3 +249,4 @@ fn starvation_fear_counts_once_a_day_and_caps() {
     }
     assert!((w.agent.memory.hunger_scare - 0.4).abs() < 1e-6, "fear tops out at 0.4, got {}", w.agent.memory.hunger_scare);
 }
+

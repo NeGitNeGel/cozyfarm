@@ -10,9 +10,7 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - Cozy 16x16 pixel art, one shared palette. The map grows roughly weekly (Leo, 2026-12-10).
 
 ## Open
-- [ ] 2.4 Wheat + flour at the windmill; 2.5 autumn pumpkins; 2.8 evening crafts
-- [ ] Second field as a long goal (wander still ~10% in older runs); crow-lesson memory so the farmer
-      prioritises the scarecrow after a loss
+- [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo
 - [ ] 1.6 Feedback form: needs a Google Form (FORM_URL / ENTRY in web/index.html)
@@ -21,8 +19,8 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - [ ] 5.3 Tuning struct: keep consts until balance values must change without a rebuild
 
 ## Tried and reverted (don't repeat without a new idea)
-Fishing is the only late-game filler: lowering it just moves time to wandering. The fix needs a new productive
-late-game sink, not a lower fish priority. Full numbers are in the archive.
+Fishing used to be the only late-game filler: lowering it just moved time to wandering. Since PR 18 the mill, the
+second field and evening carving are the productive sinks (late fish share of awake time 1-3%). Full numbers are in the archive.
 - Ice fishing (slower winter casts): fish share went up
 - Pond stock (10 fish a day): gain too small for a save-format change
 - Fish cap 6 -> 4, or 6 -> 2 while garden work waits: fish down, wander up 4-9%

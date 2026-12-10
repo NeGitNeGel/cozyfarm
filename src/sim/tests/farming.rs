@@ -204,3 +204,71 @@ fn stored_carrots_spoil_unless_chest_or_winter() {
     assert_eq!(spoil(3, true), 40, "a chest keeps them");
     assert_eq!(spoil(3 * SEASON_DAYS + 2, false), 40, "winter cold preserves them");
 }
+
+#[test]
+fn the_windmill_brings_a_second_field_of_wheat_flour_and_bread() {
+    for seed in [7, 42] {
+        let mut w = World::new(seed);
+        let (mut flour, mut bread_days, mut wheat_seen) = (0, 0, false);
+        for _ in 0..60 {
+            run_days(&mut w, 1.0);
+            flour = flour.max(w.agent.flour);
+            wheat_seen |= w.map.iter().any(|t| matches!(t, Tile::Crop { kind: CropKind::Wheat, .. }));
+            if w.agent.flour > 0 && w.agent.meals > 0 { bread_days += 1; }
+        }
+        assert!(w.has(Building::Windmill), "seed {seed}: no windmill");
+        assert!(wheat_seen && flour > 0 && bread_days > 0, "seed {seed}: wheat {wheat_seen}, flour {flour}, bread days {bread_days}");
+        // wheat grows only on the second field, food crops never there; the field count leaves the second field out
+        for y in 0..MAP_H { for x in 0..MAP_W {
+            if let Tile::Crop { kind, .. } = w.tile(x, y) { assert_eq!(matches!(kind, CropKind::Wheat | CropKind::Pumpkin), in_field2(x, y), "seed {seed}: {kind:?} at {x},{y}"); }
+        } }
+        let second = (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();
+        assert!(second >= 6, "seed {seed}: second field only {second} tiles");
+        assert_eq!(w.field_size(), field(&w) - second);
+        assert!(w.agent.faints == 0, "seed {seed}: fainted");
+    }
+}
+
+#[test]
+fn the_mill_grinds_two_grain_into_flour_and_keeps_seed() {
+    let mut w = World::new(7);
+    w.place(Building::Windmill);
+    w.agent.wheat = 3;
+    w.perform(Task { act: Act::Mill, target: Building::Windmill.site(), work: 0.0 });
+    assert_eq!((w.agent.wheat, w.agent.flour), (1, 1));
+    assert!(!w.can_mill(), "the last grain is kept for sowing");
+    // bread is baked when nothing spoils
+    w.agent.house_lvl = 1;
+    w.perform(Task { act: Act::Cook, target: HOUSE, work: 0.0 });
+    assert_eq!((w.agent.flour, w.agent.meals), (0, 1));
+}
+
+#[test]
+fn pumpkins_sown_in_summer_ripen_by_autumn_keep_and_win_the_contest() {
+    let mut w = World::new(7);
+    let (mut sown_day, mut picked_day, mut most) = (0, 0, 0);
+    for _ in 0..50 {
+        run_days(&mut w, 1.0);
+        let mut growing = false;
+        for y in 0..MAP_H { for x in 0..MAP_W { if let Tile::Crop { kind: CropKind::Pumpkin, .. } = w.tile(x, y) {
+            assert!(in_field2(x, y));
+            growing = true;
+        } } }
+        if growing && sown_day == 0 { sown_day = w.day(); }
+        if w.agent.pumpkins > 0 && picked_day == 0 { picked_day = w.day(); }
+        most = most.max(w.agent.pumpkins);
+    }
+    assert!(sown_day > 0 && season_of(sown_day) == Season::Summer, "sown on day {sown_day}");
+    assert!(picked_day >= sown_day + 4, "ripe too fast: sown {sown_day}, picked {picked_day}");
+    assert!(most >= 3, "only {most} pumpkins in store");
+    // stored pumpkins do not spoil overnight, and the harvest festival pays for them
+    let mut w = World::new(7);
+    w.agent.pumpkins = 5; w.agent.harvested = 1;
+    w.time = DAY * (3 * SEASON_DAYS - 2) as f64 + DAY * 0.9;
+    w.last_day = w.day();
+    let before = w.agent.coins;
+    run_days(&mut w, 0.2);
+    assert!(w.festival_today());
+    assert_eq!(w.agent.pumpkins, 5);
+    assert!(w.agent.coins >= before + 4 + 2 * 5, "contest prize missing: {} -> {}", before, w.agent.coins);
+}
