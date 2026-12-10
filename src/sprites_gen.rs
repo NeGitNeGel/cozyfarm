@@ -5,7 +5,7 @@
 
 use crate::sprites::TILE;
 
-fn h(a: u32, b: u32, c: u32) -> u32 {
+pub(crate) fn h(a: u32, b: u32, c: u32) -> u32 {
     let mut x = a.wrapping_mul(0x9e37_79b9) ^ b.wrapping_mul(0x85eb_ca6b) ^ c.wrapping_mul(0xc2b2_ae35);
     x ^= x >> 16; x = x.wrapping_mul(0x7feb_352d); x ^= x >> 15; x = x.wrapping_mul(0x846c_a68b); x ^= x >> 16;
     x
@@ -13,18 +13,18 @@ fn h(a: u32, b: u32, c: u32) -> u32 {
 
 fn unit(a: u32, b: u32, c: u32) -> f32 { (h(a, b, c) & 0xffff) as f32 / 65535.0 }
 
-struct Grid { w: usize, h: usize, px: Vec<u8> }
+pub(crate) struct Grid { pub w: usize, pub h: usize, pub px: Vec<u8> }
 
 impl Grid {
-    fn new(w: usize, h: usize, fill: u8) -> Self { Grid { w, h, px: vec![fill; w * h] } }
-    fn get(&self, x: i32, y: i32) -> u8 {
+    pub fn new(w: usize, h: usize, fill: u8) -> Self { Grid { w, h, px: vec![fill; w * h] } }
+    pub fn get(&self, x: i32, y: i32) -> u8 {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 { b'.' } else { self.px[y as usize * self.w + x as usize] }
     }
-    fn set(&mut self, x: i32, y: i32, c: u8) {
+    pub fn set(&mut self, x: i32, y: i32, c: u8) {
         if x >= 0 && y >= 0 && x < self.w as i32 && y < self.h as i32 { self.px[y as usize * self.w + x as usize] = c; }
     }
     /// Dark outline around everything drawn (4-neighbours of opaque pixels that are still transparent).
-    fn outline(&mut self, c: u8) {
+    pub fn outline(&mut self, c: u8) {
         let copy = self.px.clone();
         for y in 0..self.h as i32 {
             for x in 0..self.w as i32 {
@@ -37,7 +37,7 @@ impl Grid {
             }
         }
     }
-    fn rows(self) -> Vec<String> {
+    pub fn rows(self) -> Vec<String> {
         self.px.chunks(self.w).map(|r| String::from_utf8(r.to_vec()).unwrap()).collect()
     }
 }

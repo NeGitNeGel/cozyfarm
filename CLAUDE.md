@@ -14,7 +14,12 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars (sprites may be taller:
   trees are 16x28/32). `SEASON_PALETTE` recolours grass and leaf chars per season.
 - `src/sprites_gen.rs`: sprites made by code as the same char grids (ground tiles, trees, rocks, ground details, cobbles).
-- `src/art.rs`: builds one atlas per season and the edge-tile atlas (autotiled borders of water, fields, paths, ice).
+- `src/sprites_bld.rs`: buildings drawn by code at full size (house per level, barn, greenhouse, coop, windmill, market,
+  well, lantern). A building stands on `Building::footprint()` tiles with its site bottom-left (the house: 3x2 round
+  `HOUSE`, the door); the other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
+- `src/art.rs`: builds one atlas per season (shelf-packed, sprites any whole number of tiles wide) and the edge-tile atlas (autotiled borders of water, fields, paths, ice).
+- Lighting (main.rs): `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured
+  mesh thinned around `Light`s (lantern, farmer's lamp, `lit_windows`). `snow_cover` fades the winter art in/out.
 - `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
   `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
 - `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options

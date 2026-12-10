@@ -226,7 +226,7 @@ impl World {
             Act::Build => if let Some(b) = self.can_build() {
                 let a = &mut self.agent;
                 a.wood -= b.cost().0; a.stone -= b.cost().1;
-                self.set(b.site(), b.tile());
+                self.place(b);
                 let msg = match b {
                     Building::Chest => "Bir sandık inşa etti. Havuçlar artık bozulmuyor.",
                     Building::Greenhouse => "Bir sera inşa etti. Kışın da ekin büyüyor.",

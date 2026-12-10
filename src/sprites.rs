@@ -35,6 +35,9 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'E', [134, 200, 86, 255]), (b'F', [86, 158, 70, 255]), (b'M', [50, 112, 66, 255]), (b'P', [30, 74, 60, 255]),
     (b'C', [78, 150, 96, 255]), (b'I', [38, 96, 76, 255]),
     (b'Z', [236, 232, 218, 255]), (b'm', [74, 50, 40, 255]), (b't', [120, 84, 56, 255]),
+    // generated buildings (sprites_bld.rs): red roof tiles, wooden shingles (both snowy in winter), plaster shade
+    (b'i', [204, 96, 66, 255]), (b'j', [166, 68, 52, 255]), (b'(', [158, 118, 78, 255]), (b')', [122, 88, 58, 255]),
+    (b'{', [212, 188, 146, 255]),
 ];
 
 /// Colours that change with the season: (char, [spring, summer, autumn, winter]). Grass browns in autumn and lies
@@ -57,6 +60,10 @@ pub const SEASON_PALETTE: &[(u8, [[u8; 3]; 4])] = &[
     (b'P', [[32, 80, 62], [30, 74, 60], [112, 50, 36], [90, 84, 92]]),
     (b'C', [[86, 160, 100], [78, 150, 96], [74, 140, 90], [232, 238, 246]]),
     (b'I', [[40, 102, 78], [38, 96, 76], [36, 90, 72], [44, 92, 80]]),
+    (b'i', [[204, 96, 66], [204, 96, 66], [196, 92, 62], [244, 247, 252]]),
+    (b'j', [[166, 68, 52], [166, 68, 52], [160, 66, 50], [212, 222, 238]]),
+    (b'(', [[158, 118, 78], [158, 118, 78], [152, 112, 74], [244, 247, 252]]),
+    (b')', [[122, 88, 58], [122, 88, 58], [118, 84, 56], [212, 222, 238]]),
 ];
 
 /// A palette colour as it looks in the given season (0 spring, 1 summer, 2 autumn, 3 winter).
@@ -576,6 +583,7 @@ pub fn sheet() -> Vec<Vec<String>> {
     for v in 0..g::ROCK_VARIANTS { all.push(g::rock(v as u32)); }
     for i in 0..g::DETAILS { all.push(g::detail(i)); }
     all.push(g::flowers(0)); all.push(g::flowers(1));
+    all.extend(crate::sprites_bld::all());
     all
 }
 
@@ -591,7 +599,8 @@ mod tests {
         for (i, s) in sheet.iter().enumerate() {
             assert!(s.len() >= TILE && s.len() % 4 == 0, "sprite {i} has {} rows", s.len()); // the farmer is taller than a tile
             for (r, row) in s.iter().enumerate() {
-                assert_eq!(row.len(), TILE, "sprite {i} row {r} is {} chars: {row}", row.len());
+                assert_eq!(row.len(), s[0].len(), "sprite {i} row {r} is {} chars: {row}", row.len());
+                assert!(row.len() % TILE == 0, "sprite {i} is not whole tiles wide");
                 for c in row.bytes().filter(|c| *c != b'.') {
                     assert!(PALETTE.iter().any(|(k, _)| *k == c), "sprite {i} row {r}: '{}' is not in the palette", c as char);
                 }

@@ -8,6 +8,7 @@ mod hud;
 mod platform;
 mod sim;
 mod sprites;
+mod sprites_bld;
 mod sprites_gen;
 use font::{draw_text, measure_text};
 use hud::*;
@@ -27,37 +28,64 @@ const S_GRASS: usize = 0;
 const S_FLOWER: usize = 1;
 #[allow(dead_code)]
 const S_SOIL: usize = 2;
-const S_SPROUT: usize = 3; const S_LEAFY: usize = 4; const S_CARROT: usize = 5;
+const S_SPROUT: usize = 3;
+const S_LEAFY: usize = 4;
+const S_CARROT: usize = 5;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
 const S_HOUSE: usize = 6;
 #[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
 const S_TREE: usize = 7;
 #[allow(dead_code)]
 const S_ROCK: usize = 8;
-const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
+const S_CHEST: usize = 9;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
-const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_COOP: usize = 12;
+const S_CHICKEN: usize = 13;
+const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
-const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20; const S_WINDMILL_B: usize = 21;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_WELL: usize = 18;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_WINDMILL: usize = 19;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_LANTERN: usize = 20;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_WINDMILL_B: usize = 21;
 #[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
 const S_WATER: usize = 22; // 22, 23 = two ripple frames
-const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
-const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_MARKET: usize = 24;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
+const S_BEEHIVE: usize = 28;
+const S_GARDEN: usize = 29;
+const S_SCARECROW: usize = 30;
 #[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
 const S_PATH: usize = 34;
 const S_DOG: usize = 35;
 /// Garden decor bought after the weathervane, in DECOR order: bench, birdhouse, fountain, statue.
-const S_DECOR: usize = 36; const S_BARN: usize = 40; const S_COW: usize = 41;
+const S_DECOR: usize = 36;
+#[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
+const S_BARN: usize = 40;
+const S_COW: usize = 41;
 // generated sprites (sprites_gen.rs), after the cow
 const S_GROUND: usize = S_COW + 1;
 const S_TREES: usize = S_GROUND + GROUND_KINDS * GROUND_VARIANTS;
 const S_ROCKS: usize = S_TREES + TREE_KINDS * TREE_VARIANTS;
 const S_DETAIL: usize = S_ROCKS + ROCK_VARIANTS;
-const S_FLOWERS: usize = S_DETAIL + DETAILS; // two flower tiles, the last sprites
+const S_FLOWERS: usize = S_DETAIL + DETAILS; // two flower tiles
+/// Buildings at full size (sprites_bld.rs), the last sprites.
+const S_BLD: usize = S_FLOWERS + 2;
 
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
 enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman }
 
-const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
+const S_SAPLING: usize = 31;
+const S_APPLE: usize = 32;
+const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
     Conf {
@@ -73,6 +101,103 @@ fn window_conf() -> Conf {
 /// Darkness overlay alpha for the current time of day.
 /// Daylight hours (heat veils are drawn only then).
 fn p_day_ok(phase: f64) -> bool { (0.25..0.8).contains(&phase) }
+
+/// Colour and strength of the veil laid over the world through the day (phase 0 midnight .. 0.5 noon):
+/// deep blue at night, violet then amber at dawn and dusk, warm in the early and late hours, clear at midday.
+fn day_curve(phase: f64) -> [f32; 4] {
+    const K: [(f32, [f32; 4]); 11] = [
+        (0.00, [0.03, 0.05, 0.16, 0.62]), (0.17, [0.05, 0.07, 0.20, 0.58]), (0.215, [0.30, 0.20, 0.42, 0.40]),
+        (0.25, [0.95, 0.52, 0.30, 0.22]), (0.32, [1.00, 0.82, 0.55, 0.07]), (0.42, [1.0, 1.0, 1.0, 0.0]),
+        (0.64, [1.0, 1.0, 1.0, 0.0]), (0.74, [1.00, 0.62, 0.28, 0.16]), (0.79, [0.62, 0.26, 0.36, 0.34]),
+        (0.85, [0.07, 0.07, 0.22, 0.56]), (1.00, [0.03, 0.05, 0.16, 0.62]),
+    ];
+    let p = phase.rem_euclid(1.0) as f32;
+    let i = K.iter().rposition(|k| k.0 <= p).unwrap_or(0).min(K.len() - 2);
+    let (a, b) = (K[i], K[i + 1]);
+    let t = ((p - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+    let t = t * t * (3.0 - 2.0 * t);
+    std::array::from_fn(|j| a.1[j] + (b.1[j] - a.1[j]) * t)
+}
+
+/// A light on the map: centre and radius in tiles, strength 0..1.
+#[derive(Clone, Copy)]
+struct Light { x: f32, y: f32, r: f32, k: f32 }
+
+/// How much a set of lights brightens the world point (x, y) in tiles, 0..1.
+fn light_at(lights: &[Light], x: f32, y: f32) -> f32 {
+    let mut l = 0.0;
+    for s in lights {
+        let d2 = (x - s.x).powi(2) + (y - s.y).powi(2);
+        if d2 < s.r * s.r { let f = 1.0 - d2.sqrt() / s.r; l += s.k * f * f; }
+    }
+    l.min(1.0)
+}
+
+/// The light layer: the day-curve veil as a mesh over the view with a corner every half tile. Lights thin the
+/// veil and warm it, and the colours blend smoothly between corners, so pools of lamplight have soft edges.
+/// `cam` is the view's top-left in world pixels, `top` the screen y where the map starts.
+fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32), ts: f32, top: f32, w: f32, h: f32) {
+    use macroquad::models::{draw_mesh, Mesh, Vertex};
+    if veil[3] < 0.01 { return; }
+    let step = ts / 2.0;
+    let (cols, rows) = ((w / step) as usize + 2, (h / step) as usize + 2);
+    let (ox, oy) = (-(cam.0.rem_euclid(step)), -(cam.1.rem_euclid(step)));
+    let corner = |i: usize, j: usize| -> Vertex {
+        let (sx, sy) = (ox + i as f32 * step, oy + j as f32 * step);
+        let l = light_at(lights, (cam.0 + sx) / ts, (cam.1 + sy) / ts);
+        let warm = [1.0, 0.7, 0.35];
+        let c = Color::new(veil[0] + (warm[0] - veil[0]) * l, veil[1] + (warm[1] - veil[1]) * l, veil[2] + (warm[2] - veil[2]) * l, veil[3] * (1.0 - 0.88 * l));
+        Vertex::new(sx, top + sy, 0.0, 0.0, 0.0, c)
+    };
+    let mut upper: Vec<Vertex> = (0..=cols).map(|i| corner(i, 0)).collect();
+    for j in 1..=rows {
+        let lower: Vec<Vertex> = (0..=cols).map(|i| corner(i, j)).collect();
+        let mut vertices = upper.clone();
+        vertices.extend_from_slice(&lower);
+        let n = (cols + 1) as u16;
+        let mut indices = Vec::with_capacity(cols * 6);
+        for i in 0..cols as u16 { indices.extend_from_slice(&[i, i + 1, n + i + 1, i, n + i + 1, n + i]); }
+        draw_mesh(&Mesh { vertices, indices, texture: None });
+        upper = lower;
+    }
+}
+
+/// A lit window: (light centre x, y in tiles, pane top-left in tiles, pane size in tiles, strength).
+type LitWindow = (f32, f32, (f32, f32), (f32, f32), f32);
+
+/// Windows that glow after dark: (see `LitWindow`).
+/// The house stays lit in the evening and goes dark once the farmer is asleep past midnight; the barn, coop and
+/// mill show a dim lamp.
+fn lit_windows(world: &World, sleeping: bool) -> Vec<LitWindow> {
+    let p = world.phase();
+    let mut v = Vec::new();
+    if darkness(p) < 0.05 { return v; }
+    let t = sprites::TILE as f32;
+    let mut add = |pic: usize, left: f32, bottom: f32, k: f32| {
+        let h = sprites_bld::all_heights()[pic] as f32;
+        for &(x, y, w, hh) in sprites_bld::windows(pic) {
+            let (wx, wy) = (left + x as f32 / t, bottom - (h - y as f32) / t);
+            v.push((wx + w as f32 / t / 2.0, wy + hh as f32 / t, (wx, wy), (w as f32 / t, hh as f32 / t), k));
+        }
+    };
+    let late = sleeping && (0.0..0.2).contains(&p);
+    if !late { add((world.agent.house_lvl as usize).min(3), (HOUSE.0 - 1) as f32, (HOUSE.1 + 1) as f32, 1.0); }
+    for (b, pic) in [(Building::Barn, sprites_bld::BARN), (Building::Coop, sprites_bld::COOP), (Building::Windmill, sprites_bld::WINDMILL)] {
+        if world.has(b) { let (x, y) = b.site(); add(pic, x as f32, (y + 1) as f32, 0.5); }
+    }
+    v
+}
+
+/// How much snow lies on the ground, 0..1: it settles through the first day of winter and melts through the
+/// first day of spring.
+fn snow_cover(day: u32, phase: f64) -> f32 {
+    let into = ((day.max(1) - 1) % sim::SEASON_DAYS) as f32 + phase as f32;
+    match sim::season_of(day) {
+        Season::Winter => (into / 0.9).min(1.0),
+        Season::Spring => 1.0 - (into / 1.2).min(1.0),
+        _ => 0.0,
+    }
+}
 
 fn darkness(phase: f64) -> f32 {
     // brightest at noon (0.5), darkest at midnight (0.0)
@@ -211,13 +336,21 @@ async fn main() {
         let cam_y = (cam.1 * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
         let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
         let season_ix = world.season() as usize;
-        let atlas = &art.atlas[season_ix];
+        // while snow settles (first day of winter) or melts (first day of spring) the winter art is laid over
+        // the autumn or spring art, fading in or out
+        let snow = snow_cover(world.day(), world.phase());
+        let (base_ix, over) = match world.season() {
+            Season::Winter if snow < 1.0 => (2, snow),
+            Season::Spring if snow > 0.0 => (0, snow),
+            _ => (season_ix, 0.0),
+        };
+        let atlas = &art.atlas[base_ix];
         let rects = &art.rects;
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
             let r = rects[idx];
-            draw_texture_ex(atlas, x, y, WHITE, DrawTextureParams {
-                source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default()
-            });
+            let params = DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default() };
+            draw_texture_ex(atlas, x, y, WHITE, params.clone());
+            if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over), params); }
         };
         let draw_edge = |kind: usize, mask: u8, x: f32, y: f32| {
             draw_texture_ex(&art.edges, x, y, WHITE, DrawTextureParams {
@@ -246,6 +379,8 @@ async fn main() {
         let field = |x: usize, y: usize| matches!(world.tile(x, y), Tile::Soil | Tile::Crop { .. });
         let paved = |x: usize, y: usize| world.tile(x, y) == Tile::Path;
         let winter = world.season() == Season::Winter;
+        // the pond freezes once most of the snow has settled and thaws as it melts
+        let icy = snow > 0.6;
         let wave = (get_time() * 1.5) as usize % 2;
 
         // in a storm the wind pushes trees, apple trees and the scarecrow one pixel to and fro
@@ -269,10 +404,10 @@ async fn main() {
                     draw(S_GROUND + g * GROUND_VARIANTS + th as usize % GROUND_VARIANTS, px, py, false);
                 }
                 match t {
-                    Tile::Pond => draw_edge(if winter { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py),
+                    Tile::Pond => draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py),
                     Tile::Soil | Tile::Crop { .. } => draw_edge(art::EDGE_SOIL, mask(x, y, &field), px, py),
                     Tile::Path if is_bridge(x, y) => {
-                        draw_edge(if winter { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py);
+                        draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py);
                         // wooden bridge: planks across the stream with a rail on each side
                         let along_x = world.tile(x, y.saturating_sub(1)) == Tile::Pond;
                         let plank = Color::new(0.56, 0.38, 0.22, 1.0);
@@ -346,7 +481,7 @@ async fn main() {
         let mut objs: Vec<(f32, Obj)> = Vec::with_capacity(256);
         for y in ty0..y_end {
             for x in tx0..x_end {
-                if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden) {
+                if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden | Tile::Wall) {
                     objs.push((y as f32 + 0.6, Obj::Tile(x, y)));
                 }
             }
@@ -357,7 +492,7 @@ async fn main() {
         let cow = if world.has(Building::Barn) && !winter && darkness(world.phase()) < 0.5 {
             let (bx, by) = Building::Barn.site();
             let t = world.time as f32 * 0.15;
-            let p = (bx as f32 + t.sin() * 0.8 + 1.1, by as f32 + 0.2, t.cos() < 0.0);
+            let p = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.9, t.cos() < 0.0);
             objs.push((p.1 + 0.95, Obj::Cow));
             Some(p)
         } else { None };
@@ -369,7 +504,7 @@ async fn main() {
             let t = world.time as f32 * 0.4 + i as f32 * 2.1;
             let ox = t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3;
             let oy = (t * 0.7).cos() * 0.6 * roam + 0.9;
-            (ccx as f32 + ox, ccy as f32 + oy, t.cos() < 0.0)
+            (ccx as f32 + 0.5 + ox, ccy as f32 + oy, t.cos() < 0.0)
         }).collect();
         for (i, c) in chickens.iter().enumerate() { objs.push((c.1 + 0.9, Obj::Chicken(i))); }
         if !sleeping_inside { objs.push((a.y + 0.25, Obj::Farmer)); }
@@ -383,28 +518,32 @@ async fn main() {
                     let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + hud_h - cam_y);
                     let t = world.tile(x, y);
                     let th = sim::terrain::tile_hash(x, y, seed);
-                    // a soft shadow where it meets the ground
-                    let (rx, ry) = match t { Tile::Tree => (0.42, 0.13), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5, 0.14) };
-                    draw_ellipse(px + ts * 0.5, py + ts * 0.88, rx * ts, ry * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    // a soft shadow where it meets the ground; buildings get one as wide as their footprint
+                    let wide = sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).map(|b| b.footprint().0 as f32);
+                    let (wx, ww) = if t == Tile::House { (px - ts, 3.0) } else { (px, wide.unwrap_or(1.0)) };
+                    let (rx, ry) = match t { Tile::Tree => (0.42, 0.13), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5 * ww, 0.16) };
+                    draw_ellipse(wx + ts * 0.5 * ww, py + ts * 0.88, rx * ts, ry * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    // a building picture stands on the bottom-left tile of its footprint
+                    let bld = |i: usize, left: f32| { let r = rects[S_BLD + i]; draw(S_BLD + i, left, py + ts - r.h * scale, false); py + ts - r.h * scale };
                     match t {
                         Tile::House => {
-                            draw(S_HOUSE, px, py, false);
-                            for l in 0..world.agent.house_lvl as usize { draw(S_HOUSE_UP + l, px, py, false); }
+                            let top = bld(world.agent.house_lvl.min(3) as usize, px - ts);
+                            let (px, py) = (px - ts, top);
                             if world.agent.flag {
                                 // flagpole on the roof, the cloth ripples in the wind
                                 let t = get_time() as f32 * 4.0;
-                                draw_rectangle(px + 3.0 * scale, py - 6.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
+                                draw_rectangle(px + 13.0 * scale, py + 1.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
                                 for i in 0..5 {
-                                    draw_rectangle(px + (4 + i) as f32 * scale, py - 6.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
+                                    draw_rectangle(px + (14 + i) as f32 * scale, py + 1.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
                                 }
                             }
                             if world.agent.vane {
-                                // weathervane: a cock that swings slowly with the wind
+                                // weathervane on the ridge: a cock that swings slowly with the wind
                                 let sway = (get_time() as f32 * 0.7).sin();
                                 let c = Color::new(0.2, 0.2, 0.25, 1.0);
-                                draw_rectangle(px + 12.0 * scale, py - 3.0 * scale, scale, 5.0 * scale, c);
-                                draw_rectangle(px + (10.0 + sway) * scale, py - 4.0 * scale, 5.0 * scale, scale, c);
-                                draw_rectangle(px + (14.0 + sway) * scale, py - 5.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
+                                draw_rectangle(px + 26.0 * scale, py - 1.0 * scale, scale, 5.0 * scale, c);
+                                draw_rectangle(px + (24.0 + sway) * scale, py - 2.0 * scale, 5.0 * scale, scale, c);
+                                draw_rectangle(px + (28.0 + sway) * scale, py - 3.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
                             }
                         }
                         Tile::Tree => {
@@ -415,21 +554,35 @@ async fn main() {
                         }
                         Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
                         Tile::Chest => draw(S_CHEST, px, py, false),
-                        Tile::Greenhouse => draw(S_GREENHOUSE, px, py, false),
-                        Tile::Coop => draw(S_COOP, px, py, false),
+                        Tile::Greenhouse => { bld(sprites_bld::GREENHOUSE, px); }
+                        Tile::Coop => { bld(sprites_bld::COOP, px); }
                         Tile::Fence => draw(S_FENCE, px, py, false),
-                        Tile::Lantern => draw(S_LANTERN, px, py, false),
+                        Tile::Lantern => { bld(sprites_bld::LANTERN, px); }
                         Tile::Beehive => draw(S_BEEHIVE, px, py, false),
-                        Tile::Barn => draw(S_BARN, px, py, false),
+                        Tile::Barn => { bld(sprites_bld::BARN, px); }
                         Tile::Scarecrow => draw(S_SCARECROW, px + gust(x, y), py, false),
                         Tile::Sapling => draw(S_SAPLING, px, py, false),
                         Tile::Apple { ripe } => draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px + gust(x, y), py, false),
-                        Tile::Market => draw(S_MARKET, px, py, false),
-                        Tile::Well => draw(S_WELL, px, py, false),
+                        Tile::Market => { bld(sprites_bld::MARKET, px); }
+                        Tile::Well => { bld(sprites_bld::WELL, px); }
                         Tile::Windmill => {
-                            // Blades turn on real time so they stay smooth at any game speed.
-                            let frame = if ((get_time() * 3.0) as u64).is_multiple_of(2) { S_WINDMILL } else { S_WINDMILL_B };
-                            draw(frame, px, py, false);
+                            // four lattice sails turn on the hub; real time keeps them smooth at any game speed
+                            let top = bld(sprites_bld::WINDMILL, px);
+                            let (hx, hy) = (px + sprites_bld::MILL_HUB.0 * scale, top + sprites_bld::MILL_HUB.1 * scale);
+                            let turn = get_time() as f32 * if world.storm_now() { 2.4 } else { 0.9 };
+                            let wood = Color::new(0.36, 0.24, 0.15, 1.0);
+                            let cloth = Color::new(0.93, 0.9, 0.82, 1.0);
+                            for k in 0..4 {
+                                let a = turn + k as f32 * std::f32::consts::FRAC_PI_2;
+                                let (c, s) = (a.cos(), a.sin());
+                                let at = |r: f32, side: f32| vec2(hx + (c * r - s * side) * scale, hy + (s * r + c * side) * scale);
+                                draw_triangle(at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), cloth);
+                                draw_triangle(at(5.0, 0.5), at(21.0, 5.0), at(5.0, 4.0), cloth);
+                                for r in [9.0, 13.0, 17.0] { let (p, q) = (at(r, 0.5), at(r, 4.6)); draw_line(p.x, p.y, q.x, q.y, scale * 0.5, wood); }
+                                let (p, q) = (at(0.0, 0.0), at(22.0, 0.0));
+                                draw_line(p.x, p.y, q.x, q.y, scale * 1.2, wood);
+                            }
+                            draw_circle(hx, hy, scale * 1.5, Color::new(0.25, 0.16, 0.1, 1.0));
                         }
                         _ => {}
                     }
@@ -667,17 +820,13 @@ async fn main() {
                 draw_circle_lines(x, y, (1.0 + age * 3.0) * scale / 2.0, 1.0, Color::new(0.8, 0.9, 1.0, 0.5 * (1.0 - age)));
             }
         }
-        // snow settles on the roofs in winter
+        // icicles hang from the house eaves in winter, longer on snowy days (the roofs' snow is in the winter art)
         if world.season() == Season::Winter {
-            for (tx, ty) in [HOUSE, Building::Coop.site(), Building::Market.site()] {
-                let (px, py) = (tx as f32 * ts - cam_x, ty as f32 * ts + hud_h - cam_y);
-                draw_rectangle(px + 2.0 * scale, py + 1.0 * scale, 12.0 * scale, 2.0 * scale, Color::new(0.97, 0.98, 1.0, 0.9));
-                // icicles hang from the snow on a few spots, longer on colder (snowy) days
-                let len = if world.weather == Weather::Snow { 3.0 } else { 2.0 };
-                for k in 0..4 {
-                    let ix = px + (3.0 + k as f32 * 3.0) * scale;
-                    draw_rectangle(ix, py + 3.0 * scale, scale, (len - (k % 2) as f32) * scale, Color::new(0.75, 0.9, 1.0, 0.85));
-                }
+            let (hx, hy) = ((HOUSE.0 - 1) as f32 * ts - cam_x, (HOUSE.1 + 1) as f32 * ts - 48.0 * scale + hud_h - cam_y);
+            let len = if world.weather == Weather::Snow { 3.0 } else { 2.0 };
+            for k in 0..10 {
+                let ix = hx + (3.0 + k as f32 * 4.5).round() * scale;
+                draw_rectangle(ix, hy + 26.0 * scale, scale, (len - (k % 2) as f32) * scale, Color::new(0.75, 0.9, 1.0, 0.85));
             }
         }
         // heat wave: a hazy yellow veil with shimmering bands
@@ -738,9 +887,6 @@ async fn main() {
             }
         }
 
-        // warm light at dawn and dusk
-        let warm = (1.0 - (p - 0.22).abs() / 0.07).max(0.0) + (1.0 - (p - 0.78).abs() / 0.07).max(0.0);
-        if warm > 0.0 { draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.55, 0.2, 0.2 * warm)); }
 
         // low mist hangs over the ground at dawn on cool or damp mornings
         {
@@ -755,15 +901,22 @@ async fn main() {
             }
         }
 
-        // night overlay over the world only
+        // light layer: the day's colour veil over the world only, thinned and warmed around lamps and lit windows
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
-        draw_rectangle(0., hud_h, screen_width(), screen_height() - hud_h, Color::new(0.02, 0.03, 0.12, dark));
-
-        // with a lantern built the farmer carries a warm glow through the night
-        if dark > 0.15 && world.has(Building::Lantern) && !sleeping_inside {
-            let (gx, gy) = (world.agent.x * ts - cam_x, world.agent.y * ts + hud_h - cam_y - 0.4 * ts);
-            for i in 0..5 { draw_circle(gx, gy, (2.6 - i as f32 * 0.45) * ts, Color::new(1.0, 0.8, 0.4, dark * 0.09)); }
+        let mut veil = day_curve(world.phase());
+        if world.storm_now() { veil = [veil[0] * 0.5 + 0.05, veil[1] * 0.5 + 0.06, veil[2] * 0.5 + 0.12, (veil[3] + 0.22).min(0.75)]; }
+        else if world.raining_now() { veil[3] = (veil[3] + 0.06).min(0.7); }
+        let tf = get_time() as f32;
+        let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
+        let lit = lit_windows(&world, sleeping_inside);
+        let mut lights: Vec<Light> = lit.iter().map(|&(x, y, _, _, k)| Light { x, y, r: 2.4 * k, k: 0.55 * k }).collect();
+        if world.has(Building::Lantern) {
+            let (lx, ly) = Building::Lantern.site();
+            lights.push(Light { x: lx as f32 + 0.5, y: ly as f32 - 0.2, r: 5.5 * flicker, k: 0.95 });
         }
+        // with a lantern built the farmer carries a warm glow through the night
+        if world.has(Building::Lantern) && !sleeping_inside { lights.push(Light { x: world.agent.x, y: world.agent.y - 0.3, r: 3.2, k: 0.8 }); }
+        draw_light_layer(veil, &lights, (cam_x, cam_y), ts, hud_h, screen_width(), screen_height() - hud_h);
 
         // storms: now and then lightning lights up the whole view
         if world.storm_now() {
@@ -964,7 +1117,7 @@ async fn main() {
         // on trader days a little covered cart stands beside the market stall
         if world.trader_today() && world.has(Building::Market) && !world.is_night() {
             let (mx, my) = Building::Market.site();
-            let (cx0, cy0) = ((mx as f32 + 1.2) * ts - cam_x, (my as f32 + 0.4) * ts + hud_h - cam_y);
+            let (cx0, cy0) = ((mx as f32 + 2.2) * ts - cam_x, (my as f32 + 0.4) * ts + hud_h - cam_y);
             draw_rectangle(cx0, cy0, ts * 0.9, ts * 0.35, Color::new(0.45, 0.28, 0.12, 1.0));
             draw_rectangle(cx0 + ts * 0.05, cy0 - ts * 0.3, ts * 0.8, ts * 0.3, Color::new(0.9, 0.85, 0.7, 1.0));
             draw_circle(cx0 + ts * 0.2, cy0 + ts * 0.38, ts * 0.12, Color::new(0.2, 0.12, 0.05, 1.0));
@@ -988,7 +1141,7 @@ async fn main() {
         // an owl perches on the market roof on calm nights and blinks now and then
         if dark > 0.4 && !world.raining_now() && world.has(Building::Market) {
             let (mx, my) = Building::Market.site();
-            let (ox, oy) = ((mx as f32 + 0.55) * ts - cam_x, (my as f32 + 0.02) * ts + hud_h - cam_y);
+            let (ox, oy) = ((mx as f32 + 1.4) * ts - cam_x, (my + 1) as f32 * ts - 29.0 * scale + hud_h - cam_y);
             let t = get_time() as f32;
             let blink = (t * 0.4).fract() < 0.04;
             draw_rectangle(ox, oy - 3.0 * scale, 3.0 * scale, 4.0 * scale, Color::new(0.45, 0.35, 0.25, 1.0));
@@ -1003,7 +1156,7 @@ async fn main() {
         if dark > 0.3 && world.has(Building::Lantern) && !world.raining_now() {
             let t = get_time() as f32;
             let (lx, ly) = Building::Lantern.site();
-            let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly as f32 + 0.3) * ts + hud_h - cam_y);
+            let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly + 1) as f32 * ts - 21.0 * scale + hud_h - cam_y);
             let a = t * 2.6;
             let r = ts * (0.35 + 0.1 * (t * 0.7).sin());
             let (mx, my) = (cx + a.cos() * r, cy + a.sin() * r * 0.6);
@@ -1163,22 +1316,15 @@ async fn main() {
             }
         }
 
-        // warm glow around the lantern and the house at night
+        // lit windows and a soft bloom around the lamps at night
         if dark > 0.05 {
-            // lit windows (the sprite's window panes sit at columns 3-4 and 10-11, rows 10-11)
-            let (hx, hy) = (HOUSE.0 as f32 * ts - cam_x, HOUSE.1 as f32 * ts + hud_h - cam_y);
-            for col in [3.0, 10.0] {
-                draw_rectangle(hx + col * scale, hy + 10.0 * scale, 2.0 * scale, 2.0 * scale, Color::new(1.0, 0.85, 0.4, (dark * 2.0).min(0.9)));
+            let glass = Color::new(1.0, 0.85, 0.45, (dark * 2.2).min(0.95));
+            for &(_, _, (x, y), (w, h), _) in &lit { draw_rectangle(x * ts - cam_x, y * ts + hud_h - cam_y, w * ts, h * ts, glass); }
+            if world.has(Building::Lantern) {
+                let (lx, ly) = Building::Lantern.site();
+                let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly + 1) as f32 * ts - 21.0 * scale + hud_h - cam_y);
+                for i in 0..4 { draw_circle(cx, cy, ts * (0.9 - i as f32 * 0.2) * flicker, Color::new(1.0, 0.85, 0.45, dark * 0.16)); }
             }
-            let glow = |(gx, gy): (usize, usize), r: f32| {
-                let (cx, cy) = ((gx as f32 + 0.5) * ts - cam_x, (gy as f32 + 0.5) * ts + hud_h - cam_y);
-                for i in 0..5 { draw_circle(cx, cy, r * ts * (1.0 - i as f32 * 0.18), Color::new(1.0, 0.8, 0.4, dark * 0.12)); }
-            };
-            // the lantern flame flickers: a slightly breathing radius
-            let tf = get_time() as f32;
-            let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
-            if world.has(Building::Lantern) { glow(Building::Lantern.site(), 3.5 * flicker); }
-            glow(HOUSE, 2.0);
         }
 
         // intent bubble
@@ -1284,7 +1430,7 @@ mod tests {
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
-        assert_eq!(sheet.len(), S_FLOWERS + 2, "the two flower tiles must be the last sprites");
+        assert_eq!(sheet.len(), S_BLD + sprites_bld::COUNT, "the generated buildings must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }
@@ -1304,7 +1450,7 @@ mod tests {
 
     #[test]
     fn minimap_colours_are_opaque() {
-        for t in [Tile::Grass, Tile::Soil, Tile::Tree, Tile::Rock, Tile::Pond, Tile::Path, Tile::Fence, Tile::House, Tile::Apple { ripe: true }] {
+        for t in [Tile::Grass, Tile::Soil, Tile::Tree, Tile::Rock, Tile::Pond, Tile::Path, Tile::Fence, Tile::House, Tile::Wall, Tile::Apple { ripe: true }] {
             assert_eq!(minimap_color(t).a, 1.0);
         }
     }
