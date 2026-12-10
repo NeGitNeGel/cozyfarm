@@ -1,4 +1,5 @@
 use super::*;
+use super::terrain::in_home;
 
 fn run_days(w: &mut World, days: f64) {
     let dt = 0.05;
@@ -782,7 +783,7 @@ fn crops_do_not_grow_in_winter_and_ripe_ones_rot() {
     w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3; // winter
     w.last_day = w.day();
     w.set((0, 0), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
-    w.map[1] = Tile::Crop { growth: RIPE + WITHER - 0.01, kind: CropKind::Carrot };
+    w.set((1, 0), Tile::Crop { growth: RIPE + WITHER - 0.01, kind: CropKind::Carrot });
     w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
     for _ in 0..20 { w.step(0.05); }
     assert_eq!(w.map[0], Tile::Crop { growth: 0.5, kind: CropKind::Carrot }, "winter must freeze growth");
@@ -796,7 +797,7 @@ fn rain_speeds_growth() {
         let mut w = World::new(1);
         w.last_day = w.day();
         w.weather = weather;
-        w.map[0] = Tile::Crop { growth: 0.0, kind: CropKind::Carrot };
+        w.set((0, 0), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..40 { w.step(0.05); }
         match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
@@ -888,7 +889,7 @@ fn well_speeds_growth() {
         let mut w = World::new(1);
         w.last_day = w.day();
         if well { w.set(Building::Well.site(), Tile::Well); }
-        w.map[0] = Tile::Crop { growth: 0.0, kind: CropKind::Carrot };
+        w.set((0, 0), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
         w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
         for _ in 0..40 { w.step(0.05); }
         match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
@@ -1496,7 +1497,7 @@ fn save_is_stable_and_small() {
         let a = w.save();
         let b = World::load(&a).expect("loads").save();
         assert_eq!(a, b, "day {}", w.day());
-        assert!(a.len() < 16000, "save is {} bytes", a.len()); // 60 diary lines of up to 255 chars dominate
+        assert!(a.len() < 24000, "save is {} bytes", a.len()); // 60 diary lines of up to 255 chars and the run-length map
     }
 }
 
@@ -1553,4 +1554,112 @@ fn the_task_in_hand_survives_a_save() {
     // an idle farmer stays idle
     w.agent.task = None;
     assert!(World::load(&w.save()).unwrap().agent.task.is_none());
+}
+
+/// The home area keeps about the old density of trees and rocks (85 and 33 on the old 48x28 map), so the
+/// farmer's wood and stone runs take as long as before; only their layout changed (groves, outcrops).
+#[test]
+fn big_map_keeps_the_old_density_near_home() {
+    let (mut trees, mut rocks) = (0, 0);
+    for seed in [1u32, 7, 42, 99, 1234] {
+        let w = World::new(seed);
+        for y in HOME.1..HOME.1 + HOME.3 { for x in HOME.0..HOME.0 + HOME.2 {
+            match w.tile(x, y) { Tile::Tree => trees += 1, Tile::Rock => rocks += 1, _ => {} }
+        } }
+    }
+    assert!((60 * 5..110 * 5).contains(&trees), "{} trees per home area", trees / 5);
+    assert!((20 * 5..50 * 5).contains(&rocks), "{} rocks per home area", rocks / 5);
+}
+
+/// The world around the farm: a forest to the north, a river to the east crossed by the village road on a
+/// bridge, and the road runs unbroken from the home area to the map's east edge.
+#[test]
+fn the_world_has_a_forest_a_river_and_a_road_with_a_bridge() {
+    for seed in [7u32, 42] {
+        let w = World::new(seed);
+        let north: Vec<Tile> = (0..HOME.1).flat_map(|y| (0..MAP_W).map(move |x| (x, y))).map(|(x, y)| w.tile(x, y)).collect();
+        let wooded = north.iter().filter(|t| **t == Tile::Tree).count() as f32 / north.len() as f32;
+        assert!(wooded > 0.3, "north is {:.0}% trees", wooded * 100.0);
+        // the river: water near its course on most rows
+        let wet_rows = (0..MAP_H).filter(|&y| {
+            let rx = super::terrain::river_x(y, seed) as usize;
+            (rx - 2..rx + 2).any(|x| w.tile(x, y) == Tile::Pond)
+        }).count();
+        assert!(wet_rows > MAP_H * 9 / 10, "river on {wet_rows} rows");
+        // the road: walk east along path tiles from the home edge to the map edge
+        let (mut x, mut y) = (HOME.0 + HOME.2, super::terrain::road_y(HOME.0 + HOME.2, seed));
+        let mut bridge = false;
+        assert_eq!(w.tile(x, y), Tile::Path);
+        while x < MAP_W - 1 {
+            if w.tile(x + 1, y) == Tile::Path { x += 1; }
+            else if w.tile(x, y + 1) == Tile::Path { y += 1; }
+            else if y > 0 && w.tile(x, y - 1) == Tile::Path { y -= 1; }
+            else { panic!("road breaks at ({x}, {y})"); }
+            bridge |= y > 0 && w.tile(x, y - 1) == Tile::Pond && w.tile(x, y + 1) == Tile::Pond;
+        }
+        assert!(bridge, "the road crosses the river on a bridge");
+    }
+}
+
+#[test]
+fn the_same_seed_gives_the_same_world_and_seeds_differ() {
+    assert!(World::new(5).map == World::new(5).map);
+    assert!(World::new(5).map != World::new(6).map);
+    let w = World::new(5);
+    assert_eq!(w.tile(HOUSE.0, HOUSE.1), Tile::House);
+    assert!(in_home(HOUSE.0, HOUSE.1) && in_home(DOCK.0, DOCK.1));
+}
+
+/// A save from before the big map (CFS1, 48x28, house at (22, 12)) loads with its farm moved onto today's house:
+/// fields, buildings and the farmer keep their places relative to the house; the wild land is the new one.
+#[test]
+fn old_small_saves_move_into_the_middle_of_the_big_map() {
+    let mut b = b"CFS1".to_vec();
+    b.extend_from_slice(&(5.5 * DAY).to_le_bytes());
+    b.push(0);
+    for v in [0u32, 2, 12345, 6] { b.extend_from_slice(&v.to_le_bytes()); }
+    for i in 0..48 * 28 {
+        let (x, y) = (i % 48, i / 48);
+        b.push(match (x, y) { (22, 12) => 4, (28, 16) => 2, (23, 13) => 9, (2, 2) => 5, _ => 0 });
+    }
+    for v in [24.0f32, 14.0, 80.0, 70.0, 100.0, 5.0, 3.0, 0.0] { b.extend_from_slice(&v.to_le_bytes()); }
+    for v in [3u32, 1, 9, 0, 0, 2, 0, 1, 1, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+    b.extend_from_slice(&[1, 0, 0]);
+    let w = World::load(&b).expect("old save loads");
+    let (ox, oy) = (HOUSE.0 - 22, HOUSE.1 - 12);
+    assert_eq!(w.tile(HOUSE.0, HOUSE.1), Tile::House);
+    assert_eq!(w.tile(28 + ox, 16 + oy), Tile::Soil);
+    assert_eq!(w.tile(23 + ox, 13 + oy), Tile::Coop);
+    assert_eq!((w.agent.x, w.agent.y), (24.0 + ox as f32, 14.0 + oy as f32));
+    assert_eq!((w.chickens, w.agent.wood, w.day()), (2, 1, 6));
+    assert_eq!(w.field_size(), 1);
+    // and it saves in today's format and loads again unchanged
+    let again = World::load(&w.save()).expect("resaved");
+    assert!(again.map == w.map);
+}
+
+/// Crops far from the start still grow: the field's bounding box follows every tilled tile, also after loading.
+#[test]
+fn crops_grow_anywhere_the_field_reaches() {
+    let mut w = World::new(3);
+    w.last_day = w.day();
+    w.set((HOME.0 + 1, HOME.1 + 1), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
+    w.set((HOME.0 + 40, HOME.1 + 20), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
+    let mut w = World::load(&w.save()).unwrap();
+    w.agent.task = Some(Task { act: Act::Wander, target: HOUSE, work: 1e9 });
+    for _ in 0..100 { w.step(0.05); }
+    for p in [(HOME.0 + 1, HOME.1 + 1), (HOME.0 + 40, HOME.1 + 20)] {
+        assert!(matches!(w.tile(p.0, p.1), Tile::Crop { growth, .. } if growth > 0.0), "{p:?}");
+    }
+}
+
+/// Map overview for eyeballing the generator: `COZY_SEED=7 cargo test --release print_map -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn print_map() {
+    let w = World::new(std::env::var("COZY_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(7));
+    for y in 0..MAP_H {
+        let row: String = (0..MAP_W).map(|x| match w.tile(x, y) { Tile::Tree => 'T', Tile::Rock => 'o', Tile::Pond => '~', Tile::Path => '=', Tile::Flower => ',', Tile::House => 'H', _ => if in_home(x, y) { '.' } else { ' ' } }).collect();
+        println!("{row}");
+    }
 }

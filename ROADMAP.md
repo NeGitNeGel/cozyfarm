@@ -41,6 +41,17 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 6.1 Release workflow: a `v*` tag builds Linux, Windows and web packages and publishes a GitHub release with the CHANGELOG section
 - [x] 6.2 README (Turkish: what it is, play link, keys, start options, build, workflow) and CHANGELOG; version 0.2.0
 
+## Map and visuals (2026-12-10; list: https://claude.ai/artifact/J3AVRchQXS2BNqYB4Ma2SK)
+Leo's choices: a very large map that keeps growing with roughly weekly map updates; a more detailed art style; HUD small but visible.
+- [x] Phase A: map 48x28 -> 160x96 generated from the seed around the house (north forest, rocky hill, river + bridge,
+  lakes, village road, forest wall at the edge); home area keeps the old tree/rock density. Save CFS2 (map size, house,
+  seed, run-length map); old saves move into the middle. Generated art (ground kinds, oak/pine/birch/bush, rocks, flowers,
+  cobbles) with season palettes; autotiled water/field/path/ice edges; y-sorted objects with shadows; gliding camera, zoom.
+  Seeds 7/1/42 (60 days): no findings, coin goals on the same days (+/-1-3), year-2 harvest/day 24.5/21.0/25.4 (was 24.4/23.1/24.5)
+- [ ] Phase B: multi-tile buildings and a planned farmyard, real light layer, snow that settles and melts
+- [ ] Phase C: farmer animations, village entrance with villagers, wildlife by region, HUD icons
+- [ ] Phase D: wind, reflections, festival square, cinematic camera
+
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
 - [x] Utility-AI farmer: needs (food, energy, health), till / plant / harvest / forage / eat / sleep

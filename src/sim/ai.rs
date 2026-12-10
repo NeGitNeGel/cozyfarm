@@ -68,7 +68,7 @@ impl World {
             (Act::Orchard, if pick.is_some() { 0.3 } else if sapling.is_some() { 0.26 } else { 0.0 }, pick.or(sapling)),
             // Spoiling fish, apples and eggs become meals that keep.
             (Act::Cook, if self.can_cook() { 0.23 } else { 0.0 }, Some(HOUSE)),
-            (Act::Wander, 0.05, Some(((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H))),
+            (Act::Wander, 0.05, Some((HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3))),
         ];
         // Character: a few weights lean one way or the other.
         let tr = self.agent.traits;

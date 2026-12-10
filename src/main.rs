@@ -2,59 +2,61 @@
 //! All art lives in src/sprites.rs as text, no asset files.
 //! Controls: 1-4 set game speed (1x, 4x, 16x, 64x), P pauses; the HUD buttons do the same by click or tap.
 
+mod art;
 mod font;
 mod hud;
 mod platform;
 mod sim;
 mod sprites;
+mod sprites_gen;
 use font::{draw_text, measure_text};
 use hud::*;
 use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
+use sprites_gen::{DETAILS, GROUND_KINDS, GROUND_VARIANTS, ROCK_VARIANTS, TREE_KINDS, TREE_VARIANTS};
 
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
-/// Packs all sprites into one atlas texture; returns the texture and each sprite's source rect.
-fn build_atlas(sprites: &[Vec<&str>]) -> (Texture2D, Vec<Rect>) {
-    let w = (TILE * sprites.len()) as u16;
-    let h = sprites.iter().map(|s| s.len()).max().unwrap() as u16;
-    let mut img = Image::gen_image_color(w, h, Color::new(0., 0., 0., 0.));
-    let mut rects = Vec::new();
-    for (i, s) in sprites.iter().enumerate() {
-        let ox = (i * TILE) as u32;
-        for (y, row) in s.iter().enumerate() {
-            assert_eq!(row.len(), TILE, "sprite {i} row {y} is not {TILE} wide");
-            for (x, c) in row.bytes().enumerate() {
-                let [r, g, b, a] = color_of(c);
-                img.set_pixel(ox + x as u32, y as u32, Color::from_rgba(r, g, b, a));
-            }
-        }
-        rects.push(Rect::new(ox as f32, 0., TILE as f32, s.len() as f32));
-    }
-    let tex = Texture2D::from_image(&img);
-    tex.set_filter(FilterMode::Nearest);
-    (tex, rects)
-}
-
 // atlas indices
-const S_GRASS: usize = 0; const S_FLOWER: usize = 1; const S_SOIL: usize = 2;
+#[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
+const S_GRASS: usize = 0;
+#[allow(dead_code)]
+const S_FLOWER: usize = 1;
+#[allow(dead_code)]
+const S_SOIL: usize = 2;
 const S_SPROUT: usize = 3; const S_LEAFY: usize = 4; const S_CARROT: usize = 5;
 const S_HOUSE: usize = 6;
-const S_TREE: usize = 7; const S_ROCK: usize = 8;
+#[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
+const S_TREE: usize = 7;
+#[allow(dead_code)]
+const S_ROCK: usize = 8;
 const S_CHEST: usize = 9; const S_GREENHOUSE: usize = 10;
 const S_POTATO: usize = 11;
 const S_COOP: usize = 12; const S_CHICKEN: usize = 13; const S_FENCE: usize = 14;
 const S_FARMER: usize = 15; // 15, 16, 17 = idle, walk A, walk B
 const S_WELL: usize = 18; const S_WINDMILL: usize = 19; const S_LANTERN: usize = 20; const S_WINDMILL_B: usize = 21;
+#[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
 const S_WATER: usize = 22; // 22, 23 = two ripple frames
 const S_MARKET: usize = 24; const S_HOUSE_UP: usize = 25; // 25..=27 upgrade overlays
 const S_BEEHIVE: usize = 28; const S_GARDEN: usize = 29; const S_SCARECROW: usize = 30;
-const S_PATH: usize = 34; const S_DOG: usize = 35;
+#[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
+const S_PATH: usize = 34;
+const S_DOG: usize = 35;
 /// Garden decor bought after the weathervane, in DECOR order: bench, birdhouse, fountain, statue.
 const S_DECOR: usize = 36; const S_BARN: usize = 40; const S_COW: usize = 41;
+// generated sprites (sprites_gen.rs), after the cow
+const S_GROUND: usize = S_COW + 1;
+const S_TREES: usize = S_GROUND + GROUND_KINDS * GROUND_VARIANTS;
+const S_ROCKS: usize = S_TREES + TREE_KINDS * TREE_VARIANTS;
+const S_DETAIL: usize = S_ROCKS + ROCK_VARIANTS;
+const S_FLOWERS: usize = S_DETAIL + DETAILS; // two flower tiles, the last sprites
+
+/// Things drawn in the standing-up pass, sorted by where they touch the ground.
+enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman }
+
 const S_SAPLING: usize = 31; const S_APPLE: usize = 32; const S_APPLE_RIPE: usize = 33;
 
 fn window_conf() -> Conf {
@@ -108,8 +110,7 @@ fn append(path: &str, line: &str) {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    let sheet = sheet();
-    let (atlas, rects) = build_atlas(&sheet);
+    let art = art::Art::new(&sheet());
     // Continue from the autosave if there is one, unless the URL / environment asks for a given world.
     let opts = platform::Options::read();
     let saved = if opts.new { None } else { platform::load_save().and_then(|b| World::load(&b)) };
@@ -138,6 +139,8 @@ async fn main() {
     let mut shot_day = 0u32;
     let mut fullscreen = cfg!(not(target_arch = "wasm32")); // the web page starts windowed
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
+    let mut cam = (world.agent.x, world.agent.y); // where the camera looks, in tiles; glides after the farmer
+    let mut zoom = 0i32; // whole-number steps away from the automatic pixel scale
     let mut dog_flip = false;
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
@@ -169,8 +172,13 @@ async fn main() {
                 _ => {}
             }
         }
-        // Largest whole-number pixel scale that still shows about 14 tiles of height.
-        let scale = ((screen_height() - hud_h) / (14.0 * TILE as f32)).floor().max(2.0);
+        // Zoom: + / - or the mouse wheel step the whole-number pixel scale (the HUD is not zoomed).
+        if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) || mouse_wheel().1 > 0.0 { zoom += 1; }
+        if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) || mouse_wheel().1 < 0.0 { zoom -= 1; }
+        // Largest whole-number pixel scale that still shows about 14 tiles of height, then the player's zoom.
+        let auto = ((screen_height() - hud_h) / (14.0 * TILE as f32)).floor().max(2.0) as i32;
+        zoom = zoom.clamp(1 - auto, 8 - auto);
+        let scale = (auto + zoom) as f32;
         let ts = TILE as f32 * scale;
         for (k, s) in [(KeyCode::Key1, 1.), (KeyCode::Key2, 4.), (KeyCode::Key3, 16.), (KeyCode::Key4, 64.)] {
             if is_key_pressed(k) { speed = s; paused = false; }
@@ -190,18 +198,55 @@ async fn main() {
 
         clear_background(BLACK);
 
-        // Follow camera, clamped to the map and snapped to whole screen pixels so art stays crisp.
+        // Follow camera: glides after the farmer, clamped to the map and snapped to whole screen pixels so art
+        // stays crisp. A long jump (a loaded farm, a faint) cuts straight there.
         let (view_w, view_h) = (screen_width(), screen_height() - hud_h);
         let (vis_w, vis_h) = ((view_w / ts) as usize + 1, (view_h / ts) as usize + 1);
-        let cam_x = (world.agent.x * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
-        let cam_y = (world.agent.y * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
+        {
+            let (gx, gy) = (world.agent.x, world.agent.y);
+            let k = 1.0 - (-get_frame_time() * 3.0).exp();
+            if (gx - cam.0).hypot(gy - cam.1) > 25.0 { cam = (gx, gy); } else { cam.0 += (gx - cam.0) * k; cam.1 += (gy - cam.1) * k; }
+        }
+        let cam_x = (cam.0 * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
+        let cam_y = (cam.1 * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
         let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
+        let season_ix = world.season() as usize;
+        let atlas = &art.atlas[season_ix];
+        let rects = &art.rects;
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
             let r = rects[idx];
-            draw_texture_ex(&atlas, x, y, WHITE, DrawTextureParams {
+            draw_texture_ex(atlas, x, y, WHITE, DrawTextureParams {
                 source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default()
             });
         };
+        let draw_edge = |kind: usize, mask: u8, x: f32, y: f32| {
+            draw_texture_ex(&art.edges, x, y, WHITE, DrawTextureParams {
+                source: Some(art::Art::edge(kind, mask)), dest_size: Some(vec2(ts, ts)), ..Default::default()
+            });
+        };
+        let seed = world.seed;
+        // A path tile with water on both sides is a bridge: water flows under it.
+        let is_bridge = |x: usize, y: usize| {
+            let wet = |dx: i32, dy: i32| {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                nx >= 0 && ny >= 0 && (nx as usize) < MAP_W && (ny as usize) < MAP_H && world.tile(nx as usize, ny as usize) == Tile::Pond
+            };
+            world.tile(x, y) == Tile::Path && (wet(-1, 0) && wet(1, 0) || wet(0, -1) && wet(0, 1))
+        };
+        // Which of the 8 neighbours count as the same kind, for the edge tiles; off the map counts as same.
+        let mask = |x: usize, y: usize, same: &dyn Fn(usize, usize) -> bool| -> u8 {
+            let mut m = 0;
+            for (bit, dx, dy) in [(art::N, 0, -1), (art::E, 1, 0), (art::S, 0, 1), (art::W, -1, 0), (art::NE, 1, -1), (art::SE, 1, 1), (art::SW, -1, 1), (art::NW, -1, -1)] {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if nx < 0 || ny < 0 || nx as usize >= MAP_W || ny as usize >= MAP_H || same(nx as usize, ny as usize) { m |= bit; }
+            }
+            m
+        };
+        let water = |x: usize, y: usize| world.tile(x, y) == Tile::Pond || is_bridge(x, y);
+        let field = |x: usize, y: usize| matches!(world.tile(x, y), Tile::Soil | Tile::Crop { .. });
+        let paved = |x: usize, y: usize| world.tile(x, y) == Tile::Path;
+        let winter = world.season() == Season::Winter;
+        let wave = (get_time() * 1.5) as usize % 2;
 
         // in a storm the wind pushes trees, apple trees and the scarecrow one pixel to and fro
         let storm = world.storm_now();
@@ -209,104 +254,62 @@ async fn main() {
             if !storm { return 0.0; }
             ((get_time() as f32 * 5.0 + (hash(x, y) % 7) as f32).sin().round()) * scale
         };
-        for y in ty0..(ty0 + vis_h + 1).min(MAP_H) {
-            for x in tx0..(tx0 + vis_w + 1).min(MAP_W) {
+        // Rows below the screen still matter: tall trees standing there reach up into view.
+        let (y_end, x_end) = ((ty0 + vis_h + 3).min(MAP_H), (tx0 + vis_w + 1).min(MAP_W));
+
+        // 1. Ground: grass shades, then water, fields and paths with blended edges, flowers and small details.
+        for y in ty0..y_end {
+            for x in tx0..x_end {
                 let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + hud_h - cam_y);
-                match world.tile(x, y) {
-                    Tile::Grass => draw(S_GRASS, px, py, false),
-                    Tile::Flower => draw(S_FLOWER, px, py, false),
-                    Tile::Soil => draw(S_SOIL, px, py, false),
-                    Tile::House => {
-                        draw(S_GRASS, px, py, false); draw(S_HOUSE, px, py, false);
-                        for l in 0..world.agent.house_lvl as usize { draw(S_HOUSE_UP + l, px, py, false); }
-                        if world.agent.flag {
-                            // flagpole on the roof, the cloth ripples in the wind
-                            let t = get_time() as f32 * 4.0;
-                            draw_rectangle(px + 3.0 * scale, py - 6.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
-                            for i in 0..5 {
-                                draw_rectangle(px + (4 + i) as f32 * scale, py - 6.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
-                            }
-                        }
-                        if world.agent.vane {
-                            // weathervane: a cock that swings slowly with the wind
-                            let sway = (get_time() as f32 * 0.7).sin();
-                            let c = Color::new(0.2, 0.2, 0.25, 1.0);
-                            draw_rectangle(px + 12.0 * scale, py - 3.0 * scale, scale, 5.0 * scale, c);
-                            draw_rectangle(px + (10.0 + sway) * scale, py - 4.0 * scale, 5.0 * scale, scale, c);
-                            draw_rectangle(px + (14.0 + sway) * scale, py - 5.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
+                if py > screen_height() { continue; }
+                let t = world.tile(x, y);
+                let th = sim::terrain::tile_hash(x, y, seed);
+                if !(t == Tile::Pond && mask(x, y, &water) == 255) {
+                    let g = sim::terrain::ground(x, y, seed) as usize;
+                    draw(S_GROUND + g * GROUND_VARIANTS + th as usize % GROUND_VARIANTS, px, py, false);
+                }
+                match t {
+                    Tile::Pond => draw_edge(if winter { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py),
+                    Tile::Soil | Tile::Crop { .. } => draw_edge(art::EDGE_SOIL, mask(x, y, &field), px, py),
+                    Tile::Path if is_bridge(x, y) => {
+                        draw_edge(if winter { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py);
+                        // wooden bridge: planks across the stream with a rail on each side
+                        let along_x = world.tile(x, y.saturating_sub(1)) == Tile::Pond;
+                        let plank = Color::new(0.56, 0.38, 0.22, 1.0);
+                        let gap = Color::new(0.34, 0.22, 0.12, 1.0);
+                        if along_x {
+                            draw_rectangle(px, py + 0.15 * ts, ts, 0.7 * ts, plank);
+                            for k in 0..4 { draw_rectangle(px + k as f32 * 0.25 * ts, py + 0.15 * ts, scale, 0.7 * ts, gap); }
+                            draw_rectangle(px, py + 0.1 * ts, ts, 1.5 * scale, gap);
+                            draw_rectangle(px, py + 0.85 * ts, ts, 1.5 * scale, gap);
+                        } else {
+                            draw_rectangle(px + 0.15 * ts, py, 0.7 * ts, ts, plank);
+                            for k in 0..4 { draw_rectangle(px + 0.15 * ts, py + k as f32 * 0.25 * ts, 0.7 * ts, scale, gap); }
                         }
                     }
-                    Tile::Tree => { draw(S_GRASS, px, py, false); draw(S_TREE, px + gust(x, y), py, false); }
-                    Tile::Rock => { draw(S_GRASS, px, py, false); draw(S_ROCK, px, py, false); }
-                    Tile::Chest => { draw(S_GRASS, px, py, false); draw(S_CHEST, px, py, false); }
-                    Tile::Greenhouse => { draw(S_GRASS, px, py, false); draw(S_GREENHOUSE, px, py, false); }
-                    Tile::Coop => { draw(S_GRASS, px, py, false); draw(S_COOP, px, py, false); }
-                    Tile::Fence => { draw(S_GRASS, px, py, false); draw(S_FENCE, px, py, false); }
-                    Tile::Lantern => { draw(S_GRASS, px, py, false); draw(S_LANTERN, px, py, false); }
-                    Tile::Pond => {
-                        draw(S_WATER + (get_time() * 1.5) as usize % 2, px, py, false);
-                        // winter ice
-                        if world.season() == Season::Winter { draw_rectangle(px, py, ts, ts, Color::new(0.88, 0.95, 1.0, 0.6)); }
+                    Tile::Path => draw_edge(art::EDGE_PATH, mask(x, y, &paved), px, py),
+                    Tile::Flower => draw(S_FLOWERS + (th >> 4) as usize % 2, px, py, false),
+                    Tile::Garden => draw(S_GARDEN, px, py, false),
+                    Tile::Grass if th.is_multiple_of(7) => {
+                        let d = (th >> 8) as usize % DETAILS;
+                        let ok = match d { 0 | 2 | 5 => !winter, 4 => sim::terrain::ground(x, y, seed) == sim::terrain::Ground::Forest, _ => true };
+                        if ok { draw(S_DETAIL + d, px, py, false); }
                     }
-                    Tile::Beehive => { draw(S_GRASS, px, py, false); draw(S_BEEHIVE, px, py, false); }
-                    Tile::Barn => { draw(S_GRASS, px, py, false); draw(S_BARN, px, py, false); }
-                    Tile::Garden => { draw(S_GRASS, px, py, false); draw(S_GARDEN, px, py, false); }
-                    Tile::Scarecrow => { draw(S_GRASS, px, py, false); draw(S_SCARECROW, px + gust(x, y), py, false); }
-                    Tile::Path => { draw(S_GRASS, px, py, false); draw(S_PATH, px, py, false); }
-                    Tile::Sapling => { draw(S_GRASS, px, py, false); draw(S_SAPLING, px, py, false); }
-                    Tile::Apple { ripe } => { draw(S_GRASS, px, py, false); draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px + gust(x, y), py, false); }
-                    Tile::Market => { draw(S_GRASS, px, py, false); draw(S_MARKET, px, py, false); }
-                    Tile::Well => { draw(S_GRASS, px, py, false); draw(S_WELL, px, py, false); }
-                    Tile::Windmill => {
-                        // Blades turn on real time so they stay smooth at any game speed.
-                        let frame = if ((get_time() * 3.0) as u64).is_multiple_of(2) { S_WINDMILL } else { S_WINDMILL_B };
-                        draw(S_GRASS, px, py, false);
-                        draw(frame, px, py, false);
-                    }
-                    Tile::Crop { growth, kind } => {
-                        draw(S_SOIL, px, py, false);
-                        let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
-                        draw([S_SPROUT, S_LEAFY, ripe][(growth as usize).min(2)], px, py, false);
-                        // ripe crops glint now and then so they catch the eye
-                        if growth >= RIPE {
-                            let t = get_time() as f32 * 1.2 + (hash(x, y) % 100) as f32;
-                            if t.fract() < 0.25 { draw_rectangle(px + (3 + hash(y, x) % 9) as f32 * scale, py + (3 + hash(x, y) % 6) as f32 * scale, scale, scale, Color::new(1.0, 1.0, 0.8, 1.0 - t.fract() * 4.0)); }
-                        }
+                    _ => {}
+                }
+                if let Tile::Crop { growth, kind } = t {
+                    let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
+                    draw([S_SPROUT, S_LEAFY, ripe][(growth as usize).min(2)], px, py, false);
+                    // ripe crops glint now and then so they catch the eye
+                    if growth >= RIPE {
+                        let t = get_time() as f32 * 1.2 + (hash(x, y) % 100) as f32;
+                        if t.fract() < 0.25 { draw_rectangle(px + (3 + hash(y, x) % 9) as f32 * scale, py + (3 + hash(x, y) % 6) as f32 * scale, scale, scale, Color::new(1.0, 1.0, 0.8, 1.0 - t.fract() * 4.0)); }
                     }
                 }
             }
         }
 
-        // garden decor the farmer bought after the weathervane; the fountain sparkles
-        for i in 0..world.agent.decor as usize {
-            let (dx, dy) = decor_site(i);
-            let (px, py) = (dx as f32 * ts - cam_x, dy as f32 * ts + hud_h - cam_y);
-            draw(S_DECOR + i, px, py, false);
-            if i == 2 && world.season() != Season::Winter && (get_time() * 3.0).fract() < 0.5 {
-                draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
-            }
-        }
-
-        // the cow grazes beside the barn by day (render-only); in winter she stays inside
-        if world.has(Building::Barn) && world.season() != Season::Winter && darkness(world.phase()) < 0.5 {
-            let (bx, by) = Building::Barn.site();
-            let t = world.time as f32 * 0.15;
-            let ox = (t.sin() * 0.8 + 1.1) * ts;
-            draw(S_COW, bx as f32 * ts + ox - cam_x, by as f32 * ts + hud_h + 0.2 * ts - cam_y, t.cos() < 0.0);
-        }
-
-        // chickens peck around the coop
-        // (at dusk they roam less and less and huddle by the coop door through the night)
-        let (cx, cy) = Building::Coop.site();
-        let roam = 1.0 - darkness(world.phase());
-        for i in 0..world.chickens as usize {
-            let t = world.time as f32 * 0.4 + i as f32 * 2.1;
-            let ox = (t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3) * ts;
-            let oy = (((t * 0.7).cos() * 0.6 * roam) + 0.9) * ts;
-            draw(S_CHICKEN, cx as f32 * ts + ox - cam_x, cy as f32 * ts + hud_h + oy - cam_y, t.cos() < 0.0);
-        }
-
-        if world.season() == Season::Winter {
+        if winter {
             let a = &world.agent;
             if a.moving && prints.last().is_none_or(|p| (p.0 - a.x).hypot(p.1 - a.y) > 0.5) { prints.push((a.x, a.y + 0.3, world.time)); }
             prints.retain(|p| world.time - p.2 < 20.0);
@@ -322,75 +325,187 @@ async fn main() {
             for k in 1..4 { draw_rectangle(qx + k as f32 * ts * 0.25, qy + ts * 0.2, scale * 0.6, ts * 0.6, Color::new(0.38, 0.25, 0.13, 1.0)); }
         }
         draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + hud_h - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
+
         let a = &world.agent;
         // while fishing the farmer stands out on the pier, not on the grass
         let ax = a.x - if matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving { 1.5 } else { 0.0 };
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
         let (fx, fy) = (ax * ts - ts * 0.5 - cam_x, a.y * ts - 20.0 * scale + hud_h - cam_y);
-        if !sleeping_inside {
-            // soft shadow under the farmer, fainter at night
-            draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * (1.0 - darkness(world.phase()))));
-            let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
-            // working (digging, chopping, casting) is a quick up-and-down bob
-            let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
-            // work debris at the target tile: dirt, wood chips, stone dust or water drops
-            if let (true, Some(task)) = (busy, a.task) {
-                let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
-                let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + hud_h - cam_y);
-                let t = get_time() as f32 * 3.0;
-                for i in 0..4 {
-                    let f = (t + i as f32 * 0.25).fract();
-                    let dir = if i % 2 == 0 { 1.0 } else { -1.0 } * (0.4 + (i / 2) as f32 * 0.5);
-                    draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
+        // the dog trots after the farmer and waits by the door while they sleep
+        let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (a.x - if a.flip { -0.9 } else { 0.9 }, a.y + 0.2) };
+        let (ddx, ddy) = (gx - dog.0, gy - dog.1);
+        let dd = (ddx * ddx + ddy * ddy).sqrt();
+        let dog_running = dd > 0.35;
+        if dd > 20.0 { dog = (gx, gy); } else if dog_running {
+            let step = (4.2 * get_frame_time()).min(dd);
+            dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
+            if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
+        }
+
+        // 2. Everything that stands up, drawn back to front (by where it touches the ground), each on its shadow.
+        let mut objs: Vec<(f32, Obj)> = Vec::with_capacity(256);
+        for y in ty0..y_end {
+            for x in tx0..x_end {
+                if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden) {
+                    objs.push((y as f32 + 0.6, Obj::Tile(x, y)));
                 }
             }
-            let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
-            draw(S_FARMER + frame, fx, fy - bob, a.flip);
-            // out in the rain the farmer holds up a little red umbrella
-            if world.raining_now() && !busy {
-                let (ux, uy) = (fx + (if a.flip { 5.0 } else { 11.0 }) * scale, fy - bob);
-                draw_line(ux, uy + 4.0 * scale, ux, uy + 10.0 * scale, scale * 0.8, Color::new(0.3, 0.2, 0.15, 1.0));
-                draw_triangle(vec2(ux - 6.0 * scale, uy + 4.0 * scale), vec2(ux + 6.0 * scale, uy + 4.0 * scale), vec2(ux, uy - 1.0 * scale), Color::new(0.85, 0.2, 0.2, 1.0));
-                draw_line(ux - 6.0 * scale, uy + 4.0 * scale, ux + 6.0 * scale, uy + 4.0 * scale, scale * 0.8, Color::new(0.95, 0.85, 0.85, 1.0));
-            }
         }
+        for i in 0..world.agent.decor as usize { objs.push((decor_site(i).1 as f32 + 0.6, Obj::Decor(i))); }
+        let shade = 1.0 - darkness(world.phase());
+        // the cow grazes beside the barn by day (render-only); in winter she stays inside
+        let cow = if world.has(Building::Barn) && !winter && darkness(world.phase()) < 0.5 {
+            let (bx, by) = Building::Barn.site();
+            let t = world.time as f32 * 0.15;
+            let p = (bx as f32 + t.sin() * 0.8 + 1.1, by as f32 + 0.2, t.cos() < 0.0);
+            objs.push((p.1 + 0.95, Obj::Cow));
+            Some(p)
+        } else { None };
+        // chickens peck around the coop
+        // (at dusk they roam less and less and huddle by the coop door through the night)
+        let (ccx, ccy) = Building::Coop.site();
+        let roam = 1.0 - darkness(world.phase());
+        let chickens: Vec<(f32, f32, bool)> = (0..world.chickens as usize).map(|i| {
+            let t = world.time as f32 * 0.4 + i as f32 * 2.1;
+            let ox = t.sin() * 0.9 * roam + (hash(i, 3) % 7) as f32 * 0.1 - 0.3;
+            let oy = (t * 0.7).cos() * 0.6 * roam + 0.9;
+            (ccx as f32 + ox, ccy as f32 + oy, t.cos() < 0.0)
+        }).collect();
+        for (i, c) in chickens.iter().enumerate() { objs.push((c.1 + 0.9, Obj::Chicken(i))); }
+        if !sleeping_inside { objs.push((a.y + 0.25, Obj::Farmer)); }
+        objs.push((dog.1 + 0.3, Obj::Dog));
+        if winter { objs.push((HOUSE.1 as f32 + 1.95, Obj::Snowman)); }
+        objs.sort_by(|p, q| p.0.total_cmp(&q.0));
 
-        // a snowman stands by the house all winter
-        if world.season() == Season::Winter {
-            let (sx, sy) = ((HOUSE.0 as f32 - 1.2) * ts - cam_x, (HOUSE.1 as f32 + 1.9) * ts + hud_h - cam_y);
-            let snow = Color::new(0.96, 0.98, 1.0, 1.0);
-            draw_ellipse(sx, sy + 0.05 * ts, 0.3 * ts, 0.07 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.18));
-            draw_circle(sx, sy - 0.12 * ts, 0.2 * ts, snow);
-            draw_circle(sx, sy - 0.42 * ts, 0.14 * ts, snow);
-            let u = scale;
-            draw_rectangle(sx - 2.0 * u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
-            draw_rectangle(sx + u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
-            draw_rectangle(sx - u * 0.5, sy - 0.42 * ts, 3.0 * u, u, Color::new(1.0, 0.5, 0.1, 1.0));
-            draw_rectangle(sx - 3.0 * u, sy - 0.58 * ts, 6.0 * u, u, Color::new(0.2, 0.2, 0.25, 1.0));
-        }
-
-        // the dog trots after the farmer and waits by the door while they sleep
-        {
-            let (gx, gy) = if sleeping_inside { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (a.x - if a.flip { -0.9 } else { 0.9 }, a.y + 0.2) };
-            let (ddx, ddy) = (gx - dog.0, gy - dog.1);
-            let dd = (ddx * ddx + ddy * ddy).sqrt();
-            let running = dd > 0.35;
-            if running {
-                let step = (4.2 * get_frame_time()).min(dd);
-                dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
-                if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
-            }
-            let bob = if running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
-            draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + hud_h - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2));
-            draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + hud_h - cam_y - bob, dog_flip);
-            // a little heart floats up when the dog has caught up with the farmer and they both stand still
-            if !running && !a.moving && !sleeping_inside {
-                let age = (get_time() as f32 * 0.5).fract();
-                let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + hud_h - cam_y - age * 0.6 * ts);
-                let c = Color::new(0.95, 0.3, 0.4, 1.0 - age);
-                draw_circle(hx - scale, hy, scale * 1.2, c);
-                draw_circle(hx + scale, hy, scale * 1.2, c);
-                draw_triangle(vec2(hx - 2.2 * scale, hy + 0.4 * scale), vec2(hx + 2.2 * scale, hy + 0.4 * scale), vec2(hx, hy + 2.8 * scale), c);
+        for (_, o) in &objs {
+            match *o {
+                Obj::Tile(x, y) => {
+                    let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts + hud_h - cam_y);
+                    let t = world.tile(x, y);
+                    let th = sim::terrain::tile_hash(x, y, seed);
+                    // a soft shadow where it meets the ground
+                    let (rx, ry) = match t { Tile::Tree => (0.42, 0.13), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5, 0.14) };
+                    draw_ellipse(px + ts * 0.5, py + ts * 0.88, rx * ts, ry * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    match t {
+                        Tile::House => {
+                            draw(S_HOUSE, px, py, false);
+                            for l in 0..world.agent.house_lvl as usize { draw(S_HOUSE_UP + l, px, py, false); }
+                            if world.agent.flag {
+                                // flagpole on the roof, the cloth ripples in the wind
+                                let t = get_time() as f32 * 4.0;
+                                draw_rectangle(px + 3.0 * scale, py - 6.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
+                                for i in 0..5 {
+                                    draw_rectangle(px + (4 + i) as f32 * scale, py - 6.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
+                                }
+                            }
+                            if world.agent.vane {
+                                // weathervane: a cock that swings slowly with the wind
+                                let sway = (get_time() as f32 * 0.7).sin();
+                                let c = Color::new(0.2, 0.2, 0.25, 1.0);
+                                draw_rectangle(px + 12.0 * scale, py - 3.0 * scale, scale, 5.0 * scale, c);
+                                draw_rectangle(px + (10.0 + sway) * scale, py - 4.0 * scale, 5.0 * scale, scale, c);
+                                draw_rectangle(px + (14.0 + sway) * scale, py - 5.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
+                            }
+                        }
+                        Tile::Tree => {
+                            let kind = sim::terrain::tree_kind(x, y, seed) as usize;
+                            let idx = S_TREES + kind * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS;
+                            let flip = (th >> 5).is_multiple_of(2);
+                            draw(idx, px + gust(x, y), py + ts - rects[idx].h * scale, flip);
+                        }
+                        Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
+                        Tile::Chest => draw(S_CHEST, px, py, false),
+                        Tile::Greenhouse => draw(S_GREENHOUSE, px, py, false),
+                        Tile::Coop => draw(S_COOP, px, py, false),
+                        Tile::Fence => draw(S_FENCE, px, py, false),
+                        Tile::Lantern => draw(S_LANTERN, px, py, false),
+                        Tile::Beehive => draw(S_BEEHIVE, px, py, false),
+                        Tile::Barn => draw(S_BARN, px, py, false),
+                        Tile::Scarecrow => draw(S_SCARECROW, px + gust(x, y), py, false),
+                        Tile::Sapling => draw(S_SAPLING, px, py, false),
+                        Tile::Apple { ripe } => draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px + gust(x, y), py, false),
+                        Tile::Market => draw(S_MARKET, px, py, false),
+                        Tile::Well => draw(S_WELL, px, py, false),
+                        Tile::Windmill => {
+                            // Blades turn on real time so they stay smooth at any game speed.
+                            let frame = if ((get_time() * 3.0) as u64).is_multiple_of(2) { S_WINDMILL } else { S_WINDMILL_B };
+                            draw(frame, px, py, false);
+                        }
+                        _ => {}
+                    }
+                }
+                Obj::Decor(i) => {
+                    // garden decor the farmer bought after the weathervane; the fountain sparkles
+                    let (dx, dy) = decor_site(i);
+                    let (px, py) = (dx as f32 * ts - cam_x, dy as f32 * ts + hud_h - cam_y);
+                    draw_ellipse(px + ts * 0.5, py + ts * 0.88, 0.4 * ts, 0.12 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.25 * shade));
+                    draw(S_DECOR + i, px, py, false);
+                    if i == 2 && !winter && (get_time() * 3.0).fract() < 0.5 {
+                        draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
+                    }
+                }
+                Obj::Cow => if let Some((cx, cy, flip)) = cow {
+                    draw_ellipse(cx * ts - cam_x + ts * 0.5, cy * ts + hud_h - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.22 * shade));
+                    draw(S_COW, cx * ts - cam_x, cy * ts + hud_h - cam_y, flip);
+                }
+                Obj::Chicken(i) => {
+                    let (cx, cy, flip) = chickens[i];
+                    draw(S_CHICKEN, cx * ts - cam_x, cy * ts + hud_h - cam_y, flip);
+                }
+                Obj::Farmer => {
+                    // soft shadow under the farmer, fainter at night
+                    draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade));
+                    let frame = if a.moving { 1 + ((world.time * 8.0) as usize % 2) } else { 0 };
+                    // working (digging, chopping, casting) is a quick up-and-down bob
+                    let busy = !a.moving && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
+                    // work debris at the target tile: dirt, wood chips, stone dust or water drops
+                    if let (true, Some(task)) = (busy, a.task) {
+                        let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
+                        let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + hud_h - cam_y);
+                        let t = get_time() as f32 * 3.0;
+                        for i in 0..4 {
+                            let f = (t + i as f32 * 0.25).fract();
+                            let dir = if i % 2 == 0 { 1.0 } else { -1.0 } * (0.4 + (i / 2) as f32 * 0.5);
+                            draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
+                        }
+                    }
+                    let bob = if busy { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    draw(S_FARMER + frame, fx, fy - bob, a.flip);
+                    // out in the rain the farmer holds up a little red umbrella
+                    if world.raining_now() && !busy {
+                        let (ux, uy) = (fx + (if a.flip { 5.0 } else { 11.0 }) * scale, fy - bob);
+                        draw_line(ux, uy + 4.0 * scale, ux, uy + 10.0 * scale, scale * 0.8, Color::new(0.3, 0.2, 0.15, 1.0));
+                        draw_triangle(vec2(ux - 6.0 * scale, uy + 4.0 * scale), vec2(ux + 6.0 * scale, uy + 4.0 * scale), vec2(ux, uy - 1.0 * scale), Color::new(0.85, 0.2, 0.2, 1.0));
+                        draw_line(ux - 6.0 * scale, uy + 4.0 * scale, ux + 6.0 * scale, uy + 4.0 * scale, scale * 0.8, Color::new(0.95, 0.85, 0.85, 1.0));
+                    }
+                }
+                Obj::Dog => {
+                    let bob = if dog_running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + hud_h - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
+                    draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + hud_h - cam_y - bob, dog_flip);
+                    // a little heart floats up when the dog has caught up with the farmer and they both stand still
+                    if !dog_running && !a.moving && !sleeping_inside {
+                        let age = (get_time() as f32 * 0.5).fract();
+                        let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + hud_h - cam_y - age * 0.6 * ts);
+                        let c = Color::new(0.95, 0.3, 0.4, 1.0 - age);
+                        draw_circle(hx - scale, hy, scale * 1.2, c);
+                        draw_circle(hx + scale, hy, scale * 1.2, c);
+                        draw_triangle(vec2(hx - 2.2 * scale, hy + 0.4 * scale), vec2(hx + 2.2 * scale, hy + 0.4 * scale), vec2(hx, hy + 2.8 * scale), c);
+                    }
+                }
+                Obj::Snowman => {
+                    // a snowman stands by the house all winter
+                    let (sx, sy) = ((HOUSE.0 as f32 - 1.2) * ts - cam_x, (HOUSE.1 as f32 + 1.9) * ts + hud_h - cam_y);
+                    let snow = Color::new(0.96, 0.98, 1.0, 1.0);
+                    draw_ellipse(sx, sy + 0.05 * ts, 0.3 * ts, 0.07 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.18));
+                    draw_circle(sx, sy - 0.12 * ts, 0.2 * ts, snow);
+                    draw_circle(sx, sy - 0.42 * ts, 0.14 * ts, snow);
+                    let u = scale;
+                    draw_rectangle(sx - 2.0 * u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
+                    draw_rectangle(sx + u, sy - 0.47 * ts, u, u, Color::new(0.1, 0.1, 0.1, 1.0));
+                    draw_rectangle(sx - u * 0.5, sy - 0.42 * ts, 3.0 * u, u, Color::new(1.0, 0.5, 0.1, 1.0));
+                    draw_rectangle(sx - 3.0 * u, sy - 0.58 * ts, 6.0 * u, u, Color::new(0.2, 0.2, 0.25, 1.0));
+                }
             }
         }
 
@@ -443,8 +558,8 @@ async fn main() {
         let tint = match world.season() {
             Season::Spring => Color::new(1.0, 0.85, 0.9, 0.06),
             Season::Summer => Color::new(1.0, 0.95, 0.6, 0.06),
-            Season::Autumn => Color::new(0.9, 0.5, 0.15, 0.16),
-            Season::Winter => Color::new(0.92, 0.95, 1.0, 0.38),
+            Season::Autumn => Color::new(0.9, 0.5, 0.15, 0.06),
+            Season::Winter => Color::new(0.92, 0.95, 1.0, 0.10),
         };
         draw_rectangle(0., wy, screen_width(), wh, tint);
         if world.raining_now() || world.weather == Weather::Snow {
@@ -1169,7 +1284,7 @@ mod tests {
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
-        assert_eq!(sheet.len(), S_COW + 1, "the cow must be the last sprite");
+        assert_eq!(sheet.len(), S_FLOWERS + 2, "the two flower tiles must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }

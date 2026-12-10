@@ -37,19 +37,37 @@ pub fn minimap_color(t: Tile) -> Color {
     }
 }
 
-/// Tiny whole-map overview in the HUD's top-right corner (2 px per tile); the farmer is a white dot.
+/// Width of the minimap in the HUD, in pixels; its height follows the map's shape.
+pub const MINIMAP_W: f32 = 128.0;
+
+thread_local! {
+    /// The minimap picture and when it was last redrawn (the whole map is too many tiles to draw each frame).
+    static MINIMAP: std::cell::RefCell<Option<(Texture2D, f64)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whole-map overview in the HUD's top-right corner, redrawn every two seconds; the farmer is a blinking dot
+/// and a frame shows the part of the world on screen.
 pub fn draw_minimap(world: &World, lw: f32) {
-    let (w, h) = (MAP_W as f32 * 2.0, MAP_H as f32 * 2.0);
+    let (w, h) = (MINIMAP_W, MINIMAP_W * MAP_H as f32 / MAP_W as f32);
     if lw < HUD_W + w { return; } // the HUD text runs about 1100 px wide
     let (ox, oy) = (lw - w - 10.0, 8.0);
-    draw_rectangle(ox - 2.0, oy - 2.0, w + 4.0, h + 4.0, Color::from_rgba(15, 10, 15, 255));
-    for y in 0..MAP_H {
-        for x in 0..MAP_W {
-            draw_rectangle(ox + x as f32 * 2.0, oy + y as f32 * 2.0, 2.0, 2.0, minimap_color(world.tile(x, y)));
+    let tex = MINIMAP.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.as_ref().is_none_or(|(_, t)| get_time() - t > 2.0) {
+            let mut img = Image::gen_image_color(MAP_W as u16, MAP_H as u16, BLACK);
+            for y in 0..MAP_H { for x in 0..MAP_W { img.set_pixel(x as u32, y as u32, minimap_color(world.tile(x, y))); } }
+            match m.as_mut() {
+                Some((tex, t)) => { tex.update(&img); *t = get_time(); }
+                None => { let tex = Texture2D::from_image(&img); tex.set_filter(FilterMode::Nearest); *m = Some((tex, get_time())); }
+            }
         }
-    }
+        m.as_ref().map(|(t, _)| t.clone())
+    });
+    draw_rectangle(ox - 2.0, oy - 2.0, w + 4.0, h + 4.0, Color::from_rgba(15, 10, 15, 255));
+    if let Some(tex) = tex { draw_texture_ex(&tex, ox, oy, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() }); }
+    let k = w / MAP_W as f32;
     let blink = if (get_time() * 2.0) as i64 % 2 == 0 { WHITE } else { YELLOW };
-    draw_rectangle(ox + world.agent.x * 2.0 - 1.0, oy + world.agent.y * 2.0 - 1.0, 4.0, 4.0, blink);
+    draw_rectangle(ox + world.agent.x * k - 1.5, oy + world.agent.y * k - 1.5, 3.0, 3.0, blink);
 }
 
 /// The four best-scoring actions, best first (ties keep decision order); no allocation, runs every frame.
@@ -102,11 +120,11 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F Esc",
+    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F +/- Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT ŞENLİĞİ", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARIŞMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("ÇİÇEK ŞENLİĞİ", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGİN TÜCCAR", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
-    let rx = if lw >= HUD_W + MAP_W as f32 * 2.0 { lw - MAP_W as f32 * 2.0 - 190. } else { lw - 160. };
+    let rx = if lw >= HUD_W + MINIMAP_W { lw - MINIMAP_W - 190. } else { lw - 160. };
     if let Some((t, c)) = tag { draw_text(t, rx, 44., 18., c); }
     let (fname, fdays) = next_festival(world.day());
     draw_text(format!("Şenlik: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);

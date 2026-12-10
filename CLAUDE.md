@@ -5,8 +5,16 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 ## Layout
 - `src/sim/`: world, agent, utility AI. Pure logic, no macroquad. All gameplay goes here.
   `mod.rs` world/types/day cycle, `ai.rs` decide(), `actions.rs` perform(), `diary.rs` report + diary,
-  `save.rs` save/load (append new state as an extension field; old saves must load), `tests.rs` headless tests.
-- `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars.
+  `save.rs` save/load (append new state as an extension field; old saves must load), `tests.rs` headless tests,
+  `terrain.rs` the generated map (regions, river, road; looks-only helpers `ground()` / `tree_kind()` for the renderer).
+- The map grows with updates: bump `MAP_W`/`MAP_H`; everything is placed relative to `HOUSE` (map centre) and the
+  generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house position
+  and moves a smaller saved map into the middle of the new one. Random events and wandering stay in `HOME` (the old
+  48x28 area) so the farmer's day keeps its balance.
+- `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars (sprites may be taller:
+  trees are 16x28/32). `SEASON_PALETTE` recolours grass and leaf chars per season.
+- `src/sprites_gen.rs`: sprites made by code as the same char grids (ground tiles, trees, rocks, ground details, cobbles).
+- `src/art.rs`: builds one atlas per season and the edge-tile atlas (autotiled borders of water, fields, paths, ice).
 - `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
   `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
 - `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options
