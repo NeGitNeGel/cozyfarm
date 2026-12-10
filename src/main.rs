@@ -83,10 +83,9 @@ const S_BLD: usize = S_FLOWERS + 2;
 /// Phase C pictures (sprites_life.rs): farmer from behind, tools, crop stages, animals, villagers, village, icons.
 const S_LIFE: usize = S_BLD + sprites_bld::COUNT;
 /// Wind sway frames (`sprites_gen::sway`), `SWAYS.len()` per picture: trees by kind and variant, then the apple
-/// tree, the ripe apple tree and the scarecrow.
+/// tree and the ripe apple tree (the scarecrow stands still).
 const S_SWAY: usize = S_LIFE + sprites_life::COUNT;
 const SWAY_APPLE: usize = TREE_KINDS * TREE_VARIANTS;
-const SWAY_SCARECROW: usize = SWAY_APPLE + 2;
 
 /// The picture to draw for `still` leaning `lean` px in the wind (0 = the still picture), sway slot `slot`.
 fn swayed(still: usize, slot: usize, lean: i32) -> usize {
@@ -430,6 +429,7 @@ async fn main() {
     let mut saved_day = world.day();
     let mut show_diary = false;
     let mut welcome = first_visit && !opts.quiet;
+    let mut hud_hidden = false; // full screen: the top panel is hidden until the next tap
     let mut speed = opts.speed.filter(|s| *s > 0).map_or(1.0, |s| s as f32);
     let mut paused = opts.speed == Some(0);
     let mut acc = 0.0f32;
@@ -460,25 +460,31 @@ async fn main() {
         if is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::F11) {
             fullscreen = !fullscreen;
             set_fullscreen(fullscreen);
+            hud_hidden = fullscreen;
         }
         if is_key_pressed(KeyCode::Escape) { break; }
         // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
         // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
         let max_ui = if screen_height() >= 900.0 { 1.3 } else { 1.0 };
         let ui = (screen_width() / HUD_W).clamp(0.5, max_ui);
-        let hud_h = HUD_H * ui;
+        // whole screen pixels, so the map never starts half a pixel down (that drew lines between tile rows on phones)
+        let hud_h = if hud_hidden { 0.0 } else { (HUD_H * ui).round() };
         let asking = feedback::available() && feedback::consent() == 0;
         if asking {
             // the consent card below takes this tap
         } else if welcome && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some()) {
             welcome = false;
+        } else if hud_hidden && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some_and(|k| k != KeyCode::F && k != KeyCode::F11)) {
+            // full screen hides the top panel; any tap or key brings it back (and does nothing else)
+            hud_hidden = false;
         } else if is_mouse_button_pressed(MouseButton::Left) {
             let (mx, my) = mouse_position();
             match button_at(mx / ui, my / ui) {
                 Some(i @ 0..=3) => { speed = [1., 4., 16., 64.][i]; paused = false; }
                 Some(4) => paused = !paused,
                 Some(5) => show_diary = !show_diary,
-                Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
+                // full screen (where the browser has it; iPhone does not) and the top panel hides until the next tap
+                Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); hud_hidden = fullscreen; }
                 _ => {}
             }
         }
@@ -715,8 +721,10 @@ async fn main() {
 
         // 2. Everything that stands up, drawn back to front (by where it touches the ground), each on its shadow.
         let mut objs: Vec<(f32, Obj)> = Vec::with_capacity(256);
-        for y in ty0..y_end {
-            for x in tx0..x_end {
+        // a building stands on its bottom-left tile and reaches up to 2 tiles right and 3 up, so look that far
+        // past the view's left and bottom edges or buildings would pop in only once their corner tile shows
+        for y in ty0..(y_end + 1).min(MAP_H) {
+            for x in tx0.saturating_sub(3)..x_end {
                 if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden | Tile::Wall) {
                     objs.push((y as f32 + 0.6, Obj::Tile(x, y)));
                 }
@@ -825,7 +833,7 @@ async fn main() {
                         Tile::Lantern => { bld(sprites_bld::LANTERN, px); }
                         Tile::Beehive => draw(S_BEEHIVE, px, py, false),
                         Tile::Barn => { bld(sprites_bld::BARN, px); }
-                        Tile::Scarecrow => draw(swayed(S_SCARECROW, SWAY_SCARECROW, gust(x, y)), px, py, false),
+                        Tile::Scarecrow => draw(S_SCARECROW, px, py, false),
                         Tile::Sapling => draw(S_SAPLING, px, py, false),
                         Tile::Apple { ripe } => draw(swayed(if ripe { S_APPLE_RIPE } else { S_APPLE }, SWAY_APPLE + usize::from(ripe), gust(x, y)), px, py, false),
                         Tile::Market => { bld(sprites_bld::MARKET, px); }
@@ -1722,7 +1730,7 @@ async fn main() {
         let icon = |i: usize, x: f32, y: f32, size: f32| {
             draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(art.rects[S_LIFE + sprites_life::ICON + i]), dest_size: Some(vec2(size, size)), ..Default::default() });
         };
-        draw_hud(&world, speed, paused, active, ui, &icon);
+        if !hud_hidden { draw_hud(&world, speed, paused, active, ui, &icon); }
         // a banner fades in and out over the world at the start of every day
         if banner.0 != world.day() { banner = (world.day(), get_time()); }
         let shown = (get_time() - banner.1) as f32;
@@ -1814,7 +1822,7 @@ mod tests {
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
-        assert_eq!(sheet.len(), S_SWAY + (SWAY_SCARECROW + 1) * sprites_gen::SWAYS.len(), "the sway frames must be the last sprites");
+        assert_eq!(sheet.len(), S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len(), "the sway frames must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }

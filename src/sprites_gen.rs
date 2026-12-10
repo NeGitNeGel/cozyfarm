@@ -47,10 +47,8 @@ pub const SWAYS: [i32; 3] = [-1, 1, 2];
 
 /// A sway frame of a tree-like picture: the crown leans `offset` px at the top and less further down, while the
 /// trunk (`m t Z 4 5`) stays where it is; trunk hidden behind the crown shows through where the crown leaned away.
-pub fn sway(rows: &[String], offset: i32) -> Vec<String> { sway_with(rows, offset, b"mtZ45") }
-
-/// `sway` with other chars standing still (the scarecrow's pole is `w`).
-pub fn sway_with(rows: &[String], offset: i32, still: &[u8]) -> Vec<String> {
+pub fn sway(rows: &[String], offset: i32) -> Vec<String> {
+    let still = b"mtZ45";
     let (w, hgt) = (rows[0].len() as i32, rows.len() as i32);
     let mut g = Grid::new(w as usize, hgt as usize, b'.');
     for (y, r) in rows.iter().enumerate() { for (x, c) in r.bytes().enumerate() { g.set(x as i32, y as i32, c); } }
