@@ -42,6 +42,45 @@ impl Grid {
     }
 }
 
+/// Wind sway frames: how far (px) the top of a crown leans, besides the still picture (0).
+pub const SWAYS: [i32; 3] = [-1, 1, 2];
+
+/// A sway frame of a tree-like picture: the crown leans `offset` px at the top and less further down, while the
+/// trunk (`m t Z 4 5`) stays where it is; trunk hidden behind the crown shows through where the crown leaned away.
+pub fn sway(rows: &[String], offset: i32) -> Vec<String> { sway_with(rows, offset, b"mtZ45") }
+
+/// `sway` with other chars standing still (the scarecrow's pole is `w`).
+pub fn sway_with(rows: &[String], offset: i32, still: &[u8]) -> Vec<String> {
+    let (w, hgt) = (rows[0].len() as i32, rows.len() as i32);
+    let mut g = Grid::new(w as usize, hgt as usize, b'.');
+    for (y, r) in rows.iter().enumerate() { for (x, c) in r.bytes().enumerate() { g.set(x as i32, y as i32, c); } }
+    let trunk = |c: u8| still.contains(&c);
+    let crown = |c: u8| c != b'.' && c != b'o' && !trunk(c);
+    // the crown bends from its lowest row: that row stays, rows above lean more and more
+    let base = (0..hgt).rev().find(|&y| (0..w).any(|x| crown(g.get(x, y)))).unwrap_or(hgt - 1);
+    let mut out = Grid::new(w as usize, hgt as usize, b'.');
+    for y in 0..hgt { for x in 0..w { let c = g.get(x, y); if trunk(c) { out.set(x, y, c); } } }
+    // trunk columns grow up under where the crown was, so no hole opens above the trunk
+    for x in 0..w {
+        if let Some(top) = (0..hgt).find(|&y| trunk(g.get(x, y))) {
+            let c = g.get(x, top);
+            let mut y = top - 1;
+            while y >= 0 && crown(g.get(x, y)) && y > base - 6 { out.set(x, y, c); y -= 1; }
+        }
+    }
+    for y in 0..hgt {
+        let lean = ((base - y) as f32 / 7.0).clamp(0.0, 1.0);
+        let mut dx = (offset as f32 * lean).round() as i32;
+        // a row never leans past the picture's edge (its outline needs the last column)
+        if let (Some(l), Some(r)) = ((0..w).find(|&x| crown(g.get(x, y))), (0..w).rev().find(|&x| crown(g.get(x, y)))) {
+            dx = dx.clamp((1 - l).min(0), (w - 2 - r).max(0));
+        }
+        for x in 0..w { let c = g.get(x, y); if crown(c) { out.set(x + dx, y, c); } }
+    }
+    out.outline(b'o');
+    out.rows()
+}
+
 /// Ground kinds, in the order of `sim::terrain::Ground`.
 pub const GROUND_KINDS: usize = 5;
 /// Variants of each ground tile, picked per map tile by hash.
@@ -286,6 +325,22 @@ pub fn cobbles() -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// A sway frame keeps the trunk in place and moves the crown's top by the offset.
+    #[test]
+    fn sway_moves_the_crown_and_keeps_the_trunk() {
+        for kind in 0..TREE_KINDS {
+            let t = tree(kind, 0);
+            for off in SWAYS {
+                let s = sway(&t, off);
+                assert_eq!((s.len(), s[0].len()), (t.len(), t[0].len()));
+                let trunk_px = |v: &[String]| v.iter().enumerate().flat_map(|(y, r)| r.bytes().enumerate().filter(|(_, c)| b"mt".contains(c)).map(move |(x, _)| (x, y))).filter(|p| p.1 >= v.len() - 3).collect::<Vec<_>>();
+                assert_eq!(trunk_px(&t), trunk_px(&s), "kind {kind}: the roots stay put");
+                let left = |v: &[String]| v.iter().find_map(|r| r.bytes().position(|c| c != b'.')).unwrap_or(0) as i32;
+                assert_eq!(left(&s) - left(&t), off, "kind {kind}: the top leans {off}");
+            }
+        }
+    }
+
     #[test]
     fn generated_sprites_are_16_wide_and_use_the_palette() {
         let mut all = Vec::new();
@@ -304,5 +359,23 @@ mod tests {
         // ground tiles are opaque, trees are not
         assert!((0..GROUND_KINDS).all(|k| ground(k, 0).iter().all(|r| !r.contains('.'))));
         assert!(tree(0, 0)[0].contains('.'));
+    }
+
+    /// Writes each tree with its sway frames side by side to /tmp/sway_*.ppm for a look.
+    #[test]
+    #[ignore]
+    fn dump_sway() {
+        for kind in 0..TREE_KINDS {
+            let t = tree(kind, 0);
+            let frames: Vec<Vec<String>> = std::iter::once(t.clone()).chain(SWAYS.iter().map(|o| sway(&t, *o))).collect();
+            let (w, h) = (t[0].len() * frames.len(), t.len());
+            let mut out = format!("P3 {w} {h} 255\n");
+            for y in 0..h { for f in &frames { for c in f[y].bytes() {
+                let [r, g, b, a] = crate::sprites::season_color(c, 1);
+                let (r, g, b) = if a == 0 { (106, 178, 72) } else { (r, g, b) };
+                out += &format!("{r} {g} {b} ");
+            } } }
+            std::fs::write(format!("/tmp/sway_{kind}.ppm"), out).unwrap();
+        }
     }
 }

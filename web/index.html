@@ -47,6 +47,19 @@ miniquad_add_plugin({
       const n = v === null ? NaN : parseInt(v, 10);
       return isNaN(n) || n < 0 ? -1 : n;
     };
+    // Fullscreen that never throws. miniquad's own calls canvas.requestFullscreen(), which iPhone Safari does not
+    // have: the TypeError stopped the game loop and the game froze. Here the whole page goes fullscreen (with the
+    // webkit prefix where needed), a refused request is ignored, and where there is no fullscreen at all nothing happens.
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    importObject.env.sapp_is_fullscreen = () => fsElement() ? 1 : 0;
+    importObject.env.sapp_set_fullscreen = (on) => {
+      try {
+        const el = document.documentElement;
+        const call = (f, o) => { if (typeof f === "function") { const p = f.call(o); if (p && p.catch) p.catch(() => {}); } };
+        if (on && !fsElement()) call(el.requestFullscreen || el.webkitRequestFullscreen, el);
+        else if (!on && fsElement()) call(document.exitFullscreen || document.webkitExitFullscreen, document);
+      } catch (e) {}
+    };
     importObject.env.cozy_fb_send = (ptr, len) => {
       if (!FEEDBACK.FORM_URL || localStorage.getItem("cozy_consent") !== "1") return;
       const row = UTF8ToString(ptr, len);

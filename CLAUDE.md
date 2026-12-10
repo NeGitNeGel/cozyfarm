@@ -14,6 +14,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars (sprites may be taller:
   trees are 16x28/32). `SEASON_PALETTE` recolours grass and leaf chars per season.
 - `src/sprites_gen.rs`: sprites made by code as the same char grids (ground tiles, trees, rocks, ground details, cobbles).
+  `sway()` makes wind frames: the crown leans, the trunk stays (never shift a whole tree picture).
 - `src/sprites_bld.rs`: buildings drawn by code at full size (house per level, barn, greenhouse, coop, windmill, market,
   well, lantern). A building stands on `Building::footprint()` tiles with its site bottom-left (the house: 3x2 round
   `HOUSE`, the door); the other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
@@ -27,6 +28,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   camera tour (`tour_points`, key C). New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
 - `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
   `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
+- `web/index.html` overrides miniquad's `sapp_set_fullscreen` with a version that never throws (iPhone has no
+  Fullscreen API; the old TypeError froze the game).
 - `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options
   (`COZY_SEED/DAY/PHASE/WEATHER/SPEED/NEW/QUIET` env vars or `?seed=&day=...` in the URL), file logging.
 - `ROADMAP.md`: ordered work list.

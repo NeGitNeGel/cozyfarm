@@ -82,6 +82,16 @@ const S_FLOWERS: usize = S_DETAIL + DETAILS; // two flower tiles
 const S_BLD: usize = S_FLOWERS + 2;
 /// Phase C pictures (sprites_life.rs): farmer from behind, tools, crop stages, animals, villagers, village, icons.
 const S_LIFE: usize = S_BLD + sprites_bld::COUNT;
+/// Wind sway frames (`sprites_gen::sway`), `SWAYS.len()` per picture: trees by kind and variant, then the apple
+/// tree, the ripe apple tree and the scarecrow.
+const S_SWAY: usize = S_LIFE + sprites_life::COUNT;
+const SWAY_APPLE: usize = TREE_KINDS * TREE_VARIANTS;
+const SWAY_SCARECROW: usize = SWAY_APPLE + 2;
+
+/// The picture to draw for `still` leaning `lean` px in the wind (0 = the still picture), sway slot `slot`.
+fn swayed(still: usize, slot: usize, lean: i32) -> usize {
+    match sprites_gen::SWAYS.iter().position(|o| *o == lean) { Some(k) => S_SWAY + slot * sprites_gen::SWAYS.len() + k, None => still }
+}
 
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
 enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Building(Building), Reveller(usize), Stall(usize) }
@@ -564,9 +574,10 @@ async fn main() {
         // the wind sways trees, apple trees and the scarecrow: a pixel now and then in a breeze, two in a storm;
         // a gust rolls across the land from the west, so neighbouring trees lean one after another
         let wind = wind_now(&world, get_time());
-        let gust = |x: usize, y: usize| -> f32 {
+        // how far a crown leans now, in px (-1 springing back .. 2 in a strong gust); only the crown moves
+        let gust = |x: usize, y: usize| -> i32 {
             let t = get_time() as f32 * (1.6 + wind * 3.0) - x as f32 * 0.35 + (hash(x, y) % 7) as f32 * 0.2;
-            ((t.sin() * 0.5 + 0.5) * wind * 2.4).round() * scale
+            ((t.sin() * 0.5 + 0.35) * wind * 2.6).round().clamp(-1.0, 2.0) as i32
         };
         // Rows below the screen still matter: tall trees standing there reach up into view.
         let (y_end, x_end) = ((ty0 + vis_h + 3).min(MAP_H), (tx0 + vis_w + 1).min(MAP_W));
@@ -799,9 +810,12 @@ async fn main() {
                         }
                         Tile::Tree => {
                             let kind = sim::terrain::tree_kind(x, y, seed) as usize;
-                            let idx = S_TREES + kind * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS;
+                            let slot = kind * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS;
                             let flip = (th >> 5).is_multiple_of(2);
-                            draw(idx, px + gust(x, y), py + ts - rects[idx].h * scale, flip);
+                            // a flipped picture leans the other way, so flip the lean too: the wind blows east
+                            let lean = if flip { -gust(x, y) } else { gust(x, y) };
+                            let idx = swayed(S_TREES + slot, slot, lean);
+                            draw(idx, px, py + ts - rects[idx].h * scale, flip);
                         }
                         Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
                         Tile::Chest => draw(S_CHEST, px, py, false),
@@ -811,9 +825,9 @@ async fn main() {
                         Tile::Lantern => { bld(sprites_bld::LANTERN, px); }
                         Tile::Beehive => draw(S_BEEHIVE, px, py, false),
                         Tile::Barn => { bld(sprites_bld::BARN, px); }
-                        Tile::Scarecrow => draw(S_SCARECROW, px + gust(x, y), py, false),
+                        Tile::Scarecrow => draw(swayed(S_SCARECROW, SWAY_SCARECROW, gust(x, y)), px, py, false),
                         Tile::Sapling => draw(S_SAPLING, px, py, false),
-                        Tile::Apple { ripe } => draw(if ripe { S_APPLE_RIPE } else { S_APPLE }, px + gust(x, y), py, false),
+                        Tile::Apple { ripe } => draw(swayed(if ripe { S_APPLE_RIPE } else { S_APPLE }, SWAY_APPLE + usize::from(ripe), gust(x, y)), px, py, false),
                         Tile::Market => { bld(sprites_bld::MARKET, px); }
                         Tile::Well => { bld(sprites_bld::WELL, px); }
                         Tile::Windmill => {
@@ -1800,7 +1814,7 @@ mod tests {
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
-        assert_eq!(sheet.len(), S_LIFE + sprites_life::COUNT, "the phase C pictures must be the last sprites");
+        assert_eq!(sheet.len(), S_SWAY + (SWAY_SCARECROW + 1) * sprites_gen::SWAYS.len(), "the sway frames must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }
