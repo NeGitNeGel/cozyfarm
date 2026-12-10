@@ -795,10 +795,10 @@ async fn main() {
                     _ => {}
                 }
                 if let Tile::Crop { growth, kind } = t {
-                    let ripe = if kind == CropKind::Potato { S_POTATO } else { S_CARROT };
+                    let ripe = match kind { CropKind::Potato => S_POTATO, CropKind::Carrot => S_CARROT, CropKind::Wheat => S_LIFE + sprites_life::WHEAT };
                     let stage = if growth < 0.35 { S_LIFE + sprites_life::CROP_SEEDS } else if growth < 0.8 { S_SPROUT }
                         else if growth < 1.3 { S_LIFE + sprites_life::CROP_SMALL } else if growth < RIPE { S_LEAFY }
-                        else if growth > RIPE + WITHER * 0.6 { S_LIFE + sprites_life::WILT + usize::from(kind == CropKind::Potato) } else { ripe };
+                        else if growth > RIPE + WITHER * 0.6 { S_LIFE + sprites_life::WILT + sprites_life::wilt_index(kind) } else { ripe };
                     draw(stage, px, py, false);
                     // ripe crops glint now and then so they catch the eye
                     if growth >= RIPE {

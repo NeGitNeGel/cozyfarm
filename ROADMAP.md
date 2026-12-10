@@ -24,7 +24,12 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 2.6 Barn (day 29, 16 wood, 12 stone) east of the coop; its cow adds a cheese to the kitchen every other day outside winter (new sprites, tile 23)
 - [x] Endless coin sink after the statue: gifts of 300 coins to the village square (`donations`, HUD goal, save field 21).
   Seeds 7/1/42: no findings (the idle-coin finding was back with the barn alone: 161/209 coins idle after day 49); goals now reached every 3-4 days to day 60
-- [ ] 2.4 Wheat + flour at the windmill, 2.5 autumn pumpkins, 2.8 evening crafts
+- [x] 2.4 Wheat + flour: once the windmill stands the farmer digs a second field (6x3, below the dock path, `FIELD2`; not counted in the
+  food field) and sows wheat there (the village gives 3 grains when he has none); Mill at the windmill turns 2 grain into 1 flour,
+  the kitchen bakes bread from flour, spare flour sells (4 coins). Save fields 27-28, CSV t_mill/wheat/flour.
+  Seeds 7/1/42, 120 days, late game (day 31+): fish share of awake time 7.0/32.2/7.9% -> 2.4/8.0/2.0%, mill 5.9/7.6/6.8%,
+  sleep 37.2/32.7/35.5% -> 38.5/38.9/35.2%, year-2 harvest/day 24.5/24.3/25.8 -> 26.1/27.7/26.7, no faints, same findings
+- [ ] 2.5 autumn pumpkins, 2.8 evening crafts
 - [x] 3.1 Character: each seed gives two of five traits (caliskan, uykucu, balikci, bahcivan, tutumlu) that lean a few weights; HUD memory line, save field 22. Fish weight +0.06 for anglers (test: more fishing XP over 30 days on 3 seeds)
 - [x] 3.4 Richer diary: the day's notable moments (orders, goals, storms, foxes) and a trait-coloured closing line
 - [x] 3.5 Year summary on the first day banner and in the diary (harvest, orders, goals, coins).

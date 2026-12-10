@@ -45,7 +45,7 @@ fn write_tile(w: &mut Writer, t: Tile) {
 fn read_tile(r: &mut Reader) -> Option<Tile> {
     Some(match r.u8()? {
         0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
-        3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
+        3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato, CropKind::Wheat].get(r.u8()? as usize).copied()? },
         4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
         8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn, 24 => Tile::Wall,
         _ => return None,
@@ -80,7 +80,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(27);
+        w.u8(29);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -112,6 +112,8 @@ impl World {
         w.u32(t.map_or(0, |t| t.target.0 as u32 | (t.target.1 as u32) << 16));
         w.u32(t.map_or(0, |t| t.work.to_bits()));
         w.u32(self.layout);
+        w.u32(a.wheat);
+        w.u32(a.flour);
         w.0
     }
 
@@ -175,6 +177,7 @@ impl World {
                         24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize + ox).min(MAP_W - 1), ((v >> 16) as usize + oy).min(MAP_H - 1)) },
                         25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
                         26 => w.layout = v,
+                        27 => w.agent.wheat = v, 28 => w.agent.flour = v,
                         _ => {} }
                 }
                 if !r.0.is_empty() { return None; }
@@ -182,7 +185,8 @@ impl World {
         }
         if w.layout == 0 { w.lay_out_farmyard(); }
         if w.layout < 2 { super::terrain::build_village(&mut w.map, w.seed); w.layout = 2; }
-        w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+        w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }))
+            - (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();
         w.refit_field_box();
         let day = w.day();
         w.say(&format!("Kayıt yüklendi. Gün {day}'den devam ediyor."));

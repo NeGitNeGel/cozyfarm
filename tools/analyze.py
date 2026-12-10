@@ -10,7 +10,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard", "cook"]
+ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard", "cook", "mill"]
 
 
 def load(path):

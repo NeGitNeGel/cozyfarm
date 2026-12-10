@@ -153,6 +153,24 @@ pub fn crop_wilted(potato: bool) -> Vec<String> {
     recolor(&src, b"glG", b"TYR")
 }
 
+/// Wheat left standing too long: grey-brown and flattened by its own weight.
+pub fn wheat_wilted() -> Vec<String> {
+    recolor(&wheat(), b"yHh", b"YTR")
+}
+
+/// Ripe wheat: golden ears nodding on straw stalks.
+pub fn wheat() -> Vec<String> {
+    grid(&[
+        "................", "................", "...o.....o......", "..oyo...oyo..o..",
+        "..oHyo.oyHo.oyo.", "..oHHo.oHHooHyo.", "...oHo.oHo.oHHo.", "...oho..ho.oHo..",
+        "..o.ho.oh..oho..", ".oyo.h.oh.o.h...", ".oHHoh..hoyo.h..", "..oHhh..hoHHoh..",
+        "...ohh.hh.ohhh..", "....ohhhhhhho...", ".....ohhhhho....", "................",
+    ])
+}
+
+/// A ripe crop by kind: carrot, potato, wheat; the renderer's index into `WILT`.
+pub fn wilt_index(kind: crate::sim::CropKind) -> usize { kind as usize }
+
 // ---- wild animals (two frames each) ----
 
 pub fn rabbit(frame: usize) -> Vec<String> {
@@ -270,7 +288,8 @@ pub const ICON_ROT: usize = 9;
 pub const ICON_FIELD: usize = 10;
 pub const ICON_WOOD: usize = 11;
 pub const ICON_STONE: usize = 12;
-pub const ICONS: usize = 13;
+pub const ICON_WHEAT: usize = 13;
+pub const ICONS: usize = 14;
 
 pub fn icon(i: usize) -> Vec<String> {
     let rows: [&str; 16] = match i {
@@ -318,6 +337,12 @@ pub fn icon(i: usize) -> Vec<String> {
             "..oWWWWWnnWWWo..", "..oooooooooooo..", "................", "................",
         ],
         ICON_BASKET => tool_rows(BASKET),
+        ICON_WHEAT => [
+            "................", "....o..o..o.....", "...oyooyooyo....", "...oHyoHyoHyo...",
+            "....oHooHooHo...", ".....oh.h.ho....", "......ohhho.....", ".....oyyyyyo....",
+            "......ohhho.....", ".....oh.h.ho....", "....oh..h..ho...", "....oo..o..oo...",
+            "................", "................", "................", "................",
+        ],
         ICON_ROT => [
             "................", "................", "........oo......", ".......oRYo.....",
             "....oo.oRRo.oo..", "...oTRooRooTRo..", "....oTRoRoRTo...", ".....ooRRRoo....",
@@ -370,8 +395,9 @@ pub const BACK: usize = 0; // 3 frames
 pub const TOOL: usize = BACK + 3;
 pub const CROP_SEEDS: usize = TOOL + TOOLS;
 pub const CROP_SMALL: usize = CROP_SEEDS + 1;
-pub const WILT: usize = CROP_SMALL + 1; // carrot, potato
-pub const RABBIT: usize = WILT + 2;
+pub const WILT: usize = CROP_SMALL + 1; // carrot, potato, wheat
+pub const WHEAT: usize = WILT + 3;
+pub const RABBIT: usize = WHEAT + 1;
 pub const DEER: usize = RABBIT + 2;
 pub const DUCK: usize = DEER + 2;
 pub const FOX: usize = DUCK + 2;
@@ -391,6 +417,8 @@ pub fn all() -> Vec<Vec<String>> {
     v.push(crop_small());
     v.push(crop_wilted(false));
     v.push(crop_wilted(true));
+    v.push(wheat_wilted());
+    v.push(wheat());
     for f in 0..2 { v.push(rabbit(f)); }
     for f in 0..2 { v.push(deer(f)); }
     for f in 0..2 { v.push(duck(f)); }

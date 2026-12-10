@@ -58,7 +58,7 @@ fn village_orders_are_posted_delivered_and_lapse() {
     assert_eq!((o.qty, o.due), (10, 17));
     assert!(o.reward > o.qty * 2, "orders pay above the market");
     assert!(!w.order_ready());
-    match o.kind { CropKind::Carrot => w.agent.carrots = o.qty + 30, CropKind::Potato => w.agent.potatoes = o.qty + 30 }
+    match o.kind { CropKind::Carrot => w.agent.carrots = o.qty + 30, _ => w.agent.potatoes = o.qty + 30 }
     assert!(w.order_ready());
     let coins = w.agent.coins;
     w.perform(Task { act: Act::Sell, target: Building::Market.site(), work: 0.0 });
@@ -603,7 +603,7 @@ fn old_saves_without_the_extension_still_load() {
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
-    let old = &bytes[..bytes.len() - (1 + 27 * 4)]; // drop the extension block
+    let old = &bytes[..bytes.len() - (1 + 29 * 4)]; // drop the extension block
     let l = World::load(old).expect("pre-extension save must load");
     assert_eq!((l.agent.fish, l.agent.coins, l.agent.house_lvl), (0, 0, 0));
     assert_eq!(World::load(&bytes).unwrap().agent.fish, 3);
@@ -1700,10 +1700,10 @@ fn saves_from_before_the_farmyard_move_their_buildings() {
     for b in [Building::Chest, Building::Coop, Building::Well] { w.set(b.old_site(), b.tile()); }
     w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
     let bytes = w.save();
-    let cut = &bytes[..bytes.len() - 4]; // drop field 26 (the layout)
+    let cut = &bytes[..bytes.len() - 3 * 4]; // drop fields 26-28 (the layout, wheat, flour)
     let mut old = cut.to_vec();
     let count_at = old.len() - 26 * 4 - 1;
-    assert_eq!(old[count_at], 27);
+    assert_eq!(old[count_at], 29);
     old[count_at] = 26;
     let l = World::load(&old).expect("loads");
     for b in [Building::Chest, Building::Coop, Building::Well] {
@@ -1822,4 +1822,54 @@ fn an_old_save_full_of_rocks_clears_up_within_weeks() {
     let n = w.wild_counts();
     for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "after 20 days: {n:?}"); }
     assert_eq!(w.agent.faints, 0);
+}
+
+#[test]
+fn the_windmill_brings_a_second_field_of_wheat_flour_and_bread() {
+    for seed in [7, 42] {
+        let mut w = World::new(seed);
+        let (mut flour, mut bread_days, mut wheat_seen) = (0, 0, false);
+        for _ in 0..60 {
+            run_days(&mut w, 1.0);
+            flour = flour.max(w.agent.flour);
+            wheat_seen |= w.map.iter().any(|t| matches!(t, Tile::Crop { kind: CropKind::Wheat, .. }));
+            if w.agent.flour > 0 && w.agent.meals > 0 { bread_days += 1; }
+        }
+        assert!(w.has(Building::Windmill), "seed {seed}: no windmill");
+        assert!(wheat_seen && flour > 0 && bread_days > 0, "seed {seed}: wheat {wheat_seen}, flour {flour}, bread days {bread_days}");
+        // wheat grows only on the second field, food crops never there; the field count leaves the second field out
+        for y in 0..MAP_H { for x in 0..MAP_W {
+            if let Tile::Crop { kind, .. } = w.tile(x, y) { assert_eq!(kind == CropKind::Wheat, in_field2(x, y), "seed {seed}: {kind:?} at {x},{y}"); }
+        } }
+        let second = (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();
+        assert!(second >= 6, "seed {seed}: second field only {second} tiles");
+        assert_eq!(w.field_size(), field(&w) - second);
+        assert!(w.agent.faints == 0, "seed {seed}: fainted");
+    }
+}
+
+#[test]
+fn the_mill_grinds_two_grain_into_flour_and_keeps_seed() {
+    let mut w = World::new(7);
+    w.place(Building::Windmill);
+    w.agent.wheat = 3;
+    w.perform(Task { act: Act::Mill, target: Building::Windmill.site(), work: 0.0 });
+    assert_eq!((w.agent.wheat, w.agent.flour), (1, 1));
+    assert!(!w.can_mill(), "the last grain is kept for sowing");
+    // bread is baked when nothing spoils
+    w.agent.house_lvl = 1;
+    w.perform(Task { act: Act::Cook, target: HOUSE, work: 0.0 });
+    assert_eq!((w.agent.flour, w.agent.meals), (0, 1));
+}
+
+#[test]
+fn wheat_and_flour_survive_a_save() {
+    let mut w = World::new(7);
+    w.agent.wheat = 5; w.agent.flour = 4;
+    let p = field2_site(0);
+    w.set(p, Tile::Crop { growth: 1.0, kind: CropKind::Wheat });
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.agent.wheat, l.agent.flour), (5, 4));
+    assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 1.0, kind: CropKind::Wheat });
+    assert_eq!(l.field_size(), w.field_size());
 }
