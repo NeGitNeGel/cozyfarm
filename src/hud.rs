@@ -121,7 +121,7 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F +/- Esc",
+    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F C +/- Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT ŞENLİĞİ", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARIŞMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("ÇİÇEK ŞENLİĞİ", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGİN TÜCCAR", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one

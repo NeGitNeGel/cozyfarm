@@ -613,6 +613,22 @@ mod tests {
         }
     }
 
+    /// Palette discipline: every colour has one char and one meaning, no two entries share a char or an exact
+    /// colour (a near-copy gets a name of its own or reuses the old one), every season entry recolours a real
+    /// palette char, and the palette stays small enough to read as one style.
+    #[test]
+    fn the_palette_stays_disciplined() {
+        let mut chars = std::collections::HashSet::new();
+        let mut colours = std::collections::HashSet::new();
+        for (c, rgba) in PALETTE {
+            assert!(*c != b'.', "'.' is transparent");
+            assert!(chars.insert(*c), "'{}' is in the palette twice", *c as char);
+            assert!(colours.insert(*rgba), "'{}' repeats the colour {rgba:?}", *c as char);
+        }
+        for (c, _) in SEASON_PALETTE { assert!(chars.contains(c), "season colour '{}' is not in the palette", *c as char); }
+        assert!(PALETTE.len() <= 80, "{} colours: reuse one before adding more", PALETTE.len());
+    }
+
     #[test]
     fn font_has_every_letter_the_game_writes() {
         let mut seen = std::collections::HashSet::new();

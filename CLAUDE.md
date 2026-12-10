@@ -22,6 +22,9 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/art.rs`: builds one atlas per season (shelf-packed, sprites any whole number of tiles wide) and the edge-tile atlas (autotiled borders of water, fields, paths, ice).
 - Lighting (main.rs): `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured
   mesh thinned around `Light`s (lantern, farmer's lamp, `lit_windows`). `snow_cover` fades the winter art in/out.
+- Phase D effects (main.rs, render-only): `wind_now` drives sway/smoke/sails/rain; reflections pass after the ground;
+  `Obj::Building` shows construction while the farmer builds; festival stalls/revellers/bunting in the village;
+  camera tour (`tour_points`, key C). New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
 - `src/main.rs`: world rendering and input (speed only; keys or HUD buttons). No gameplay rules here.
   `src/hud.rs` the top panel, `src/font.rs` the pixel-font text functions.
 - `src/platform.rs`: desktop vs web differences: save (file / localStorage), start options

@@ -59,7 +59,11 @@ Leo's choices: a very large map that keeps growing with roughly weekly map updat
   village at the end of the road (cottages, well, signpost; `terrain::village_spots`, walls on the map, layout 2 lays it
   onto older saves) with villagers walking to the market stall; rabbits, deer, ducks and a night fox that wander, rest
   and flee the farmer and dog; HUD store counts as icons. Seeds 7/1/42: sim results unchanged from Phase B.
-- [ ] Phase D: wind, reflections, festival square, cinematic camera
+- [x] Phase D (render-only): `wind_now` (breeze with gusts, stronger in rain/storm) sways trees in a rolling gust and
+  drives smoke, sails, flag, rain slant and falling leaves; shore trees, rocks and buildings reflect in the water
+  (rippling, faint on ice); festival days fill the village square with stalls, dancing villagers and bunting lit at
+  night; camera tour (C, and on its own while the farmer sleeps) with cinema bars; buildings rise inside scaffolding
+  while the farmer builds; palette test (no duplicate chars/colours, at most 80).
 
 ## Done
 - [x] macroquad window, embedded sprite atlas, procedural map
