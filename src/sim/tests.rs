@@ -1792,7 +1792,7 @@ fn wild_rocks_trees_and_flowers_stop_at_their_cap() {
         for _ in 0..4 {
             run_days(&mut w, 35.0);
             let n = w.wild_counts();
-            for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= c.1, "seed {seed} day {}: {n:?}", w.day()); }
+            for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "seed {seed} day {}: {n:?}", w.day()); }
         }
         // rocks still come back, so stone never runs out for good
         assert!(w.wild_counts()[0] >= 10, "seed {seed}: {:?}", w.wild_counts());
@@ -1817,9 +1817,9 @@ fn an_old_save_full_of_rocks_clears_up_within_weeks() {
     assert!(before[0] > 200 && before[2] > 400, "{before:?}");
     run_days(&mut w, 2.0);
     let n = w.wild_counts();
-    assert!(n[0] < before[0] && n[0] > WILD_CAP[0].1, "fades slowly, not all at once: {n:?}");
+    assert!(n[0] < before[0] && n[0] > WILD_CAP[0], "fades slowly, not all at once: {n:?}");
     run_days(&mut w, 18.0);
     let n = w.wild_counts();
-    for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= c.1, "after 20 days: {n:?}"); }
+    for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "after 20 days: {n:?}"); }
     assert_eq!(w.agent.faints, 0);
 }
