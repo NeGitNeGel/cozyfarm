@@ -25,6 +25,7 @@ ne ekeceğine, ne zaman uyuyacağına, ne inşa edeceğine o karar verir. Sen sa
 | D | Günlük |
 | S | Hemen kaydet (oyun her gün kendiliğinden kaydeder) |
 | F / F11 | Tam ekran |
+| + / - veya fare tekerleği | Yakınlaştır / uzaklaştır |
 | Esc | Çık (masaüstü) |
 
 Panelin altındaki düğmeler de aynı işi yapar; telefonda dokunmak yeterli.

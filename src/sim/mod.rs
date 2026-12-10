@@ -11,11 +11,14 @@ mod actions; // what each action does
 mod ai; // decide(): the utility scores
 mod diary; // CSV report row and diary entry
 mod save; // binary save / load
+pub mod terrain; // the generated world map
+pub use terrain::HOME;
 #[cfg(test)]
 mod tests;
 
-pub const MAP_W: usize = 48;
-pub const MAP_H: usize = 28;
+/// The map grows with updates: positions are relative to the house, and older saves are moved into the middle.
+pub const MAP_W: usize = 160;
+pub const MAP_H: usize = 96;
 pub const DAY: f64 = 120.0; // sim seconds per in-game day
 pub const GROW_SECS: f32 = 8.0; // per growth stage at normal speed; ripe after 2 stages
 pub const RIPE: f32 = 2.0; // growth value when a crop is ripe
@@ -23,10 +26,10 @@ pub const WITHER: f32 = 5.0; // ripe crops left this long (in stages) rot away
 pub const SEASON_DAYS: u32 = 7;
 pub const EGG_FOOD: f32 = 25.0;
 pub const MAX_CHICKENS: u32 = 6;
-pub const HOUSE: (usize, usize) = (22, 12);
+pub const HOUSE: (usize, usize) = (MAP_W / 2, MAP_H / 2);
 /// Top-left tile and size of the fishing pond; the farmer stands on DOCK.
-pub const POND: (usize, usize, usize, usize) = (9, 15, 7, 5);
-pub const DOCK: (usize, usize) = (16, 17);
+pub const POND: (usize, usize, usize, usize) = (HOUSE.0 - 13, HOUSE.1 + 3, 7, 5);
+pub const DOCK: (usize, usize) = (HOUSE.0 - 6, HOUSE.1 + 5);
 pub const FISH_FOOD: f32 = 30.0;
 pub const MAX_HOUSE: u32 = 3;
 /// House levels, the steel tools, the flagpole and the weathervane.
@@ -378,6 +381,10 @@ pub struct World {
     year_start: (u32, u32, u32), // harvested, orders done, coin goals at the start of the year
     rng: u32,
     last_day: u32,
+    /// The world seed: the land's shape (saved, so a loaded farm keeps its looks).
+    pub seed: u32,
+    /// Bounding box (x0, y0, x1, y1) of every field tile ever tilled; crops only grow inside it.
+    field_box: (usize, usize, usize, usize),
 }
 
 pub fn hash(x: usize, y: usize) -> u32 {
@@ -397,28 +404,14 @@ fn dist(ax: f32, ay: f32, (tx, ty): (usize, usize)) -> f32 {
 
 impl World {
     pub fn new(seed: u32) -> Self {
-        let map = (0..MAP_W * MAP_H)
-            .map(|i| {
-                let (x, y) = (i % MAP_W, i / MAP_W);
-                let near_house = x.abs_diff(HOUSE.0) <= 2 && y.abs_diff(HOUSE.1) <= 2;
-                let h = hash(x ^ seed as usize, y);
-                let in_pond = x >= POND.0 && x < POND.0 + POND.2 && y >= POND.1 && y < POND.1 + POND.3;
-                if in_pond { Tile::Pond }
-                else if (x, y) == DOCK { Tile::Grass }
-                else if (x, y) == HOUSE { Tile::House }
-                else if !near_house && h % 17 == 3 { Tile::Tree }
-                else if !near_house && h % 31 == 5 { Tile::Rock }
-                else if h.is_multiple_of(11) { Tile::Flower }
-                else { Tile::Grass }
-            })
-            .collect();
+        let map = terrain::generate(seed);
         let agent = Agent {
             x: HOUSE.0 as f32 + 0.5, y: HOUSE.1 as f32 + 1.5,
             food: 70.0, energy: 90.0, health: 100.0,
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0) };
         w.say("Yeni bir hayata başladı. 3 tohum, 1 havuç.");
         w
     }
@@ -463,6 +456,7 @@ impl World {
         let is_field = |t: Tile| matches!(t, Tile::Soil | Tile::Crop { .. });
         let old = std::mem::replace(&mut self.map[y * MAP_W + x], t);
         self.field_tiles = (self.field_tiles + is_field(t) as usize) - is_field(old) as usize;
+        if is_field(t) { self.grow_field_box((x, y)); }
     }
 
     pub fn is_ripe(&self, t: Tile) -> bool {
@@ -625,7 +619,8 @@ impl World {
     }
 
     /// A random map tile, for things that appear or happen anywhere.
-    fn random_tile(&mut self) -> (usize, usize) { ((self.rand() as usize) % MAP_W, (self.rand() as usize) % MAP_H) }
+    /// A random tile of the home area (new flowers, trees and rocks appear near the farm, not across the world).
+    fn random_tile(&mut self) -> (usize, usize) { (HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3) }
 
     /// A random grass tile more than `min` tiles from the house, if the roll hits one.
     fn random_wild_grass(&mut self, min: f32) -> Option<(usize, usize)> {
@@ -633,13 +628,32 @@ impl World {
         (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min).then_some((x, y))
     }
 
-    fn crop_count(&self) -> usize { self.count(|t| matches!(t, Tile::Crop { .. })) }
+    /// Map indices of the field's bounding box, row by row (crops only ever grow inside it).
+    fn field_indices(&self) -> impl Iterator<Item = usize> {
+        let (x0, y0, x1, y1) = self.field_box;
+        (y0..=y1).filter(move |_| x0 <= x1).flat_map(move |y| (x0..=x1).map(move |x| y * MAP_W + x))
+    }
+
+    fn crop_count(&self) -> usize { self.field_indices().filter(|&i| matches!(self.map[i], Tile::Crop { .. })).count() }
 
     /// Turn the `n`-th crop (in map order) back into bare soil, without allocating a list of crops.
     fn flatten_crop(&mut self, n: usize) {
-        if let Some(idx) = (0..self.map.len()).filter(|&i| matches!(self.map[i], Tile::Crop { .. })).nth(n) {
+        if let Some(idx) = self.field_indices().filter(|&i| matches!(self.map[i], Tile::Crop { .. })).nth(n) {
             self.set((idx % MAP_W, idx / MAP_W), Tile::Soil);
         }
+    }
+
+    /// Recompute the field's bounding box from the map (after loading).
+    fn refit_field_box(&mut self) {
+        self.field_box = (usize::MAX, usize::MAX, 0, 0);
+        for i in 0..self.map.len() {
+            if matches!(self.map[i], Tile::Soil | Tile::Crop { .. }) { self.grow_field_box((i % MAP_W, i / MAP_W)); }
+        }
+    }
+
+    fn grow_field_box(&mut self, (x, y): (usize, usize)) {
+        let b = &mut self.field_box;
+        *b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
     }
 
     /// A storm flattens one growing crop.
@@ -800,7 +814,9 @@ impl World {
         // farmer is up (nights are 40% of the day; a big field ripening at dusk used to rot before dawn).
         let age = if self.is_night() { 0.0 } else { dt / GROW_SECS };
         let mut rotted = 0;
-        for t in self.map.iter_mut() {
+        let (x0, y0, x1, y1) = self.field_box;
+        let rows = if x0 <= x1 { self.map[y0 * MAP_W..(y1 + 1) * MAP_W].chunks_mut(MAP_W) } else { self.map[..0].chunks_mut(MAP_W) };
+        for t in rows.flat_map(|row| row[x0.min(x1)..=x1].iter_mut()) {
             if let Tile::Crop { growth, kind } = t {
                 *growth += if *growth >= RIPE { age } else { rate * kind.speed() };
                 if *growth >= RIPE + WITHER { *t = Tile::Soil; rotted += 1; }

@@ -2,6 +2,21 @@
 
 Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitHub sürüm notu olur.
 
+## [Yayımlanmadı] - Büyük harita
+
+### Eklendi
+- Harita 48x28'den 160x96'ya büyüdü ve tohumdan üretiliyor: kuzeyde orman, kuzeydoğuda taşlık tepe, doğuda dere ve köprü,
+  küçük göller, doğuya giden köy yolu, harita kenarında ağaç duvarı. Çiftliğin çevresi eski yoğunlukta kaldı.
+- Daha detaylı çizimler: zemin türleri (çayır, kuru ot, orman toprağı, çakıl), dört ağaç türü (meşe, çam, huş, çalı),
+  kayalar, çiçekler, taş döşeli yol, yerde küçük ayrıntılar. Mevsim paletleri: sonbaharda turuncu yapraklar, kışın kar.
+- Göl, tarla ve yol kenarları yumuşak ve yuvarlak (autotile); gölün kıyısında köpük, kışın buz.
+- Derinlik: ağaçlar, binalar, çiftçi ve hayvanlar öne-arkaya doğru sırayla çiziliyor, altlarında gölge var.
+- Kamera çiftçiyi yumuşakça izliyor; + / - ya da fare tekerleği ile yakınlaştırma.
+
+### Değişti
+- Kayıt biçimi CFS2: harita boyutunu ve tohumu saklıyor, sıkıştırılmış. Eski kayıtlar yeni haritanın ortasına taşınarak yüklenir;
+  ileride harita yine büyüyünce kayıtlar aynı şekilde taşınacak.
+
 ## [0.2.0] - Geliştirme planı
 
 ### Eklendi

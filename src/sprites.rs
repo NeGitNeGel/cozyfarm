@@ -26,7 +26,46 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'a', [96, 160, 214, 255]), (b'A', [176, 218, 242, 255]),
     // chicken
     (b'q', [248, 246, 240, 255]),
+    // generated ground (sprites_gen.rs): grass, dry grass, forest floor, gravel
+    (b'7', [106, 178, 72, 255]), (b'8', [84, 150, 62, 255]), (b'9', [150, 206, 98, 255]), (b'0', [62, 120, 60, 255]),
+    (b'T', [164, 184, 84, 255]), (b'Y', [196, 204, 112, 255]),
+    (b'J', [66, 118, 64, 255]), (b'Q', [46, 90, 56, 255]), (b'R', [128, 100, 56, 255]),
+    (b'u', [156, 150, 132, 255]), (b'U', [110, 104, 96, 255]), (b'v', [196, 190, 172, 255]),
+    // generated trees: leaves light to deepest, pine needles, birch bark, dark and mid bark
+    (b'E', [134, 200, 86, 255]), (b'F', [86, 158, 70, 255]), (b'M', [50, 112, 66, 255]), (b'P', [30, 74, 60, 255]),
+    (b'C', [78, 150, 96, 255]), (b'I', [38, 96, 76, 255]),
+    (b'Z', [236, 232, 218, 255]), (b'm', [74, 50, 40, 255]), (b't', [120, 84, 56, 255]),
 ];
+
+/// Colours that change with the season: (char, [spring, summer, autumn, winter]). Grass browns in autumn and lies
+/// under snow in winter; leaves turn orange and red, then go frosty; pines only get snow on their lit side.
+pub const SEASON_PALETTE: &[(u8, [[u8; 3]; 4])] = &[
+    (b'7', [[112, 190, 78], [106, 178, 72], [150, 162, 80], [228, 236, 244]]),
+    (b'8', [[88, 162, 66], [84, 150, 62], [124, 136, 66], [208, 220, 234]]),
+    (b'9', [[160, 216, 104], [150, 206, 98], [188, 186, 96], [246, 250, 253]]),
+    (b'0', [[64, 126, 62], [62, 120, 60], [100, 104, 58], [186, 200, 220]]),
+    (b'T', [[160, 190, 88], [164, 184, 84], [196, 164, 80], [220, 230, 240]]),
+    (b'Y', [[192, 210, 114], [196, 204, 112], [222, 192, 104], [240, 246, 252]]),
+    (b'J', [[68, 124, 66], [66, 118, 64], [112, 92, 54], [212, 222, 234]]),
+    (b'Q', [[48, 94, 58], [46, 90, 56], [86, 68, 44], [178, 192, 212]]),
+    (b'R', [[118, 104, 60], [128, 100, 56], [176, 98, 42], [196, 206, 222]]),
+    (b'u', [[156, 150, 132], [156, 150, 132], [150, 142, 124], [206, 210, 218]]),
+    (b'v', [[196, 190, 172], [196, 190, 172], [190, 182, 164], [238, 242, 248]]),
+    (b'E', [[150, 214, 100], [134, 200, 86], [244, 186, 72], [242, 246, 252]]),
+    (b'F', [[96, 172, 78], [86, 158, 70], [224, 124, 44], [204, 212, 224]]),
+    (b'M', [[56, 122, 70], [50, 112, 66], [176, 74, 38], [132, 128, 130]]),
+    (b'P', [[32, 80, 62], [30, 74, 60], [112, 50, 36], [90, 84, 92]]),
+    (b'C', [[86, 160, 100], [78, 150, 96], [74, 140, 90], [232, 238, 246]]),
+    (b'I', [[40, 102, 78], [38, 96, 76], [36, 90, 72], [44, 92, 80]]),
+];
+
+/// A palette colour as it looks in the given season (0 spring, 1 summer, 2 autumn, 3 winter).
+pub fn season_color(c: u8, season: usize) -> [u8; 4] {
+    match SEASON_PALETTE.iter().find(|(k, _)| *k == c) {
+        Some((_, v)) => { let [r, g, b] = v[season.min(3)]; [r, g, b, 255] }
+        None => color_of(c),
+    }
+}
 
 pub fn color_of(c: u8) -> [u8; 4] {
     PALETTE.iter().find(|(k, _)| *k == c).map(|(_, v)| *v).unwrap_or([0, 0, 0, 0])
@@ -521,13 +560,23 @@ pub const FONT: &[(char, &str)] = &[
     ('ğ', "...../...../#...#/.###./.####/#...#/#...#/.####/....#/....#/.###."),
 ];
 
-pub fn sheet() -> Vec<Vec<&'static str>> {
-    vec![
+/// Every sprite in atlas order: the hand-drawn ones (indices in main.rs), then the generated ones
+/// (ground, trees, rocks, ground details, flowers, cobbles; see `main.rs` S_GROUND and on).
+pub fn sheet() -> Vec<Vec<String>> {
+    use crate::sprites_gen as g;
+    let hand: Vec<Vec<&str>> = vec![
         GRASS.to_vec(), FLOWER.to_vec(), SOIL.to_vec(),
         SPROUT.to_vec(), LEAFY.to_vec(), CARROT.to_vec(), HOUSE_SPRITE.to_vec(), TREE.to_vec(), ROCK.to_vec(), CHEST.to_vec(), GREENHOUSE.to_vec(), POTATO.to_vec(), COOP.to_vec(), CHICKEN.to_vec(), FENCE.to_vec(),
         farmer(0), farmer(1), farmer(2), WELL.to_vec(), WINDMILL.to_vec(), LANTERN.to_vec(), WINDMILL_B.to_vec(), WATER.to_vec(), WATER_B.to_vec(), MARKET.to_vec(), HOUSE_UP1.to_vec(), HOUSE_UP2.to_vec(), HOUSE_UP3.to_vec(), BEEHIVE.to_vec(), GARDEN.to_vec(), SCARECROW.to_vec(), SAPLING.to_vec(), APPLE_TREE.to_vec(), APPLE_RIPE.to_vec(), PATH.to_vec(), DOG.to_vec(),
         BENCH.to_vec(), BIRDHOUSE.to_vec(), FOUNTAIN.to_vec(), STATUE.to_vec(), BARN.to_vec(), COW.to_vec(),
-    ]
+    ];
+    let mut all: Vec<Vec<String>> = hand.into_iter().map(|s| s.into_iter().map(String::from).collect()).collect();
+    for k in 0..g::GROUND_KINDS { for v in 0..g::GROUND_VARIANTS { all.push(g::ground(k, v as u32)); } }
+    for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::tree(k, v as u32)); } }
+    for v in 0..g::ROCK_VARIANTS { all.push(g::rock(v as u32)); }
+    for i in 0..g::DETAILS { all.push(g::detail(i)); }
+    all.push(g::flowers(0)); all.push(g::flowers(1));
+    all
 }
 
 #[cfg(test)]

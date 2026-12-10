@@ -4,7 +4,13 @@ use super::*;
 
 // ---- Save / load: a tiny hand-written binary format, no extra crates ----
 
-const SAVE_MAGIC: &[u8; 4] = b"CFS1";
+/// "CFS2" saves start with the map's size, the house's place on it and the world seed; "CFS1" saves (before the
+/// big map) were always 48x28 with the house at (22, 12).
+const SAVE_MAGIC: &[u8; 4] = b"CFS2";
+const OLD_MAGIC: &[u8; 4] = b"CFS1";
+const OLD_MAP: (usize, usize, usize, usize) = (48, 28, 22, 12);
+/// Old saves had no seed: their land outside the farm is generated from this one.
+const OLD_SEED: u32 = 0x5eed;
 
 struct Writer(Vec<u8>);
 impl Writer {
@@ -27,21 +33,43 @@ impl Reader<'_> {
     pub(super) fn f64(&mut self) -> Option<f64> { Some(f64::from_le_bytes(self.take()?)) }
 }
 
+fn write_tile(w: &mut Writer, t: Tile) {
+    match t {
+        Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
+        Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
+        Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
+        Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22), Tile::Barn => w.u8(23),
+    }
+}
+
+fn read_tile(r: &mut Reader) -> Option<Tile> {
+    Some(match r.u8()? {
+        0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
+        3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
+        4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
+        8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn,
+        _ => return None,
+    })
+}
+
 impl World {
     /// Serialise the whole world (except the event log).
     pub fn save(&self) -> Vec<u8> {
-        let mut w = Writer(Vec::with_capacity(MAP_W * MAP_H + 128));
+        let mut w = Writer(Vec::with_capacity(8192));
         w.0.extend_from_slice(SAVE_MAGIC);
+        for v in [MAP_W, MAP_H, HOUSE.0, HOUSE.1] { w.u32(v as u32); }
+        w.u32(self.seed);
         w.f64(self.time);
         w.u8(self.weather as u8);
         for v in [self.withered, self.chickens, self.rng, self.last_day] { w.u32(v); }
-        for t in &self.map {
-            match *t {
-                Tile::Grass => w.u8(0), Tile::Flower => w.u8(1), Tile::Soil => w.u8(2),
-                Tile::Crop { growth, kind } => { w.u8(3); w.f32(growth); w.u8(kind as u8); }
-                Tile::House => w.u8(4), Tile::Tree => w.u8(5), Tile::Rock => w.u8(6),
-                Tile::Chest => w.u8(7), Tile::Greenhouse => w.u8(8), Tile::Coop => w.u8(9), Tile::Fence => w.u8(10), Tile::Well => w.u8(11), Tile::Windmill => w.u8(12), Tile::Lantern => w.u8(13), Tile::Pond => w.u8(14), Tile::Market => w.u8(15), Tile::Beehive => w.u8(16), Tile::Garden => w.u8(17), Tile::Scarecrow => w.u8(18), Tile::Sapling => w.u8(19), Tile::Apple { ripe } => w.u8(20 + ripe as u8), Tile::Path => w.u8(22), Tile::Barn => w.u8(23),
-            }
+        // the map in runs of equal tiles (it is mostly grass): tile, then how many more follow (0-255)
+        let mut i = 0;
+        while i < self.map.len() {
+            let t = self.map[i];
+            let run = self.map[i + 1..].iter().take(255).take_while(|u| **u == t).count();
+            write_tile(&mut w, t);
+            w.u8(run as u8);
+            i += run + 1;
         }
         let a = &self.agent;
         for v in [a.x, a.y, a.food, a.energy, a.health, a.farm_xp, a.wood_xp, a.memory.hunger_scare] { w.f32(v); }
@@ -89,21 +117,35 @@ impl World {
     /// Rebuild a world from `save()` output; `None` if the data is not a valid save.
     pub fn load(bytes: &[u8]) -> Option<World> {
         let mut r = Reader(bytes);
-        if &r.take::<4>()? != SAVE_MAGIC { return None; }
-        let mut w = World::new(1);
+        let magic = r.take::<4>()?;
+        let (old_w, old_h, old_hx, old_hy, seed, legacy) = if &magic == SAVE_MAGIC {
+            let (mw, mh, hx, hy) = (r.u32()? as usize, r.u32()? as usize, r.u32()? as usize, r.u32()? as usize);
+            (mw, mh, hx, hy, r.u32()?, false)
+        } else if &magic == OLD_MAGIC {
+            let (mw, mh, hx, hy) = OLD_MAP;
+            (mw, mh, hx, hy, OLD_SEED, true)
+        } else { return None; };
+        // A saved map may be smaller than today's (an older update): it is moved so its house lands on today's
+        // house, and the land around it comes from the seed. A bigger map than the game knows is not loaded.
+        if old_w > MAP_W || old_h > MAP_H || old_hx > HOUSE.0 || old_hy > HOUSE.1
+            || old_w - old_hx > MAP_W - HOUSE.0 || old_h - old_hy > MAP_H - HOUSE.1 { return None; }
+        let (ox, oy) = (HOUSE.0 - old_hx, HOUSE.1 - old_hy);
+        let mut w = World::new(seed);
         w.log.clear();
         w.agent.traits = 0; // saves from before traits have a plain farmer
         w.time = r.f64()?;
         w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow].get(r.u8()? as usize).copied()?;
         w.withered = r.u32()?; w.chickens = r.u32()?; w.rng = r.u32()?; w.last_day = r.u32()?;
-        for t in w.map.iter_mut() {
-            *t = match r.u8()? {
-                0 => Tile::Grass, 1 => Tile::Flower, 2 => Tile::Soil,
-                3 => Tile::Crop { growth: r.f32()?, kind: [CropKind::Carrot, CropKind::Potato].get(r.u8()? as usize).copied()? },
-                4 => Tile::House, 5 => Tile::Tree, 6 => Tile::Rock, 7 => Tile::Chest,
-                8 => Tile::Greenhouse, 9 => Tile::Coop, 10 => Tile::Fence, 11 => Tile::Well, 12 => Tile::Windmill, 13 => Tile::Lantern, 14 => Tile::Pond, 15 => Tile::Market, 16 => Tile::Beehive, 17 => Tile::Garden, 18 => Tile::Scarecrow, 19 => Tile::Sapling, 20 => Tile::Apple { ripe: false }, 21 => Tile::Apple { ripe: true }, 22 => Tile::Path, 23 => Tile::Barn,
-                _ => return None,
-            };
+        let mut i = 0;
+        while i < old_w * old_h {
+            let t = read_tile(&mut r)?;
+            let run = if legacy { 1 } else { r.u8()? as usize + 1 };
+            // the old small map's wild land (grass, flowers, trees, rocks, the square pond) gives way to the new land
+            let keep = !(legacy && matches!(t, Tile::Grass | Tile::Flower | Tile::Tree | Tile::Rock | Tile::Pond));
+            for k in i..(i + run).min(old_w * old_h) {
+                if keep { w.map[(k / old_w + oy) * MAP_W + k % old_w + ox] = t; }
+            }
+            i += run;
         }
         let a = &mut w.agent;
         for v in [&mut a.x, &mut a.y, &mut a.food, &mut a.energy, &mut a.health, &mut a.farm_xp, &mut a.wood_xp,
@@ -111,6 +153,7 @@ impl World {
         for v in [&mut a.seeds, &mut a.carrots, &mut a.harvested, &mut a.faints, &mut a.potato_seeds, &mut a.potatoes,
                   &mut a.eggs, &mut a.wood, &mut a.stone, &mut a.memory.rot_lessons, &mut a.memory.fox_lessons] { *v = r.u32()?; }
         for v in [&mut a.hoe, &mut a.axe, &mut a.memory.scared_today] { *v = r.u8()? != 0; }
+        a.x += ox as f32; a.y += oy as f32;
         if !r.0.is_empty() {
             for _ in 0..r.u8()? {
                 let n = r.u8()? as usize;
@@ -127,7 +170,7 @@ impl World {
                         17 => if v > 0 { w.order = Some(Order { kind: if v == 1 { CropKind::Carrot } else { CropKind::Potato }, qty: 0, due: 0, reward: 0 }) },
                         18 => if let Some(o) = w.order.as_mut() { o.qty = v }, 19 => if let Some(o) = w.order.as_mut() { o.due = v }, 20 => if let Some(o) = w.order.as_mut() { o.reward = v }, 21 => w.agent.donations = v, 22 => w.agent.traits = v,
                         23 => w.agent.task = ALL_ACTS.get((v as usize).wrapping_sub(1)).map(|&act| Task { act, target: HOUSE, work: 0.0 }),
-                        24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize).min(MAP_W - 1), ((v >> 16) as usize).min(MAP_H - 1)) },
+                        24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize + ox).min(MAP_W - 1), ((v >> 16) as usize + oy).min(MAP_H - 1)) },
                         25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
                         _ => {} }
                 }
@@ -135,6 +178,7 @@ impl World {
             }
         }
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }));
+        w.refit_field_box();
         let day = w.day();
         w.say(&format!("Kayıt yüklendi. Gün {day}'den devam ediyor."));
         // saves from before the big lake: flood the lake area wherever nothing was built
