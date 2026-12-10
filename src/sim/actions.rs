@@ -56,6 +56,7 @@ impl World {
                 // Eggs don't keep, so they go first; potatoes are saved for big hunger.
                 let boost = if self.has(Building::Windmill) { WINDMILL_BOOST } else { 1.0 };
                 let a = &mut self.agent;
+                let fed = a.food;
                 if a.meals > 0 && a.food < 45.0 {
                     a.meals -= 1;
                     a.food = (a.food + MEAL_FOOD * boost).min(100.0);
@@ -85,6 +86,8 @@ impl World {
                     a.meals -= 1;
                     a.food = (a.food + MEAL_FOOD * boost).min(100.0);
                 }
+                // A good meal also picks the farmer up: no need to lie down in the middle of the day.
+                a.energy = (a.energy + (a.food - fed) * EAT_ENERGY).min(100.0);
             }
             Act::Harvest if self.is_ripe(t) => {
                 let Tile::Crop { kind, .. } = t else { unreachable!() };
@@ -147,6 +150,8 @@ impl World {
             Act::Fish => {
                 // A bite is not guaranteed; calm weather helps a little.
                 if self.rand() % 10 < if self.weather == Weather::Sunny { 8 } else { 6 } { self.agent.fish += 1; }
+                // Sitting quietly on the pier is restful too (a little).
+                self.agent.energy = (self.agent.energy + FISH_ENERGY).min(100.0);
                 // A practiced angler now and then lands a golden fish that sells for a purse of coins.
                 if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand().is_multiple_of(20) {
                     self.agent.coins += GOLDEN_FISH_COINS;

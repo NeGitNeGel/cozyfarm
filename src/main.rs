@@ -125,8 +125,8 @@ fn update_critters(cs: &mut Vec<Critter>, world: &World, view: (f32, f32, f32, f
     let winter = world.season() == Season::Winter;
     cs.retain(|c| near(c.x, c.y, 14.0) && match c.kind {
         Kind::Duck => !icy,
-        Kind::Fox => night,
-        // after dark the rabbits and deer slip away once out of sight
+        // the fox and, after dark, the rabbits and deer slip away once out of sight (they walk off, see below)
+        Kind::Fox => night || near(c.x, c.y, 0.0),
         _ => !night || near(c.x, c.y, 0.0),
     });
     let want = |k: Kind| match k {
@@ -164,8 +164,16 @@ fn update_critters(cs: &mut Vec<Critter>, world: &World, view: (f32, f32, f32, f
             c.running = false;
             if c.rest > 0.0 { c.rest -= dt; continue; }
             c.rest = gen_range(2.0, 7.0);
+            // out of hours (rabbits and deer at night, the fox by day) they head off out of view, not vanish in it
+            let leaving = match c.kind { Kind::Fox => !night, Kind::Rabbit | Kind::Deer => night, Kind::Duck => false };
+            let (ox, oy) = if leaving {
+                let (cx, cy) = ((vx0 + vx1) / 2.0, (vy0 + vy1) / 2.0);
+                let d = (c.x - cx).hypot(c.y - cy).max(0.1);
+                c.rest = 0.3;
+                ((c.x - cx) / d * 4.0, (c.y - cy) / d * 3.0)
+            } else { (0.0, 0.0) };
             for _ in 0..6 {
-                let (x, y) = (c.x + gen_range(-4.0, 4.0), c.y + gen_range(-3.0, 3.0));
+                let (x, y) = (c.x + ox + gen_range(-4.0, 4.0), c.y + oy + gen_range(-3.0, 3.0));
                 if critter_fits(world, c.kind, x, y) { c.tx = x; c.ty = y; break; }
             }
             continue;
@@ -316,40 +324,75 @@ impl Fishing {
     }
 }
 
-/// The villagers' walk from the village square along the road to the farm's market stall, as waypoints in tiles.
-fn villager_route(seed: u32) -> Vec<(f32, f32)> {
-    let end = sim::HOME.0 + sim::HOME.2;
-    let mut v: Vec<(f32, f32)> = (end..HOUSE.0 + 62).rev().map(|x| (x as f32 + 0.5, sim::terrain::road_y(x, seed) as f32 + 0.6)).collect();
-    v.push((HOUSE.0 as f32 + 3.5, DOCK.1 as f32 + 0.6));
-    v.push((HOUSE.0 as f32 + 3.5, HOUSE.1 as f32 + 4.6));
-    v
-}
+/// Speed of a walking villager (tiles per real second) and how long they stay at the market stall.
+const VILLAGER_SPEED: f32 = 1.1;
+const VILLAGER_AT_MARKET: f32 = 12.0;
 
-/// Where villager `i` is now (tiles), whether it faces away (walking up), left, and its walking frame; None while
-/// it is indoors. Each walks to the market and back on its own clock, resting at both ends.
-fn villager_at(route: &[(f32, f32)], i: usize, t: f64) -> Option<(f32, f32, bool, bool, usize)> {
-    let lens: Vec<f32> = route.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).collect();
-    let total: f32 = lens.iter().sum();
-    let speed = 1.1;
-    let (walk, rest_market, rest_home) = (total / speed, 12.0, 40.0 + i as f32 * 25.0);
-    let cycle = 2.0 * walk + rest_market + rest_home;
-    let s = ((t as f32 / 1.0 + i as f32 * 61.0) % cycle + cycle) % cycle;
-    let (dist, back) = if s < walk { (s * speed, false) } else if s < walk + rest_market { (total, false) }
-        else if s < 2.0 * walk + rest_market { (total - (s - walk - rest_market) * speed, true) } else { return None };
-    let mut left = dist;
-    for (k, l) in lens.iter().enumerate() {
-        if left <= *l || k == lens.len() - 1 {
-            let f = (left / l.max(1e-3)).clamp(0.0, 1.0);
-            let (a, b) = (route[k], route[k + 1]);
-            let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
-            let (dx, dy) = if back { (a.0 - b.0, a.1 - b.1) } else { (b.0 - a.0, b.1 - a.1) };
-            let moving = s < walk || (s >= walk + rest_market && s < 2.0 * walk + rest_market);
-            let frame = if moving { 1 + (t * 6.0) as usize % 2 } else { 0 };
-            return Some((x, y, dy < 0.0 && dy.abs() > dx.abs(), dx < 0.0, frame));
-        }
-        left -= l;
+/// A villager (render-only): walks from their own cottage door along the road to the farm's market stall and back,
+/// resting at both ends. At dusk, or when a storm comes, they turn for home and go in through their door.
+struct Villager { route: Vec<(f32, f32)>, lens: Vec<f32>, total: f32, at_home: f32, s: f32 }
+
+impl Villager {
+    /// Villager `i` lives in cottage `i` (of the village's cottages); their walk to the market, as waypoints in tiles.
+    fn new(seed: u32, i: usize) -> Villager {
+        let homes: Vec<(usize, usize, u8)> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
+        let (hx, hy, _) = homes[i % homes.len()];
+        let ry = sim::terrain::road_y(hx + 1, seed) as f32;
+        // out of the door (bottom middle of the cottage), round the side if the cottage stands below the road
+        let mut route = vec![(hx as f32 + 1.5, hy as f32 + 1.2)];
+        if hy as f32 > ry { route.push((hx as f32 - 0.5, hy as f32 + 1.2)); route.push((hx as f32 - 0.5, ry + 0.6)); }
+        else { route.push((hx as f32 + 1.5, ry + 0.6)); }
+        let end = sim::HOME.0 + sim::HOME.2;
+        route.extend((end..hx).rev().map(|x| (x as f32 + 0.5, sim::terrain::road_y(x, seed) as f32 + 0.6)));
+        route.push((HOUSE.0 as f32 + 3.5, DOCK.1 as f32 + 0.6));
+        route.push((HOUSE.0 as f32 + 3.5, HOUSE.1 as f32 + 4.6));
+        let lens: Vec<f32> = route.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).collect();
+        let total = lens.iter().sum();
+        let mut v = Villager { route, lens, total, at_home: 40.0 + i as f32 * 25.0, s: 0.0 };
+        v.s = (i as f32 * 61.0) % v.cycle();
+        v
     }
-    None
+    fn walk(&self) -> f32 { self.total / VILLAGER_SPEED }
+    fn cycle(&self) -> f32 { 2.0 * self.walk() + VILLAGER_AT_MARKET + self.at_home }
+
+    /// Moves the villager's day on by `dt` real seconds; `home_time` (dusk, night, a storm) sends them home and keeps them in.
+    fn advance(&mut self, dt: f32, home_time: bool) {
+        let (walk, back) = (self.walk(), self.walk() + VILLAGER_AT_MARKET);
+        if !home_time { self.s = (self.s + dt) % self.cycle(); return; }
+        // on the way out: turn round where they stand; at the stall: set off home now
+        if self.s < walk { self.s = back + walk - self.s; } else if self.s < back { self.s = back; }
+        // indoors they stay put until it is time to go out again
+        if self.s < back + walk { self.s += dt; }
+    }
+
+    /// Where the villager is (tiles), whether they face away (walking up) or left, their walking frame and how
+    /// visible they are (they fade going in and out through their door); None while indoors.
+    fn at(&self, t: f64) -> Option<(f32, f32, bool, bool, usize, f32)> {
+        let (walk, s) = (self.walk(), self.s);
+        let (dist, back) = if s < walk { (s * VILLAGER_SPEED, false) } else if s < walk + VILLAGER_AT_MARKET { (self.total, false) }
+            else if s < 2.0 * walk + VILLAGER_AT_MARKET { (self.total - (s - walk - VILLAGER_AT_MARKET) * VILLAGER_SPEED, true) } else { return None };
+        let moving = s < walk || (s >= walk + VILLAGER_AT_MARKET && s < 2.0 * walk + VILLAGER_AT_MARKET);
+        let alpha = (dist / 0.8).clamp(0.0, 1.0);
+        if alpha < 0.02 { return None; }
+        let mut left = dist;
+        for (k, l) in self.lens.iter().enumerate() {
+            if left <= *l || k == self.lens.len() - 1 {
+                let f = (left / l.max(1e-3)).clamp(0.0, 1.0);
+                let (a, b) = (self.route[k], self.route[k + 1]);
+                let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                let (dx, dy) = if back { (a.0 - b.0, a.1 - b.1) } else { (b.0 - a.0, b.1 - a.1) };
+                let frame = if moving { 1 + (t * 6.0) as usize % 2 } else { 0 };
+                return Some((x, y, dy < 0.0 && dy.abs() > dx.abs(), dx < 0.0, frame, alpha));
+            }
+            left -= l;
+        }
+        None
+    }
+
+    /// The cottage door (tiles) while the villager is stepping through it.
+    fn at_door(&self) -> Option<(f32, f32)> {
+        self.at(0.0).filter(|v| v.5 < 1.0).map(|_| self.route[0])
+    }
 }
 
 const S_SAPLING: usize = 31;
@@ -543,7 +586,10 @@ async fn main() {
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
     let mut critters: Vec<Critter> = Vec::new();
     let village = sim::terrain::village_spots(world.seed);
-    let route = villager_route(world.seed);
+    // how far the farmer has gone in through the door (0 outside .. 1 in bed) and the cow into the barn (render-only)
+    let mut farmer_in = if matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && !world.agent.moving { 1.0f32 } else { 0.0 };
+    let mut cow_in = if world.season() == Season::Winter || darkness(world.phase()) >= 0.4 { 1.0f32 } else { 0.0 };
+    let mut villagers_out: Vec<Villager> = (0..sprites_life::VILLAGER_LOOKS + 1).map(|i| Villager::new(world.seed, i)).collect();
     let mut last_pos = (world.agent.x, world.agent.y);
     // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
     // position before the last step and after it by how far the clock is towards the next one. Render-only.
@@ -552,7 +598,7 @@ async fn main() {
     let mut pier = 0.0f32; // how far the farmer has stepped out on the pier (0 grass .. 1.5 tiles)
     let mut fishing = Fishing::default();
     let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
-    let mut tour = false; // C: the camera tours the land (it also does while the farmer sleeps)
+    let mut tour = false; // C: the camera tours the land (at night it stays on the sleeping farm, where the life is)
     let tour_pts = tour_points(world.seed);
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
@@ -634,8 +680,7 @@ async fn main() {
         let (view_w, view_h) = (screen_width(), screen_height() - hud_h);
         let (vis_w, vis_h) = ((view_w / ts) as usize + 1, (view_h / ts) as usize + 1);
         {
-            let asleep = matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && world.is_night();
-            let touring = tour || asleep;
+            let touring = tour;
             let (gx, gy) = if touring { tour_at(&tour_pts, get_time()) } else { (rx, ry) };
             let k = 1.0 - (-get_frame_time() * if touring { 0.8 } else { 3.0 }).exp();
             if (gx - cam.0).hypot(gy - cam.1) > 25.0 { cam = (gx, gy); } else { cam.0 += (gx - cam.0) * k; cam.1 += (gy - cam.1) * k; }
@@ -659,6 +704,13 @@ async fn main() {
             let params = DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default() };
             draw_texture_ex(atlas, x, y, WHITE, params.clone());
             if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over), params); }
+        };
+        // the same, see-through by `alpha` (someone stepping through a door)
+        let draw_a = |idx: usize, x: f32, y: f32, flip_x: bool, alpha: f32| {
+            let r = rects[idx];
+            let params = DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default() };
+            draw_texture_ex(atlas, x, y, Color::new(1.0, 1.0, 1.0, alpha), params.clone());
+            if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over * alpha), params); }
         };
         let draw_edge = |kind: usize, mask: u8, x: f32, y: f32| {
             draw_texture_ex(&art.edges, x, y, WHITE, DrawTextureParams {
@@ -780,6 +832,10 @@ async fn main() {
         if (pier - if at_pier { 1.5 } else { 0.0 }).abs() < 0.01 { pier = if at_pier { 1.5 } else { 0.0 }; }
         let ax = rx - pier;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
+        // the farmer steps in through the door (fading) instead of vanishing on the doorstep, and out again at dawn
+        let fdt = get_frame_time() * if paused { 0.0 } else { 4.0 };
+        farmer_in = if sleeping_inside { (farmer_in + fdt).min(1.0) } else { (farmer_in - fdt).max(0.0) };
+        let farmer_door = farmer_in > 0.0 && farmer_in < 1.0;
         let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - 20.0 * scale + hud_h - cam_y).round());
         // the fishing animation: cast, wait, reel in, and a fish swung up on a catch
         let catches = a.fish + a.golden;
@@ -860,9 +916,11 @@ async fn main() {
         for (i, c) in critters.iter().enumerate() { objs.push((c.y, Obj::Critter(i))); }
         let in_view = |x: f32, y: f32| x > view.0 - 4.0 && x < view.2 + 4.0 && y > view.1 - 1.0 && y < view.3 + 4.0;
         for (i, &(vx, vy, _)) in village.iter().enumerate() { if in_view(vx as f32, vy as f32) { objs.push((vy as f32 + 0.6, Obj::Village(i))); } }
-        let villagers: Vec<_> = if night_now || world.storm_now() { Vec::new() } else {
-            (0..sprites_life::VILLAGER_LOOKS + 1).filter_map(|i| villager_at(&route, i, get_time())).collect()
-        };
+        // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
+        let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
+        for v in villagers_out.iter_mut() { v.advance(get_frame_time() * if paused { 0.0 } else { 1.0 }, home_time); }
+        let villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at(get_time())).collect();
+        let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
         // a building going up: the farmer is on the way to its site or at work there
         if let Some(Task { act: Act::Build, target, work }) = world.agent.task {
@@ -873,20 +931,32 @@ async fn main() {
             }
         }
         // festival days: the village square fills with stalls and dancing villagers
-        let festival = (world.festival_today() || world.fishing_festival_today() || world.flower_festival_today()) && !night_now && !world.raining_now();
+        // (the stalls stay up all the festival day; the dancers drift home as night falls)
+        let festival = (world.festival_today() || world.fishing_festival_today() || world.flower_festival_today()) && !world.raining_now();
+        let dancers = ((0.35 - darkness(world.phase())) / 0.15).clamp(0.0, 1.0);
         let square = village.iter().find(|v| v.2 == 2).map(|v| (v.0 as f32 + 0.5, v.1 as f32 + 0.5)).unwrap_or((0.0, 0.0));
         if festival && in_view(square.0, square.1) {
             for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); }
-            for i in 0..7 { let a = i as f32 / 7.0 * std::f32::consts::TAU + get_time() as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
+            for i in (0..7).filter(|_| dancers > 0.0) { let a = i as f32 / 7.0 * std::f32::consts::TAU + get_time() as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
         }
         let shade = 1.0 - darkness(world.phase());
         // the cow grazes beside the barn by day (render-only); in winter she stays inside
-        let cow = if world.has(Building::Barn) && !winter && darkness(world.phase()) < 0.5 {
+        // at dusk she ambles back to the barn doors and goes in (and comes out again in the morning)
+        let cow_home = winter || darkness(world.phase()) >= 0.4;
+        let cdt = get_frame_time() * if paused { 0.0 } else { 0.2 };
+        cow_in = if cow_home { (cow_in + cdt).min(1.0) } else { (cow_in - cdt).max(0.0) };
+        let cow = if world.has(Building::Barn) && cow_in < 1.0 {
             let (bx, by) = Building::Barn.site();
             let t = vt as f32 * 0.15;
-            let p = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.9, t.cos() < 0.0);
+            let graze = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.9);
+            let k = (cow_in / 0.8).min(1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            let (door_x, door_y) = (bx as f32 + 1.0, by as f32 + 0.35);
+            let p = (graze.0 + (door_x - graze.0) * k, graze.1 + (door_y - graze.1) * k);
+            let walking_in = cow_in > 0.0 && (door_x - graze.0).abs() > 0.05;
+            let flip = if walking_in { (door_x - graze.0 < 0.0) == cow_home } else { t.cos() < 0.0 };
             objs.push((p.1 + 0.95, Obj::Cow));
-            Some(p)
+            Some((p.0, p.1, flip, ((1.0 - cow_in) / 0.2).min(1.0)))
         } else { None };
         // chickens peck around the coop
         // (at dusk they roam less and less and huddle by the coop door through the night)
@@ -899,11 +969,18 @@ async fn main() {
             (ccx as f32 + 0.5 + ox, ccy as f32 + oy, t.cos() < 0.0)
         }).collect();
         for (i, c) in chickens.iter().enumerate() { objs.push((c.1 + 0.9, Obj::Chicken(i))); }
-        if !sleeping_inside { objs.push((ry + 0.25, Obj::Farmer)); }
+        if farmer_in < 1.0 { objs.push((ry + 0.25, Obj::Farmer)); }
         objs.push((dog.1 + 0.3, Obj::Dog));
         if winter { objs.push((HOUSE.1 as f32 + 1.95, Obj::Snowman)); }
         objs.sort_by(|p, q| p.0.total_cmp(&q.0));
 
+        // an open cottage door (the 48x48 house pictures share one door): the lamp-lit room shows through
+        let open_door = |left: f32, top: f32| {
+            let glow = darkness(world.phase()) / 0.6;
+            let room = Color::new(0.28 + 0.62 * glow, 0.17 + 0.47 * glow, 0.09 + 0.2 * glow, 1.0);
+            draw_rectangle(left + 20.0 * scale, top + 32.0 * scale, 8.0 * scale, 12.0 * scale, room);
+            draw_rectangle(left + 20.0 * scale, top + 32.0 * scale, 2.0 * scale, 12.0 * scale, Color::new(0.45, 0.3, 0.17, 1.0));
+        };
         for (_, o) in &objs {
             match *o {
                 Obj::Tile(x, y) => {
@@ -920,6 +997,7 @@ async fn main() {
                     match t {
                         Tile::House => {
                             let top = bld(world.agent.house_lvl.min(3) as usize, px - ts);
+                            if farmer_door { open_door(px - ts, top); }
                             let (px, py) = (px - ts, top);
                             if world.agent.flag {
                                 // flagpole on the roof, the cloth ripples in the wind
@@ -992,9 +1070,9 @@ async fn main() {
                         draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
                     }
                 }
-                Obj::Cow => if let Some((cx, cy, flip)) = cow {
-                    draw_ellipse(cx * ts - cam_x + ts * 0.5, cy * ts + hud_h - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.22 * shade));
-                    draw(S_COW, cx * ts - cam_x, cy * ts + hud_h - cam_y, flip);
+                Obj::Cow => if let Some((cx, cy, flip, alpha)) = cow {
+                    draw_ellipse(cx * ts - cam_x + ts * 0.5, cy * ts + hud_h - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.22 * shade * alpha));
+                    draw_a(S_COW, cx * ts - cam_x, cy * ts + hud_h - cam_y, flip, alpha);
                 }
                 Obj::Chicken(i) => {
                     let (cx, cy, flip) = chickens[i];
@@ -1002,7 +1080,8 @@ async fn main() {
                 }
                 Obj::Farmer => {
                     // soft shadow under the farmer, fainter at night
-                    draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade));
+                    let fa = 1.0 - farmer_in;
+                    draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade * fa));
                     // legs step in real time (a little quicker when the clock runs fast), not on sim steps
                     let frame = if walking { 1 + ((walk_clock * 8.0 * speed.sqrt().min(2.0)) as usize % 2) } else { 0 };
                     // working (digging, chopping, casting) is a quick up-and-down bob
@@ -1025,7 +1104,7 @@ async fn main() {
                         None if facing_up && !busy => S_LIFE + sprites_life::BACK + frame,
                         None => S_FARMER + frame,
                     };
-                    draw(body, fx, fy - bob, a.flip);
+                    draw_a(body, fx, fy - bob - farmer_in * 0.3 * ts, a.flip, fa);
                     // the tool for the job in hand: swung while working, held while walking to it
                     if let Some(k) = a.task.and_then(|t| tool_for(t.act)) {
                         let t = get_time() as f32;
@@ -1091,6 +1170,9 @@ async fn main() {
                     draw_ellipse(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     let r = rects[idx];
                     draw(idx, px, py - r.h * scale, false);
+                    if kind < 2 && doors_open.iter().any(|d| (d.0 - (vx as f32 + 1.5)).abs() < 0.1 && (d.1 - (vy as f32 + 1.2)).abs() < 0.1) {
+                        open_door(px, py - r.h * scale);
+                    }
                     if kind == 3 {
                         let size = 6.0 * scale;
                         let tw = measure_text("Köy", None, size as u16, 1.0).width;
@@ -1098,10 +1180,10 @@ async fn main() {
                     }
                 }
                 Obj::Villager(i) => {
-                    let (x, y, back, left, frame) = villagers[i];
+                    let (x, y, back, left, frame, alpha) = villagers[i];
                     let look = i % sprites_life::VILLAGER_LOOKS;
-                    draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * shade));
-                    draw(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(back) * 3 + frame, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y, left);
+                    draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
+                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(back) * 3 + frame, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y, left, alpha);
                 }
                 Obj::Building(b) => {
                     // the site: a dug patch with stakes; once work starts the building rises from the ground inside scaffolding
@@ -1135,8 +1217,8 @@ async fn main() {
                     let (x, y) = (square.0 + a.cos() * 1.8, square.1 + 2.0 + a.sin() * 1.1);
                     let hop = ((get_time() as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
                     let look = i % sprites_life::VILLAGER_LOOKS;
-                    draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
-                    draw(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (get_time() * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y - hop, a.cos() > 0.0);
+                    draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
+                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (get_time() * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y - hop, a.cos() > 0.0, dancers);
                 }
                 Obj::Snowman => {
                     // a snowman stands by the house all winter
@@ -1876,7 +1958,7 @@ async fn main() {
         }
 
         // on tour the view gets cinema bars
-        if tour || (matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && world.is_night()) {
+        if tour {
             let bar = (screen_height() - hud_h) * 0.06;
             draw_rectangle(0., hud_h, screen_width(), bar, BLACK);
             draw_rectangle(0., screen_height() - bar, screen_width(), bar, BLACK);
@@ -1992,6 +2074,38 @@ mod tests {
         assert_eq!(sheet.len(), S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len(), "the sway frames must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
+        }
+    }
+
+    /// At dusk villagers never blink out on the road: each walks home and fades out through their own cottage door.
+    #[test]
+    fn villagers_walk_home_at_dusk_and_go_in_at_their_door() {
+        for seed in [7u32, 1, 42] {
+            let homes: Vec<_> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
+            for i in 0..sprites_life::VILLAGER_LOOKS + 1 {
+                let mut v = Villager::new(seed, i);
+                let door = (homes[i % homes.len()].0 as f32 + 1.5, homes[i % homes.len()].1 as f32 + 1.2);
+                assert!((v.route[0].0 - door.0).abs() < 0.01 && (v.route[0].1 - door.1).abs() < 0.01);
+                // try dusk falling at every point of the villager's day
+                let cycle = v.cycle();
+                let mut t = 0.0;
+                while t < cycle {
+                    v.s = t;
+                    let mut last = v.at(0.0);
+                    for _ in 0..20_000 {
+                        v.advance(0.05, true);
+                        let now = v.at(0.0);
+                        if let (Some(a), None) = (last, now) {
+                            // gone only at the door, already faded
+                            assert!((a.0 - door.0).hypot(a.1 - door.1) < 0.2 && a.5 < 0.2, "seed {seed} villager {i} vanished at {:?}", (a.0, a.1));
+                        }
+                        if let (Some(a), Some(b)) = (last, now) { assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.2, "jumped"); }
+                        last = now;
+                    }
+                    assert!(v.at(0.0).is_none(), "seed {seed} villager {i} still out at night: s {} walk {} total {} start {t}", v.s, v.walk(), v.total);
+                    t += 3.7;
+                }
+            }
         }
     }
 

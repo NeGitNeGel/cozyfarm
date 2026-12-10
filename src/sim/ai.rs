@@ -44,7 +44,8 @@ impl World {
 
         let mut opts: [Candidate; NACTS] = [
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
-            (Act::Sleep, tired * tired * 1.2 + night * tired * 0.9, Some(HOUSE)),
+            // Sleep is for the night (and the late evening); by day only an exhausted farmer lies down.
+            (Act::Sleep, if self.daytime() && a.energy >= NAP_ENERGY { 0.0 } else { tired * tired * 1.2 + night * tired * 0.9 }, Some(HOUSE)),
             (Act::Harvest, if ripe.is_some() { harvest_prio } else { 0.0 }, ripe),
             // Nothing grows in winter, so seeds are kept for spring.
             (Act::Plant, if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { if stock + growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 }, empty_soil),
