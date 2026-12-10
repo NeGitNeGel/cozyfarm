@@ -13,7 +13,8 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo
-- [ ] 1.6 Feedback form: needs a Google Form (FORM_URL / ENTRY in web/index.html)
+- [ ] Anonymous daily telemetry rows (consent card, `FEEDBACK` in web/index.html): stays off until Leo wants it
+  and gives a form field (entry.NNN) for it; the 1.6 feedback button does not need it
 
 ## Parked
 - [ ] 5.3 Tuning struct: keep consts until balance values must change without a rebuild

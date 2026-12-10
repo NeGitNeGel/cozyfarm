@@ -12,7 +12,10 @@ mod imp {
         fn cozy_save_read(ptr: *mut u8);
         fn cozy_save_clear();
         fn cozy_param(ptr: *const u8, len: usize) -> i32;
+        fn cozy_open_url(ptr: *const u8, len: usize);
     }
+    /// Opens a web page in a new browser tab (web/index.html does the window.open).
+    pub fn open_url(url: &str) { unsafe { cozy_open_url(url.as_ptr(), url.len()) } }
     pub fn load_save() -> Option<Vec<u8>> {
         let n = unsafe { cozy_save_len() };
         if n == 0 { return None; }
@@ -39,9 +42,32 @@ mod imp {
         std::env::var(format!("COZY_{}", name.to_ascii_uppercase())).ok()?.parse().ok().filter(|v: &i32| *v >= 0)
     }
     pub const FILES: bool = true;
+    /// Opens a web page in the system's default browser; if nothing can open it, nothing happens.
+    /// Straight OS calls instead of std::process (that alone added ~34 KB to the binary).
+    #[cfg(windows)]
+    pub fn open_url(url: &str) {
+        // shell32 is already linked (miniquad uses it for file drops)
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteA(hwnd: *mut u8, op: *const u8, file: *const u8, params: *const u8, dir: *const u8, show: i32) -> isize;
+        }
+        let file = format!("{url}\0");
+        unsafe { ShellExecuteA(std::ptr::null_mut(), b"open\0".as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+    }
+    #[cfg(not(windows))]
+    pub fn open_url(url: &str) {
+        extern "C" { fn system(cmd: *const u8) -> i32; }
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        // the url is our own constant (no quotes in it); `&` keeps the game running while the browser starts
+        let cmd = format!("{opener} '{url}' >/dev/null 2>&1 &\0");
+        unsafe { system(cmd.as_ptr()) };
+    }
 }
 
-pub use imp::{clear_save, load_save, param, store_save, FILES};
+pub use imp::{clear_save, load_save, open_url, param, store_save, FILES};
+
+/// The feedback form that the HUD's "Geri bildirim" button opens (web: a new tab, desktop: the browser).
+pub const FEEDBACK_FORM: &str = "https://docs.google.com/forms/d/e/1FAIpQLSeMD1qrSLgFnoo05NSONa1uw7hRT9DUvqeTEUw8vhu6_jvhDw/viewform";
 
 /// Start-up options: a fresh world from a given seed, jumped ahead to a day and time of day.
 /// Used to share a world (?seed=42) and to take screenshots of a given moment for review.

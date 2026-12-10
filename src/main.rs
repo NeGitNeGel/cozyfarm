@@ -155,6 +155,7 @@ async fn main() {
                 Some(4) => paused = !paused,
                 Some(5) => show_diary = !show_diary,
                 Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
+                Some(7) => platform::open_url(platform::FEEDBACK_FORM),
                 _ => {}
             }
         }
@@ -1495,7 +1496,7 @@ async fn main() {
         draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
         draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
 
-        let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen];
+        let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen, false];
         let icon = |i: usize, x: f32, y: f32, size: f32| {
             draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(art.rects[S_LIFE + sprites_life::ICON + i]), dest_size: Some(vec2(size, size)), ..Default::default() });
         };
@@ -1628,6 +1629,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// HUD buttons sit side by side inside the panel, each wide enough for its label, and the
+    /// feedback button opens the Google Form over https.
+    #[test]
+    fn hud_buttons_fit_and_the_feedback_button_opens_the_form() {
+        for (i, label) in BUTTONS.iter().enumerate() {
+            let r = button_rect(i);
+            assert!(sim::drawable(label), "{label}");
+            assert!(label.chars().count() as f32 * 9.0 <= r.w, "{label} does not fit");
+            if i > 0 { assert!(button_rect(i - 1).right() < r.x, "buttons {} and {i} overlap", i - 1); }
+        }
+        assert!(button_rect(BUTTONS.len() - 1).right() < 640.0, "the buttons end before the coin bar");
+        assert_eq!(BUTTONS[7], "Geri bildirim");
+        assert!(platform::FEEDBACK_FORM.starts_with("https://docs.google.com/forms/") && platform::FEEDBACK_FORM.ends_with("/viewform"));
     }
 
     /// Every tile kind has a minimap colour that is opaque.
