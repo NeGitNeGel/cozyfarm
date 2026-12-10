@@ -149,8 +149,10 @@ async fn main() {
             set_fullscreen(fullscreen);
         }
         if is_key_pressed(KeyCode::Escape) { break; }
-        // HUD scale: 1.0 on wide screens; on narrow ones (phones) the HUD shrinks, but never below half size.
-        let ui = (screen_width() / HUD_W).clamp(0.5, 1.0);
+        // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
+        // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
+        let max_ui = if screen_height() >= 900.0 { 1.3 } else { 1.0 };
+        let ui = (screen_width() / HUD_W).clamp(0.5, max_ui);
         let hud_h = HUD_H * ui;
         let asking = feedback::available() && feedback::consent() == 0;
         if asking {
