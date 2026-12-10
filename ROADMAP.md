@@ -57,6 +57,14 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
   Seeds 7/1/42, 60 days: daytime naps 47/38/50 -> 0/0/0, sleep share 35.5/33.8/35.8% -> 37.3/36.2/35.6%, no faints, no findings;
   year-2 harvest/day 28.8/25.9/29.2 -> 25.5/24.1/25.9; coin goals reached on about the same days (last 60/60/58 -> 59/57/60)
 
+## Wild land caps (2026-12-10, Leo: "after a while rocks pile up everywhere")
+- [x] Rocks surfaced twice a day forever (seeds 7/1/42: ~30 at start, 116-127 by day 120, 190-214 by day 200; flowers 106 -> 346-396).
+  Now `WILD_CAP` (home area): rocks 40, trees 95, flowers 140; nothing new appears at the cap. New rocks and trees need open grass
+  all round (never against the field, a path, a building or each other). Above the cap (old saves) the excess fades at dawn,
+  crowded ones on sight, the rest slowly (test save with ~270 rocks: 116 after day 1, 42 by day 8); no save change. days.csv gains rocks,trees,flowers.
+  Seeds 7/1/42, 200 days: rocks max 40/40/40 (min 15-16 after day 20), flowers max 140, no faints. 120 days vs before:
+  year-2 harvest/day 25.5/24.1/25.9 -> 24.5/24.3/25.8, mining time 1.9/1.8/2.0% -> 2.0/1.8/2.1%, coin goals on the same days.
+
 ## Map and visuals (2026-12-10; list: https://claude.ai/artifact/J3AVRchQXS2BNqYB4Ma2SK)
 Leo's choices: a very large map that keeps growing with roughly weekly map updates; a more detailed art style; HUD small but visible.
 - [x] Phase A: map 48x28 -> 160x96 generated from the seed around the house (north forest, rocky hill, river + bridge,

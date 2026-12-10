@@ -431,17 +431,18 @@ fn farmer_and_targets_stay_in_bounds() {
     }
 }
 
-/// Not a check: `cargo test --release export_headless -- --ignored` simulates 60 days
+/// Not a check: `cargo test --release export_headless -- --ignored` simulates 60 days (`COZY_DAYS=n` for more)
 /// and writes logs/headless_days.csv + logs/headless_events.log for tools/analyze.py.
 #[test]
 #[ignore]
 fn export_headless() {
     let seed: u32 = std::env::var("COZY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(7);
+    let days: f64 = std::env::var("COZY_DAYS").ok().and_then(|v| v.parse().ok()).unwrap_or(60.0);
     let mut w = World::new(seed);
     let mut rows = vec![World::REPORT_HEADER.to_string()];
     let mut events = Vec::new();
     let dt = 0.05;
-    for _ in 0..(DAY * 60.0 / dt as f64) as usize {
+    for _ in 0..(DAY * days / dt as f64) as usize {
         w.step(dt);
         if let Some(r) = w.report.take() { rows.push(r); }
         events.append(&mut w.new_events);
@@ -1781,4 +1782,44 @@ fn the_farmer_sleeps_at_night_not_by_day() {
         assert!(day_sleep < 0.02 * night_sleep, "seed {seed}: {day_sleep:.0}s asleep by day vs {night_sleep:.0}s at night");
         assert_eq!(w.agent.faints, 0, "seed {seed}");
     }
+}
+
+#[test]
+fn wild_rocks_trees_and_flowers_stop_at_their_cap() {
+    // Before the cap, rocks surfaced every day and filled the farm (about 190 by day 200).
+    for seed in [7, 42] {
+        let mut w = World::new(seed);
+        for _ in 0..4 {
+            run_days(&mut w, 35.0);
+            let n = w.wild_counts();
+            for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "seed {seed} day {}: {n:?}", w.day()); }
+        }
+        // rocks still come back, so stone never runs out for good
+        assert!(w.wild_counts()[0] >= 10, "seed {seed}: {:?}", w.wild_counts());
+    }
+}
+
+#[test]
+fn an_old_save_full_of_rocks_clears_up_within_weeks() {
+    let mut w = World::new(7);
+    // a save from before the cap: rocks on most of the wild grass around the farm, flowers everywhere else
+    let mut k = 0;
+    for y in HOME.1..HOME.1 + HOME.3 {
+        for x in HOME.0..HOME.0 + HOME.2 {
+            if w.tile(x, y) == Tile::Grass && !reserved(x, y) && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > 4.0 {
+                k += 1;
+                w.set((x, y), if k % 3 == 0 { Tile::Rock } else { Tile::Flower });
+            }
+        }
+    }
+    let mut w = World::load(&w.save()).unwrap();
+    let before = w.wild_counts();
+    assert!(before[0] > 200 && before[2] > 400, "{before:?}");
+    run_days(&mut w, 2.0);
+    let n = w.wild_counts();
+    assert!(n[0] < before[0] && n[0] > WILD_CAP[0], "fades slowly, not all at once: {n:?}");
+    run_days(&mut w, 18.0);
+    let n = w.wild_counts();
+    for (k, c) in WILD_CAP.iter().enumerate() { assert!(n[k] <= *c, "after 20 days: {n:?}"); }
+    assert_eq!(w.agent.faints, 0);
 }

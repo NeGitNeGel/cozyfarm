@@ -15,6 +15,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house position
   and moves a smaller saved map into the middle of the new one. Random events and wandering stay in `HOME` (the old
   48x28 area) so the farmer's day keeps its balance.
+  Wild rocks/trees/flowers in `HOME` stop at `WILD_CAP` (mod.rs); any new spawner needs a cap too (`fade_wild` trims excess).
 - `src/sprites.rs`: palette + 16x16 sprites as char grids. Every row must be exactly 16 chars (sprites may be taller:
   trees are 16x28/32). `SEASON_PALETTE` recolours grass and leaf chars per season.
 - `src/sprites_gen.rs`: sprites made by code as the same char grids (ground tiles, trees, rocks, ground details, cobbles).
