@@ -1,0 +1,206 @@
+//! Crops, fields, potatoes, the orchard, garden beds and farm buildings that help growth.
+
+use super::*;
+
+#[test]
+fn greenhouse_allows_winter_growth() {
+    let mut w = World::new(1);
+    w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3;
+    w.last_day = w.day();
+    w.set(Building::Greenhouse.site(), Tile::Greenhouse);
+    w.set((0, 0), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
+    w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+    for _ in 0..20 { w.step(0.05); }
+    assert!(matches!(w.map[0], Tile::Crop { growth, .. } if growth > 0.5));
+}
+
+#[test]
+fn finds_and_grows_potatoes() {
+    let mut w = World::new(7);
+    run_days(&mut w, (SEASON_DAYS * 4) as f64); // a full year; finding seeds is luck
+    println!("potatoes={} potato_seeds={} carrots={}", w.agent.potatoes, w.agent.potato_seeds, w.agent.carrots);
+    assert!(w.agent.potatoes > 0, "should find potato seeds and harvest potatoes");
+}
+
+#[test]
+fn potatoes_grow_slower_but_fill_more() {
+    assert!(CropKind::Potato.speed() < CropKind::Carrot.speed());
+    assert!(CropKind::Potato.food() > CropKind::Carrot.food());
+}
+
+#[test]
+fn flower_garden_makes_sleep_more_restful() {
+    let rest = |beds: u32| {
+        let mut w = World::new(7);
+        w.agent.beds = beds;
+        w.agent.energy = 10.0;
+        w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
+        w.agent.task = Some(Task { act: Act::Sleep, target: HOUSE, work: 1e9 });
+        w.time = DAY * 0.9; w.last_day = w.day();
+        for _ in 0..100 { w.step(0.1); }
+        w.agent.energy
+    };
+    assert!(rest(MAX_BEDS) > rest(0) * 1.1, "{} vs {}", rest(MAX_BEDS), rest(0));
+}
+
+#[test]
+fn crops_do_not_grow_in_winter_and_ripe_ones_rot() {
+    let mut w = World::new(1);
+    w.time = DAY * (SEASON_DAYS * 3) as f64 + DAY * 0.3; // winter
+    w.last_day = w.day();
+    w.set((0, 0), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
+    w.set((1, 0), Tile::Crop { growth: RIPE + WITHER - 0.01, kind: CropKind::Carrot });
+    w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+    for _ in 0..20 { w.step(0.05); }
+    assert_eq!(w.map[0], Tile::Crop { growth: 0.5, kind: CropKind::Carrot }, "winter must freeze growth");
+    assert_eq!(w.map[1], Tile::Soil, "over-ripe crop must rot");
+    assert_eq!(w.withered, 1);
+}
+
+#[test]
+fn rain_speeds_growth() {
+    let grow = |weather| {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        w.weather = weather;
+        w.set((0, 0), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        for _ in 0..40 { w.step(0.05); }
+        match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
+    };
+    assert!(grow(Weather::Rain) > grow(Weather::Sunny) * 1.4);
+}
+
+#[test]
+fn storms_flatten_a_crop() {
+    let mut w = World::new(3);
+    w.set((10, 10), Tile::Crop { growth: 0.5, kind: CropKind::Carrot });
+    w.storm_damage();
+    assert_eq!(w.tile(10, 10), Tile::Soil);
+    assert_eq!(w.storm_losses, 1);
+    w.storm_damage(); // no crops left: nothing happens
+    assert_eq!(w.storm_losses, 1);
+}
+
+#[test]
+fn well_speeds_growth() {
+    let grow = |well: bool| {
+        let mut w = World::new(1);
+        w.last_day = w.day();
+        if well { w.set(Building::Well.site(), Tile::Well); }
+        w.set((0, 0), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
+        w.agent.task = Some(Task { act: Act::Wander, target: (20, 12), work: 999.0 });
+        for _ in 0..40 { w.step(0.05); }
+        match w.map[0] { Tile::Crop { growth, .. } => growth, _ => panic!() }
+    };
+    assert!(grow(true) > grow(false) * 1.2);
+}
+
+#[test]
+fn windmill_makes_meals_more_filling() {
+    let eat = |mill: bool| {
+        let mut w = World::new(1);
+        if mill { w.set(Building::Windmill.site(), Tile::Windmill); }
+        w.agent.food = 10.0; w.agent.carrots = 3; w.agent.eggs = 0; w.agent.potatoes = 0;
+        w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
+        w.agent.food
+    };
+    assert!(eat(true) > eat(false));
+}
+
+#[test]
+fn lays_out_flower_beds_one_per_day() {
+    let mut w = World::new(7);
+    w.agent.hoe = true; w.agent.axe = true; w.agent.wood = 50;
+    for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+    w.time = DAY * 18.5; // day 19: one bed due
+    assert!(w.next_bed().is_some());
+    let site = w.next_bed().unwrap();
+    w.perform(Task { act: Act::Garden, target: site, work: 0.0 });
+    assert_eq!((w.agent.beds, w.tile(site.0, site.1), w.agent.wood), (1, Tile::Garden, 49));
+    assert!(w.next_bed().is_none(), "only one bed per day");
+    w.time += DAY;
+    assert!(w.next_bed().is_some_and(|s| s != site));
+    assert!(World::load(&w.save()).unwrap().agent.beds == 1);
+}
+
+#[test]
+fn endgame_idles_less_with_beds() {
+    let mut w = World::new(7);
+    run_days(&mut w, 60.0);
+    assert!(w.agent.beds >= 20, "beds={}", w.agent.beds);
+    assert_eq!(w.agent.faints, 0);
+}
+
+/// A full larder stops the field from growing: more crops than can be eaten only rot.
+#[test]
+fn field_goal_shrinks_with_a_full_larder() {
+    let mut w = World::new(1);
+    w.agent.harvested = 200;
+    w.agent.carrots = 5;
+    assert_eq!(w.field_goal(), 40);
+    w.agent.carrots = 25;
+    assert_eq!(w.field_goal(), 20);
+    w.agent.carrots = 45;
+    assert_eq!(w.field_goal(), 12);
+}
+
+/// Orchard: saplings grow into trees, bear fruit only in autumn, and the farmer picks and eats it.
+#[test]
+fn orchard_grows_bears_fruit_and_feeds() {
+    let mut w = World::new(1);
+    for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
+    w.agent.wood = 6;
+    w.time = DAY * 29.5; // day 30: due = 8 trees but wood allows 3
+    let mut planted = 0;
+    while let Some(site) = w.next_sapling() {
+        w.perform(Task { act: Act::Orchard, target: site, work: 0.0 });
+        planted += 1;
+    }
+    assert_eq!(planted, 3);
+    assert_eq!(w.agent.wood, 0);
+    for _ in 0..40 { w.grow_orchard(); }
+    assert_eq!(w.count(|t| t == Tile::Sapling), 0, "saplings must mature");
+    assert_eq!(w.ripe_apple(), None, "no fruit outside autumn");
+    w.time = DAY * 15.5; // day 16 = autumn
+    for _ in 0..40 { w.grow_orchard(); }
+    let tree = w.ripe_apple().expect("autumn fruit");
+    w.perform(Task { act: Act::Orchard, target: tree, work: 0.0 });
+    assert_eq!(w.agent.apples, 2);
+    assert_eq!(w.tile(tree.0, tree.1), Tile::Apple { ripe: false });
+    assert_eq!(w.agent.stock(), 3, "apples count as food (plus the starting carrot)");
+    w.agent.food = 50.0;
+    w.perform(Task { act: Act::Eat, target: (0, 0), work: 0.0 });
+    assert_eq!((w.agent.apples, w.agent.food), (1, 70.0));
+    let w2 = World::load(&w.save()).unwrap();
+    assert_eq!((w2.agent.apples, w2.agent.trees), (1, 3));
+    assert_eq!(w2.count(|t| matches!(t, Tile::Apple { .. })), 3);
+}
+
+#[test]
+fn full_larder_caps_the_field_goal() {
+    let mut w = World::new(1);
+    w.agent.harvested = 200;
+    let open = w.field_goal();
+    w.agent.carrots = 25;
+    let some = w.field_goal();
+    w.agent.carrots = 45;
+    let full = w.field_goal();
+    assert!(open > some && some > full && full == 12, "{open} {some} {full}");
+}
+
+/// Stored carrots spoil in the warm months unless a chest keeps them; winter cold preserves them.
+#[test]
+fn stored_carrots_spoil_unless_chest_or_winter() {
+    let spoil = |day: u32, chest: bool| {
+        let mut w = World::new(7);
+        w.time = (day as f64 - 1.0) * DAY + 1.0;
+        w.agent.carrots = 40;
+        if chest { let (x, y) = Building::Chest.site(); w.map[y * MAP_W + x] = Building::Chest.tile(); }
+        w.start_day();
+        w.agent.carrots
+    };
+    assert!(spoil(3, false) < 40, "spring carrots spoil");
+    assert_eq!(spoil(3, true), 40, "a chest keeps them");
+    assert_eq!(spoil(3 * SEASON_DAYS + 2, false), 40, "winter cold preserves them");
+}
