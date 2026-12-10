@@ -34,8 +34,8 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
   sınırından başlıyor ve her çizim atlasta 1 piksellik kenar payıyla duruyor.
 - Binalar kadraja girmeden önce çiziliyor; önceden köşe karesi görünene kadar hiç çizilmiyordu.
 - Korkuluk rüzgârda sallanmıyor.
-- "Tam ekran" artık üst paneli de gizliyor; ekrana dokununca (ya da bir tuşa basınca) panel geri geliyor. iPhone'da
-  tarayıcı tam ekran olamasa da harita bütün ekranı kaplıyor.
+- Üst panel açılıp kapanıyor: panelin altındaki ok düğmesine (ya da Yukarı ok tuşuna) basınca panel yumuşakça ekranın
+  üstüne kayıp gizleniyor, aşağı ok (ya da Aşağı ok tuşu) geri açıyor. Ok düğmesi hep görünür, dokunmaya uygun.
 - Telefonda "Tam ekran" düğmesi oyunu donduruyordu (iPhone'da tam ekran yok, hata oyun döngüsünü durduruyordu). Artık tam ekran
   olmayan tarayıcıda düğme hiçbir şey yapmıyor, oyun akmaya devam ediyor.
 

@@ -100,9 +100,10 @@ pub fn button_at(x: f32, y: f32) -> Option<usize> { (0..BUTTONS.len()).find(|&i|
 
 /// Draw the HUD in its own pixels, scaled by `ui` (1.0 on wide screens, smaller on narrow ones).
 /// `icon(i, x, y, size)` draws HUD icon `i` (`sprites_life::ICON_*`).
-pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
+/// `up` slides the panel that many HUD pixels up off the screen (0 = fully shown).
+pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: f32, up: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
     let (lw, lh) = (screen_width() / ui, screen_height() / ui);
-    set_camera(&Camera2D::from_display_rect(Rect::new(0., lh, lw, -lh)));
+    set_camera(&Camera2D::from_display_rect(Rect::new(0., lh + up, lw, -lh)));
     draw_hud_panel(world, speed, paused, lw, icon);
     for (i, label) in BUTTONS.iter().enumerate() {
         let r = button_rect(i);
@@ -121,7 +122,7 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F C +/- Esc",
+    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F C Oklar +/- Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT ŞENLİĞİ", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARIŞMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("ÇİÇEK ŞENLİĞİ", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGİN TÜCCAR", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
