@@ -30,6 +30,12 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
 - Kar kışın ilk gününde yavaş yavaş yağıp yerleşiyor, ilkbaharın ilk gününde eriyor; göl de onunla donup çözülüyor.
 
 ### Düzeltildi
+- Telefonda (iPhone, yan ekran) haritada tile sıraları arasında beliren yatay çizgiler: harita artık tam piksel
+  sınırından başlıyor ve her çizim atlasta 1 piksellik kenar payıyla duruyor.
+- Binalar kadraja girmeden önce çiziliyor; önceden köşe karesi görünene kadar hiç çizilmiyordu.
+- Korkuluk rüzgârda sallanmıyor.
+- "Tam ekran" artık üst paneli de gizliyor; ekrana dokununca (ya da bir tuşa basınca) panel geri geliyor. iPhone'da
+  tarayıcı tam ekran olamasa da harita bütün ekranı kaplıyor.
 - Telefonda "Tam ekran" düğmesi oyunu donduruyordu (iPhone'da tam ekran yok, hata oyun döngüsünü durduruyordu). Artık tam ekran
   olmayan tarayıcıda düğme hiçbir şey yapmıyor, oyun akmaya devam ediyor.
 

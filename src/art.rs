@@ -31,26 +31,30 @@ pub const NE: u8 = 16; pub const SE: u8 = 32; pub const SW: u8 = 64; pub const N
 
 impl Art {
     pub fn new(sheet: &[Vec<String>]) -> Art {
-        // shelf packing: sprites may be any whole number of tiles wide and any height
+        // shelf packing: sprites may be any whole number of tiles wide and any height. Each sits in a 1 px frame
+        // that repeats its edge pixels, so a sprite drawn at a fractional position (phones scale the canvas) never
+        // samples its neighbour in the atlas: that showed as thin lines between ground tiles.
         let mut rects = Vec::new();
         let (mut x, mut y, mut shelf) = (0, 0, 0);
         for s in sheet {
-            let w = s[0].len();
+            let w = s[0].len() + 2;
             if x + w > ATLAS_W { x = 0; y += shelf; shelf = 0; }
-            rects.push(Rect::new(x as f32, y as f32, w as f32, s.len() as f32));
+            rects.push(Rect::new((x + 1) as f32, (y + 1) as f32, (w - 2) as f32, s.len() as f32));
             x += w;
-            shelf = shelf.max(s.len());
+            shelf = shelf.max(s.len() + 2);
         }
         let (w, h) = (ATLAS_W as u16, (y + shelf) as u16);
         let atlas = [0, 1, 2, 3].map(|season| {
             let mut img = Image::gen_image_color(w, h, Color::new(0., 0., 0., 0.));
             for (i, s) in sheet.iter().enumerate() {
                 let (ox, oy) = (rects[i].x as usize, rects[i].y as usize);
-                for (y, row) in s.iter().enumerate() {
-                    assert_eq!(row.len(), rects[i].w as usize, "sprite {i} row {y} is ragged");
-                    for (x, c) in row.bytes().enumerate() {
+                for (y, row) in s.iter().enumerate() { assert_eq!(row.len(), rects[i].w as usize, "sprite {i} row {y} is ragged"); }
+                let (w, h) = (s[0].len() as i32, s.len() as i32);
+                for y in -1..=h {
+                    for x in -1..=w {
+                        let c = s[y.clamp(0, h - 1) as usize].as_bytes()[x.clamp(0, w - 1) as usize];
                         let [r, g, b, a] = season_color(c, season);
-                        img.set_pixel((ox + x) as u32, (oy + y) as u32, Color::from_rgba(r, g, b, a));
+                        img.set_pixel((ox as i32 + x) as u32, (oy as i32 + y) as u32, Color::from_rgba(r, g, b, a));
                     }
                 }
             }
