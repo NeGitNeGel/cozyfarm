@@ -6,7 +6,9 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/sim/`: all gameplay, pure logic, no macroquad. `mod.rs` world/types/day cycle, `ai.rs` decide(),
   `actions.rs` perform(), `diary.rs` report + diary, `save.rs` (append new state as an extension field; old saves
   must load), `terrain.rs` the generated map, `tests/` headless tests split by topic (`tests/mod.rs` lists them).
-- `src/main.rs`: rendering and input only (speed keys, HUD buttons). No gameplay rules here.
+- `src/main.rs`: rendering and input only (speed keys, HUD buttons). No gameplay rules here. The `main()` loop
+  draws the frame; render helpers live in `src/render/` (`sheet` atlas indices, `light`, `critters`, `villagers`,
+  `fishing`, `camera`).
   `src/hud.rs` top panel, `src/font.rs` pixel-font text.
 - Sprites: `src/sprites.rs` (palette, 16x16 char grids), `sprites_gen.rs` (code-made tiles/trees), `sprites_bld.rs`
   (buildings), `sprites_life.rs` (farmer, animals, villagers, icons), `src/art.rs` (season atlases).
@@ -30,7 +32,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 ## Working within a token budget
 - Run tests as `cargo test --release -q`; for the one test you are debugging use
   `cargo test --release -q <name> -- --nocapture`.
-- `src/main.rs` (2,100+ lines) and `src/sim/mod.rs` are large: find the spot with `grep -n`, then read that
+- `src/main.rs` (~1,700 lines, mostly the `main()` loop) and `src/sim/mod.rs` are large: find the spot with `grep -n`, then read that
   range, not the whole file. Add a new test to the `src/sim/tests/` file for its topic.
 - In `ROADMAP.md`, read the open items; don't load the archive unless the task is about past work.
 - Pipe long command output through `tail`/`grep`; never print whole logs or CSVs.

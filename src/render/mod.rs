@@ -1,0 +1,15 @@
+//! Render-only helpers split out of main.rs, one file per topic. Nothing here changes the sim.
+
+mod sheet;
+mod critters;
+mod light;
+mod camera;
+mod fishing;
+mod villagers;
+
+pub(crate) use sheet::*;
+pub(crate) use critters::*;
+pub(crate) use light::*;
+pub(crate) use camera::*;
+pub(crate) use fishing::*;
+pub(crate) use villagers::*;
