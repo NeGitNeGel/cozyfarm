@@ -1717,3 +1717,30 @@ fn saves_from_before_the_farmyard_move_their_buildings() {
     let again = World::load(&l.save()).unwrap();
     assert!(again.map == l.map);
 }
+
+/// The village stands at the end of the road on every seed: its buildings are walls on clear ground, the road
+/// runs through it, and saves from before the village get it on load without touching the farm.
+#[test]
+fn the_village_stands_at_the_end_of_the_road() {
+    use super::terrain::{in_village, road_y, village_spots, VILLAGE_DX};
+    for seed in [1, 7, 42, 99] {
+        let w = World::new(seed);
+        let spots = village_spots(seed);
+        assert!(spots.len() >= 6);
+        for &(x, y, _) in &spots { assert_eq!(w.tile(x, y), Tile::Wall, "seed {seed}: village spot {:?}", (x, y)); assert!(in_village(x, y, seed)); }
+        for x in HOUSE.0 + VILLAGE_DX.0..=HOUSE.0 + VILLAGE_DX.1 {
+            assert_eq!(w.tile(x, road_y(x, seed)), Tile::Path, "seed {seed}: road at column {x}");
+            for y in 0..MAP_H { if in_village(x, y, seed) { assert!(!matches!(w.tile(x, y), Tile::Tree | Tile::Rock | Tile::Pond)); } }
+        }
+    }
+    // an older save (layout 1): the village is laid onto the map on load, the farm stays as it was
+    let mut w = World::new(3);
+    let (vx, vy, _) = village_spots(3)[1];
+    w.set((vx, vy), Tile::Tree);
+    w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
+    w.layout = 1;
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!(l.tile(vx, vy), Tile::Wall);
+    assert_eq!(l.tile(HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
+    assert_eq!(l.layout, 2);
+}

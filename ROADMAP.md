@@ -54,7 +54,11 @@ Leo's choices: a very large map that keeps growing with roughly weekly map updat
   day colour curve veil as a vertex-coloured mesh, thinned around the lantern, the farmer's lamp and lit windows.
   Snow settles over the first day of winter and melts over the first day of spring (winter art faded over).
   Seeds 7/1/42 (60 days): no findings, year-2 harvest/day 26.2/25.4/25.4 (was 24.5/21.0/25.4)
-- [ ] Phase C: farmer animations, village entrance with villagers, wildlife by region, HUD icons
+- [x] Phase C (render-only except the village tiles): farmer seen from behind when walking up, the job's tool in hand
+  (swung while working; the fishing line leaves the rod tip); crop stages seeds/sprout/young/leafy/ripe/wilted; the
+  village at the end of the road (cottages, well, signpost; `terrain::village_spots`, walls on the map, layout 2 lays it
+  onto older saves) with villagers walking to the market stall; rabbits, deer, ducks and a night fox that wander, rest
+  and flee the farmer and dog; HUD store counts as icons. Seeds 7/1/42: sim results unchanged from Phase B.
 - [ ] Phase D: wind, reflections, festival square, cinematic camera
 
 ## Done

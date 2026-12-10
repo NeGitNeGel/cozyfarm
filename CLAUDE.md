@@ -17,6 +17,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/sprites_bld.rs`: buildings drawn by code at full size (house per level, barn, greenhouse, coop, windmill, market,
   well, lantern). A building stands on `Building::footprint()` tiles with its site bottom-left (the house: 3x2 round
   `HOUSE`, the door); the other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
+- `src/sprites_life.rs`: farmer from behind, tools in hand, extra crop stages, wild animals, villagers, village houses,
+  signpost, HUD icons. Animals (`Critter`) and villagers are render-only state in main.rs, never in the sim.
 - `src/art.rs`: builds one atlas per season (shelf-packed, sprites any whole number of tiles wide) and the edge-tile atlas (autotiled borders of water, fields, paths, ice).
 - Lighting (main.rs): `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured
   mesh thinned around `Light`s (lantern, farmer's lamp, `lit_windows`). `snow_cover` fades the winter art in/out.

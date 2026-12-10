@@ -99,10 +99,11 @@ pub fn button_rect(i: usize) -> Rect {
 pub fn button_at(x: f32, y: f32) -> Option<usize> { (0..BUTTONS.len()).find(|&i| button_rect(i).contains(vec2(x, y))) }
 
 /// Draw the HUD in its own pixels, scaled by `ui` (1.0 on wide screens, smaller on narrow ones).
-pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: f32) {
+/// `icon(i, x, y, size)` draws HUD icon `i` (`sprites_life::ICON_*`).
+pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
     let (lw, lh) = (screen_width() / ui, screen_height() / ui);
     set_camera(&Camera2D::from_display_rect(Rect::new(0., lh, lw, -lh)));
-    draw_hud_panel(world, speed, paused, lw);
+    draw_hud_panel(world, speed, paused, lw, icon);
     for (i, label) in BUTTONS.iter().enumerate() {
         let r = button_rect(i);
         draw_rectangle(r.x, r.y, r.w, r.h, if active[i] { Color::from_rgba(200, 160, 70, 255) } else { Color::from_rgba(70, 55, 60, 255) });
@@ -113,7 +114,7 @@ pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 7], ui: 
     set_default_camera();
 }
 
-pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
+pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
     let a = &world.agent;
     draw_rectangle(0., 0., lw, HUD_H, Color::from_rgba(40, 30, 35, 255));
     draw_minimap(world, lw);
@@ -132,10 +133,22 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
     bar(10., 34., "Tokluk", a.food, ORANGE);
     bar(10., 56., "Enerji", a.energy, SKYBLUE);
     bar(10., 78., "Sağlık", a.health, RED);
-    draw_text(format!("Tohum: {}/{}  Havuç: {}  Patates: {}  Balık: {}  Bal: {}  Yemek: {}  Altın: {}  Ev: {}  Hasat: {}  Çürüyen: {}  Tarla: {}/{}",
-        a.seeds, a.potato_seeds, a.carrots, a.potatoes, a.fish, a.honey, a.meals, a.coins, a.house_lvl, a.harvested, world.withered,
-        world.field_size(),
-        world.field_goal()), 10., 120., 20., WHITE);
+    // stores as icons with their counts (seeds: carrot/potato seeds; field: size/goal)
+    {
+        use crate::sprites_life as l;
+        let items = [
+            (l::ICON_SEED, format!("{}/{}", a.seeds, a.potato_seeds)), (l::ICON_CARROT, a.carrots.to_string()), (l::ICON_POTATO, a.potatoes.to_string()),
+            (l::ICON_FISH, a.fish.to_string()), (l::ICON_HONEY, a.honey.to_string()), (l::ICON_MEAL, a.meals.to_string()),
+            (l::ICON_COIN, a.coins.to_string()), (l::ICON_HOUSE, a.house_lvl.to_string()), (l::ICON_BASKET, a.harvested.to_string()),
+            (l::ICON_ROT, world.withered.to_string()), (l::ICON_FIELD, format!("{}/{}", world.field_size(), world.field_goal())),
+        ];
+        let mut x = 10.;
+        for (i, text) in items {
+            icon(i, x, 106., 18.);
+            draw_text(&text, x + 22., 120., 20., WHITE);
+            x += 22. + measure_text(&text, None, 20, 1.0).width + 14.;
+        }
+    }
     let tools = match (a.hoe, a.axe) {
         (true, true) => "çapa, balta", (true, false) => "çapa", (false, true) => "balta", _ => "yok",
     };
@@ -148,7 +161,15 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32) {
             None => "Hedef: her şey tamam".to_string(),
         },
     };
-    draw_text(format!("Odun: {}{}  Taş: {}  Aletler: {}   {}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sönük!)" } else { "" }, a.stone, tools, goal), 10., 140., 20., if world.goal_ready() { GREEN } else { WHITE });
+    let col = if world.goal_ready() { GREEN } else { WHITE };
+    let wood = format!("{}{}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sönük!)" } else { "" });
+    icon(crate::sprites_life::ICON_WOOD, 10., 126., 18.);
+    let mut x = 32. + measure_text(&wood, None, 20, 1.0).width + 14.;
+    draw_text(&wood, 32., 140., 20., col);
+    icon(crate::sprites_life::ICON_STONE, x, 126., 18.);
+    draw_text(a.stone.to_string(), x + 22., 140., 20., col);
+    x += 22. + measure_text(a.stone.to_string(), None, 20, 1.0).width + 14.;
+    draw_text(format!("Aletler: {}   {}", tools, goal), x, 140., 20., col);
     draw_text(format!("Çiftçilik {}/{}  Odun {}/{}  Balık {}/{}  Tavuk: {}  Yumurta: {}  Bahçe: {}/{}  Ağaç: {}  Elma: {}  Yol: {}/{}  Karga: {}",
         level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, a.paved, PATH_LEN, world.crow_losses), 10., 160., 20., GOLD);
     // day clock: a strip that fills through the day, dark during the night hours

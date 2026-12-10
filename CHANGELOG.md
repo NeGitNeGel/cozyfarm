@@ -16,6 +16,12 @@ Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitH
   Ev her seviyede değişiyor (panjur, sundurma, çatı penceresi, taş kat). Değirmenin kanatları dönüyor, kışın çatılarda kar var.
 - Işık katmanı: gün boyunca renk değişiyor (şafakta mor ve turuncu, gece mavi); fener, çiftçinin lambası ve yanan pencereler
   karanlığı yumuşak ışık halkalarıyla aydınlatıyor.
+- Çiftçi yukarı yürürken arkadan görünüyor ve işin aletini elinde tutuyor: çapa, balta, kazma, olta, tohum kesesi,
+  sepet, çekiç, sulama kovası. Çalışırken aleti sallıyor.
+- Ekinler daha çok evreden geçiyor: tohum, filiz, fide, yapraklı, olgun; fazla bekleyen ekinin yaprakları sararıyor.
+- Yolun sonunda bir köy var: evler, kuyu, tabela. Köylüler gündüz yoldan pazara yürüyüp geri dönüyor.
+- Yaban hayatı: çayırda tavşanlar, orman kenarında otlayan geyikler, suda ördekler, gece tilki. Çiftçiden ve köpekten kaçıyorlar.
+- Üst paneldeki erzak sayıları artık küçük simgelerle gösteriliyor.
 - Kar kışın ilk gününde yavaş yavaş yağıp yerleşiyor, ilkbaharın ilk gününde eriyor; göl de onunla donup çözülüyor.
 
 ### Değişti

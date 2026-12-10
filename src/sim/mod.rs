@@ -417,7 +417,8 @@ pub struct World {
     last_day: u32,
     /// The world seed: the land's shape (saved, so a loaded farm keeps its looks).
     pub seed: u32,
-    /// Farmyard layout: 0 before the planned farmyard (moved on load), 1 the farmyard of `Building::site`.
+    /// Map layout version: 0 before the planned farmyard (moved on load), 1 the farmyard of `Building::site`,
+    /// 2 with the village at the end of the road (laid onto older maps on load).
     pub layout: u32,
     /// Bounding box (x0, y0, x1, y1) of every field tile ever tilled; crops only grow inside it.
     field_box: (usize, usize, usize, usize),
@@ -447,7 +448,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 1 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2 };
         w.say("Yeni bir hayata başladı. 3 tohum, 1 havuç.");
         w
     }
@@ -558,7 +559,7 @@ impl World {
         for b in &standing { self.set(b.old_site(), Tile::Grass); }
         for p in house_tiles() { self.set(p, Tile::Wall); }
         for b in standing { self.place(b); }
-        self.layout = 1;
+        self.layout = self.layout.max(1);
     }
 
     pub fn has(&self, b: Building) -> bool { self.tile(b.site().0, b.site().1) == b.tile() }
