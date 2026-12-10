@@ -181,6 +181,10 @@ pub fn house_tiles() -> impl Iterator<Item = (usize, usize)> {
     (0..2).flat_map(|j| (0..3).map(move |i| (HOUSE.0 - 1 + i, HOUSE.1 - j))).filter(|p| *p != HOUSE)
 }
 
+/// Most wild rocks, trees and flowers the home area holds (fresh land has about 30, 55-90 and 110). Rocks and
+/// flowers keep appearing until their cap, trees in spring; never more, so the farm does not fill up over the years.
+pub const WILD_CAP: [(Tile, usize); 3] = [(Tile::Rock, 40), (Tile::Tree, 95), (Tile::Flower, 140)];
+
 /// Tiles kept free for the farmyard (the house, every building's footprint, the decor spots): no field, no new trees.
 pub fn reserved(x: usize, y: usize) -> bool {
     if x + 9 < HOUSE.0 || x > HOUSE.0 + 13 || y + 4 < HOUSE.1 || y > HOUSE.1 + 4 { return false; }
@@ -691,10 +695,54 @@ impl World {
     /// A random tile of the home area (new flowers, trees and rocks appear near the farm, not across the world).
     fn random_tile(&mut self) -> (usize, usize) { (HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3) }
 
-    /// A random grass tile more than `min` tiles from the house, if the roll hits one.
+    /// A random grass tile more than `min` tiles from the house with open land all round it (no field, path,
+    /// building or other rock or tree next to it), if one of a few rolls hits one.
     fn random_wild_grass(&mut self, min: f32) -> Option<(usize, usize)> {
-        let (x, y) = self.random_tile();
-        (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min && !reserved(x, y)).then_some((x, y))
+        (0..3).find_map(|_| {
+            let (x, y) = self.random_tile();
+            (self.tile(x, y) == Tile::Grass && dist(HOUSE.0 as f32, HOUSE.1 as f32, (x, y)) > min && !reserved(x, y)
+                && self.open_around(x, y)).then_some((x, y))
+        })
+    }
+
+    /// True when every neighbour of (x, y) is plain grass or a flower: room for a new rock or tree.
+    fn open_around(&self, x: usize, y: usize) -> bool {
+        (0..9).filter(|&i| i != 4).all(|i| {
+            let (nx, ny) = ((x + i % 3).wrapping_sub(1), (y + i / 3).wrapping_sub(1));
+            nx < MAP_W && ny < MAP_H && matches!(self.tile(nx, ny), Tile::Grass | Tile::Flower)
+        })
+    }
+
+    /// Wild rocks, trees and flowers in the home area, in `WILD_CAP` order.
+    pub fn wild_counts(&self) -> [usize; 3] {
+        let mut n = [0; 3];
+        for y in HOME.1..HOME.1 + HOME.3 {
+            for x in HOME.0..HOME.0 + HOME.2 {
+                if let Some(k) = WILD_CAP.iter().position(|c| c.0 == self.tile(x, y)) { n[k] += 1; }
+            }
+        }
+        n
+    }
+
+    /// Dawn: wild things above their cap (an old save that piled them up) fade back, a quarter of the excess a
+    /// day, the crowded ones (next to the field, a path, a building or each other) first. Returns the counts after.
+    fn fade_wild(&mut self) -> [usize; 3] {
+        let mut counts = self.wild_counts();
+        for (k, &(kind, cap)) in WILD_CAP.iter().enumerate() {
+            let excess = counts[k].saturating_sub(cap);
+            if excess == 0 { continue; }
+            let home = (HOME.1..HOME.1 + HOME.3).flat_map(|y| (HOME.0..HOME.0 + HOME.2).map(move |x| (x, y)));
+            let (mut crowded, mut open): (Vec<_>, Vec<_>) =
+                home.filter(|&(x, y)| self.tile(x, y) == kind).partition(|&(x, y)| !self.open_around(x, y));
+            for _ in 0..excess.div_ceil(4) {
+                let list = if crowded.is_empty() { &mut open } else { &mut crowded };
+                let i = self.rand() as usize % list.len();
+                let p = list.swap_remove(i);
+                self.set(p, Tile::Grass);
+                counts[k] -= 1;
+            }
+        }
+        counts
     }
 
     /// Map indices of the field's bounding box, row by row (crops only ever grow inside it).
@@ -814,8 +862,10 @@ impl World {
             let lost = self.agent.potatoes / 40; // potatoes keep longer
             self.agent.potatoes -= lost;
         }
-        if self.season() == Season::Spring {
-            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Tree); }
+        // Wild land stays wild but never fills up: nothing new appears once a kind reaches its cap.
+        let mut wild = self.fade_wild();
+        if self.season() == Season::Spring && wild[1] < WILD_CAP[1].1 {
+            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Tree); wild[1] += 1; }
         }
         // Winter: the stove burns one log a day; a cold house makes sleep less restful.
         if self.season() == Season::Winter {
@@ -834,14 +884,16 @@ impl World {
         }
         // Rocks surface now and then, so stone never runs out for good.
         for _ in 0..2 {
-            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Rock); }
+            if wild[0] >= WILD_CAP[0].1 { break; }
+            if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Rock); wild[0] += 1; }
         }
         self.raid_crows();
         self.tend_chickens();
         let flowers = if self.season() == Season::Winter { 0 } else { 3 };
         for _ in 0..flowers {
+            if wild[2] >= WILD_CAP[2].1 { break; }
             let (x, y) = self.random_tile();
-            if self.tile(x, y) == Tile::Grass && !reserved(x, y) { self.set((x, y), Tile::Flower); }
+            if self.tile(x, y) == Tile::Grass && !reserved(x, y) { self.set((x, y), Tile::Flower); wild[2] += 1; }
         }
     }
 
