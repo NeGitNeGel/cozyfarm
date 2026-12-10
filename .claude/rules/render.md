@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/main.rs"
+  - "src/render/**"
   - "src/hud.rs"
   - "src/font.rs"
   - "src/art.rs"
@@ -13,7 +14,7 @@ paths:
 
 # Render notes
 - The farmer is drawn between his last two sim positions (`prev_pos`, `acc / SIM_STEP`); legs step on real time
-  (`walk_clock`); `Fishing` in main.rs times cast / wait / reel-in / catch in real seconds (`sprites_life::fishing_pose`).
+  (`walk_clock`); `Fishing` (render/fishing.rs) times cast / wait / reel-in / catch in real seconds (`sprites_life::fishing_pose`).
 - `terrain.rs`: regions, river, road; looks-only helpers `ground()` / `tree_kind()` for the renderer.
 - The map grows with updates: bump `MAP_W`/`MAP_H`; everything is placed relative to `HOUSE` (map centre) and the
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house and
@@ -25,13 +26,13 @@ paths:
   A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
 - `sprites_life.rs`: farmer from behind, tools, extra crop stages, wild animals, villagers, village houses, signpost,
-  HUD icons. Animals (`Critter`) and villagers are render-only state in main.rs, never in the sim.
+  HUD icons. Animals (`Critter`) and villagers are render-only state (render/critters.rs, villagers.rs), never in the sim.
 - `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide) plus the edge-tile atlas
   (autotiled borders of water, fields, paths, ice).
-- Lighting: `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured mesh
+- Lighting (render/light.rs): `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured mesh
   thinned around `Light`s (lantern, farmer's lamp, `lit_windows`). `snow_cover` fades winter art in/out.
 - Effects (render-only): `wind_now` drives sway/smoke/sails/rain; reflections pass after the ground; `Obj::Building`
-  shows construction; festival stalls/revellers/bunting in the village; camera tour (`tour_points`, key C).
+  shows construction; festival stalls/revellers/bunting in the village; camera tour (`tour_points` in render/camera.rs, key C).
   New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
 - HUD: `hud_open` (Up/Down or the arrow tab `hud_tab`) eases `hud_slide`; `draw_hud` takes the offset.
   Text goes through `draw_text`/`measure_text` in main.rs, which shadow macroquad's (pixel font at any size).
@@ -39,3 +40,5 @@ paths:
 - Visual review: `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py`, then
   `node tools/shots.js` saves 4 seasons x noon/dusk/night/rain, a storm and two phone sizes to
   `logs/shots/review/` and fails on any page error. Look at them before merging visual work.
+- The native binary is close to the CI size budget: moving big blocks of `main()` into functions grew it ~1.2 KB.
+  Check `stat -c %s target/release/cozyfarm` before and after a render refactor.
