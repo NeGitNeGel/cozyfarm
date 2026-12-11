@@ -1,6 +1,8 @@
 //! Cozy farm: a self-driven farmer lives on its own; the player only watches.
 //! All art lives in src/sprites.rs as text, no asset files.
 //! Controls: 1-4 set game speed (1x, 4x, 16x, 64x), P pauses; the HUD buttons do the same by click or tap.
+//! V (or the camera button by the panel tab) switches the camera between following the farmer and free:
+//! in free mode the arrows / WASD (shift: faster), a mouse drag or a finger pan it, two fingers pinch to zoom.
 
 mod art;
 mod font;
@@ -120,6 +122,7 @@ async fn main() {
     let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
     let mut tour = false; // C: the camera tours the land (at night it stays on the sleeping farm, where the life is)
     let tour_pts = tour_points(world.seed);
+    let mut camctl = CamCtl::default(); // V or the camera button: follow the farmer, or pan freely over the map
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
 
@@ -128,8 +131,10 @@ async fn main() {
             fullscreen = !fullscreen;
             set_fullscreen(fullscreen);
         }
-        if is_key_pressed(KeyCode::Up) { hud_open = false; }
-        if is_key_pressed(KeyCode::Down) { hud_open = true; }
+        // in free mode the arrows and WASD pan the camera; otherwise Up/Down slide the panel, S saves, D the diary
+        let pan_mode = camctl.free;
+        if !pan_mode && is_key_pressed(KeyCode::Up) { hud_open = false; }
+        if !pan_mode && is_key_pressed(KeyCode::Down) { hud_open = true; }
         if is_key_pressed(KeyCode::Escape) { break; }
         // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
         // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
@@ -141,6 +146,7 @@ async fn main() {
         // the map starts under the panel's visible part, on a whole pixel
         let hud_h = (HUD_H * ui * hud_slide).round();
         let tab = hud_tab(hud_h);
+        let cam_btn = cam_button(tab);
         let asking = feedback::available() && feedback::consent() == 0;
         if asking {
             // the consent card below takes this tap
@@ -148,6 +154,9 @@ async fn main() {
             welcome = false;
         } else if is_mouse_button_pressed(MouseButton::Left) && tab.contains(mouse_position().into()) {
             hud_open = !hud_open;
+        } else if is_mouse_button_pressed(MouseButton::Left) && cam_btn.contains(mouse_position().into()) {
+            camctl.toggle();
+            if camctl.free { tour = false; }
         } else if is_mouse_button_pressed(MouseButton::Left) && hud_open {
             let (mx, my) = mouse_position();
             match button_at(mx / ui, my / ui) {
@@ -171,8 +180,9 @@ async fn main() {
             if is_key_pressed(k) { speed = s; paused = false; }
         }
         if is_key_pressed(KeyCode::P) { paused = !paused; }
-        if is_key_pressed(KeyCode::C) { tour = !tour; }
-        if is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
+        if is_key_pressed(KeyCode::C) { tour = !tour; if tour { camctl.set_free(false); } }
+        if is_key_pressed(KeyCode::V) { camctl.toggle(); if camctl.free { tour = false; } }
+        if !pan_mode && is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
 
         if !paused {
             vt += (get_frame_time().min(0.1) * speed) as f64;
@@ -189,7 +199,7 @@ async fn main() {
         };
         if walking && !paused { walk_clock += get_frame_time().min(0.1); }
         // Autosave once per in-game day, and on demand with S.
-        if !guest && (world.day() != saved_day || is_key_pressed(KeyCode::S)) {
+        if !guest && (world.day() != saved_day || (!pan_mode && is_key_pressed(KeyCode::S))) {
             saved_day = world.day();
             platform::store_save(&world.save());
         }
@@ -201,10 +211,22 @@ async fn main() {
         let (view_w, view_h) = (screen_width(), screen_height() - hud_h);
         let (vis_w, vis_h) = ((view_w / ts) as usize + 1, (view_h / ts) as usize + 1);
         {
-            let touring = tour;
-            let (gx, gy) = if touring { tour_at(&tour_pts, get_time()) } else { (rx, ry) };
-            let k = 1.0 - (-get_frame_time() * if touring { 0.8 } else { 3.0 }).exp();
-            if (gx - cam.0).hypot(gy - cam.1) > 25.0 { cam = (gx, gy); } else { cam.0 += (gx - cam.0) * k; cam.1 += (gy - cam.1) * k; }
+            // a press may start a drag only on the map, not on the panel, its tab or the camera button,
+            // nor while the welcome or consent card waits for its tap
+            let at: Vec2 = mouse_position().into();
+            let p = pointer_now();
+            let start = p.map_or(at, |p| p.pos);
+            let can_grab = !asking && !welcome && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start);
+            let was_free = camctl.free;
+            let keys = if camctl.free { pan_keys() } else { (0.0, 0.0) };
+            let fast = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            let pinch = camctl.input(&mut cam, &CamInput { pointer: p, can_grab, keys, fast, dt: get_frame_time(), ts, view: (view_w / ts, view_h / ts) });
+            if pinch != 0 { zoom = (zoom + pinch).clamp(1 - auto, 8 - auto); }
+            if camctl.free && !was_free { tour = false; }
+            if !camctl.free {
+                let (gx, gy) = if tour { tour_at(&tour_pts, get_time()) } else { (rx, ry) };
+                camctl.follow(&mut cam, (gx, gy), if tour { 0.8 } else { 3.0 }, get_frame_time());
+            }
         }
         let cam_x = (cam.0 * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
         let cam_y = (cam.1 * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
@@ -1502,6 +1524,7 @@ async fn main() {
         };
         if hud_slide > 0.0 { draw_hud(&world, speed, paused, active, ui, HUD_H * (1.0 - hud_slide), &icon); }
         draw_hud_tab(tab, hud_open);
+        draw_cam_button(cam_btn, camctl.free);
         // a banner fades in and out over the world at the start of every day
         if banner.0 != world.day() { banner = (world.day(), get_time()); }
         let shown = (get_time() - banner.1) as f32;
@@ -1644,6 +1667,70 @@ mod tests {
         assert!(button_rect(BUTTONS.len() - 1).right() < 640.0, "the buttons end before the coin bar");
         assert_eq!(BUTTONS[7], "Feedback");
         assert!(platform::FEEDBACK_FORM.starts_with("https://docs.google.com/forms/") && platform::FEEDBACK_FORM.ends_with("/viewform"));
+    }
+
+    /// Free camera: a tap is not a drag, a drag switches to free mode and the map sticks to the pointer, keys pan
+    /// only in free mode, the view never leaves the map, a pinch steps the zoom, and follow glides back.
+    #[test]
+    fn free_camera_drags_pans_pinches_and_glides_back() {
+        let (ts, view, dt) = (32.0, (40.0, 22.0), 1.0 / 60.0);
+        let at = |x: f32, y: f32, fingers: usize, spread: Option<f32>| Some(Pointer { pos: vec2(x, y), fingers, spread });
+        let inp = |pointer: Option<Pointer>, can_grab: bool, keys: (f32, f32), fast: bool| CamInput { pointer, can_grab, keys, fast, dt, ts, view };
+        let mut c = CamCtl::default();
+        let mut cam = (80.0, 48.0);
+        // keys do nothing while following
+        c.input(&mut cam, &inp(None, true, (1.0, 0.0), false));
+        assert_eq!(cam, (80.0, 48.0));
+        // a tap that wobbles a few pixels stays a tap
+        c.input(&mut cam, &inp(at(500.0, 400.0, 1, None), true, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(at(503.0, 402.0, 1, None), true, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(None, true, (0.0, 0.0), false));
+        assert!(!c.free && cam == (80.0, 48.0));
+        // a press on the panel never drags
+        c.input(&mut cam, &inp(at(500.0, 10.0, 1, None), false, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(at(700.0, 10.0, 1, None), false, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(None, false, (0.0, 0.0), false));
+        assert!(!c.free);
+        // a drag 64 px right moves the view 2 tiles left and turns free mode on
+        c.input(&mut cam, &inp(at(500.0, 400.0, 1, None), true, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(at(510.0, 400.0, 1, None), true, (0.0, 0.0), false));
+        c.input(&mut cam, &inp(at(564.0, 400.0, 1, None), true, (0.0, 0.0), false));
+        assert!(c.free);
+        assert!((cam.0 - 78.0).abs() < 1e-3 && cam.1 == 48.0, "{cam:?}");
+        // after letting go the fling glides on a little and stops
+        c.input(&mut cam, &inp(None, true, (0.0, 0.0), false));
+        let x = cam.0;
+        for _ in 0..300 { c.input(&mut cam, &inp(None, true, (0.0, 0.0), false)); }
+        assert!(cam.0 < x && cam.0 > x - 20.0, "{x} {cam:?}");
+        // keys pan in free mode, and the whole map is reachable but no further
+        for _ in 0..600 { c.input(&mut cam, &inp(None, true, (1.0, 1.0), true)); }
+        assert_eq!(cam, (MAP_W as f32 - view.0 / 2.0, MAP_H as f32 - view.1 / 2.0));
+        for _ in 0..900 { c.input(&mut cam, &inp(None, true, (-1.0, -1.0), false)); }
+        assert_eq!(cam, (view.0 / 2.0, view.1 / 2.0));
+        // two fingers spreading step the zoom in, closing step it out; the middle not moving keeps the view
+        let before = cam;
+        let mut z = 0;
+        z += c.input(&mut cam, &inp(at(400.0, 400.0, 2, Some(100.0)), true, (0.0, 0.0), false));
+        z += c.input(&mut cam, &inp(at(400.0, 400.0, 2, Some(130.0)), true, (0.0, 0.0), false));
+        assert_eq!(z, 1);
+        z += c.input(&mut cam, &inp(at(400.0, 400.0, 2, Some(80.0)), true, (0.0, 0.0), false));
+        assert_eq!(z, 0, "one step back out");
+        // lifting one finger re-anchors: no jump
+        c.input(&mut cam, &inp(at(450.0, 400.0, 1, None), true, (0.0, 0.0), false));
+        assert_eq!(cam, before);
+        c.input(&mut cam, &inp(None, true, (0.0, 0.0), false));
+        // back to follow: glides back to a far farmer instead of cutting, and gets there
+        c.toggle();
+        assert!(!c.free);
+        let goal = (100.0, 50.0);
+        c.follow(&mut cam, goal, 3.0, dt);
+        assert!((goal.0 - cam.0).hypot(goal.1 - cam.1) > 25.0, "cut instead of glide");
+        for _ in 0..240 { c.follow(&mut cam, goal, 3.0, dt); }
+        assert!((goal.0 - cam.0).hypot(goal.1 - cam.1) < 0.5);
+        // while following, a far jump of the farmer (a load, a faint) still cuts
+        c.follow(&mut cam, (10.0, 10.0), 3.0, dt);
+        assert_eq!(cam, (10.0, 10.0));
+        assert!(sim::drawable(cam_label(true)) && sim::drawable(cam_label(false)));
     }
 
     /// Every tile kind has a minimap colour that is opaque.

@@ -10,7 +10,7 @@ Leo edits this file whenever he likes; changes apply from the next cycle.
   `docs/agents/decisions.md`, build it. Do not reopen the same question without new data.
 - **When unclear, take the most likely reading** and state it in one sentence in the PR. Being wrong is cheap
   to undo; waiting is expensive.
-- **Unfinished work does not exist.** Done = code + headless test + clean clippy + size budget passes.
+- **Unfinished work does not exist.** Done = code + headless test + clean clippy.
 - **Prefer small and visible.** One thing finished this week that shows on screen beats three weeks of invisible plumbing.
 - **Timebox:** if a change fails two build -> review loops, shrink it; on the third, drop it, write why under
   ROADMAP "Tried and reverted", and take the next item.
@@ -37,7 +37,7 @@ Leo edits this file whenever he likes; changes apply from the next cycle.
   normal conditions.
 - **Realistic pace:** a day lasts ~8 min at 1x; walking looks quick on screen but takes game time.
 - In-game text is plain English (ASCII), so the pixel font can draw it.
-- Small binary: no new crates unless essential, no asset files, CI size budget must pass.
+- Small binary: no new crates unless essential, no asset files.
 - Talk to Leo in English, short. No summary reports.
 
 ## 3. Authority

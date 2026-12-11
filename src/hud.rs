@@ -122,7 +122,7 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "PAUSED".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Year {}  Day {}  {:02}:{:02}  {} ({})  {}   Speed: {}   Keys: 1-4 P S D F C Arrows +/- Esc",
+    draw_text(format!("Year {}  Day {}  {:02}:{:02}  {} ({})  {}   Speed: {}   Keys: 1-4 P S D F C V Arrows +/- Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("HEAT WAVE", ORANGE)) } else if world.festival_today() { Some(("HARVEST FESTIVAL", GOLD)) } else if world.fishing_festival_today() { Some(("FISHING CONTEST", SKYBLUE)) } else if world.flower_festival_today() { Some(("FLOWER FESTIVAL", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("TRAVELING TRADER", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
