@@ -10,6 +10,7 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - Cozy 16x16 pixel art, one shared palette. The map grows roughly weekly (Leo, 2026-12-10).
 
 ## Open
+- [ ] Weekly map update (recurring, `weekly-cycle` skill): grow the map or add a place/thing each week
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo

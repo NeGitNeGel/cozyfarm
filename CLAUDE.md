@@ -16,6 +16,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   `web/`: web shell. `tools/`: analyzer, web server, screenshots.
 - `ROADMAP.md`: open work only. Finished items live in `docs/roadmap-archive.md` (read it only when you need history).
 - Detail for render and telemetry work loads from `.claude/rules/` when you open those files.
+- Autonomous agents: `docs/agents/decision-guide.md` (how to decide, Leo's standing decisions, what needs Leo),
+  `docs/agents/decisions.md` (log), `.claude/agents/` (researcher, decider, builder, reviewer), skill `weekly-cycle`.
 
 ## Rules
 - Keep the binary small: no new crates unless essential; no image/audio asset files.
