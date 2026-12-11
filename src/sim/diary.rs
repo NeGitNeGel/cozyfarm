@@ -32,7 +32,7 @@ impl World {
         let harvested = a.harvested.saturating_sub(h0);
         let rotted = self.withered.saturating_sub(w0);
         let gathered = (a.wood + a.stone) as i64 - (wood0 + stone0) as i64;
-        let mut parts = vec![format!("Day {} ({}, {}):", self.last_day, season_of(self.last_day).label(), self.weather.label().to_lowercase())];
+        let mut parts = vec![format!("Day {} ({}, {}):", self.last_day, season_of(self.last_day).label(), self.weather.label().to_ascii_lowercase())];
         parts.push(match harvested {
             0 => "Didn't manage to harvest anything today.".into(),
             1..=9 => format!("Gathered {harvested} crops."),
@@ -59,7 +59,7 @@ impl World {
         }
         // what most of the waking day went to
         if let Some((i, t)) = self.act_time.iter().enumerate().filter(|(i, _)| ALL_ACTS[*i] != Act::Sleep).max_by(|x, y| x.1.total_cmp(y.1)) {
-            if *t > DAY as f32 * 0.15 { parts.push(format!("Most of my day went to \"{}\".", ALL_ACTS[i].label().to_lowercase())); }
+            if *t > DAY as f32 * 0.15 { parts.push(format!("Most of my day went to \"{}\".", ALL_ACTS[i].label().to_ascii_lowercase())); }
         }
         let mood = if a.food < 30.0 { "I'm so hungry." }
             else if self.weather == Weather::Storm { "The storm scared me." }
