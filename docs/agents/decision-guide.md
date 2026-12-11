@@ -36,7 +36,7 @@ Leo edits this file whenever he likes; changes apply from the next cycle.
 - **Energy:** meals and fishing give energy; no daytime naps (only below 15 energy). The farmer never faints in
   normal conditions.
 - **Realistic pace:** a day lasts ~8 min at 1x; walking looks quick on screen but takes game time.
-- In-game text is proper Turkish (ç ğ ı ö ş ü), only letters the pixel font has.
+- In-game text is plain English (ASCII), so the pixel font can draw it.
 - Small binary: no new crates unless essential, no asset files, CI size budget must pass.
 - Talk to Leo in English, short. No summary reports.
 

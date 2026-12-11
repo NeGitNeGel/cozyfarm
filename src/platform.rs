@@ -66,7 +66,7 @@ mod imp {
 
 pub use imp::{clear_save, load_save, open_url, param, store_save, FILES};
 
-/// The feedback form that the HUD's "Geri bildirim" button opens (web: a new tab, desktop: the browser).
+/// The feedback form that the HUD's "Feedback" button opens (web: a new tab, desktop: the browser).
 pub const FEEDBACK_FORM: &str = "https://docs.google.com/forms/d/e/1FAIpQLSeMD1qrSLgFnoo05NSONa1uw7hRT9DUvqeTEUw8vhu6_jvhDw/viewform";
 
 /// Start-up options: a fresh world from a given seed, jumped ahead to a day and time of day.

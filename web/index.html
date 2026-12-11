@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cozy Farm - kendi kendine yasayan ciftlik</title>
-<meta name="description" content="Kucuk bir piksel ciftlik: yapay zeka ciftci kendi kendine eker, balik tutar, evini buyutur. Sen sadece izle.">
+<title>Cozy Farm - a farm that runs itself</title>
+<meta name="description" content="A small pixel farm: an AI farmer plants, fishes and grows their house all on their own. You just watch.">
 <meta property="og:title" content="Cozy Farm">
-<meta property="og:description" content="Kendi kendine yasayan bir ciftci. Sen sadece izle.">
+<meta property="og:description" content="A farmer who lives on their own. You just watch.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#1d2b1f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231d2b1f'/%3E%3Crect x='3' y='7' width='10' height='7' fill='%23c8a064'/%3E%3Cpath d='M2 7h12L8 2z' fill='%23b04030'/%3E%3Crect x='7' y='10' width='2' height='4' fill='%23603820'/%3E%3C/svg%3E">
@@ -18,7 +18,7 @@
 </head>
 <body>
 <canvas id="glcanvas" tabindex="1"></canvas>
-<div id="note">Cozy Farm · çiftçi kendi kendine oynar, sen izle</div>
+<div id="note">Cozy Farm · the farmer plays on their own, you watch</div>
 <script src="mq_js_bundle.js"></script>
 <script>
 // Optional anonymous feedback. Fill in FORM_URL and ENTRY (Google Form formResponse URL and the
@@ -60,7 +60,7 @@ miniquad_add_plugin({
         else if (!on && fsElement()) call(document.exitFullscreen || document.webkitExitFullscreen, document);
       } catch (e) {}
     };
-    // The HUD's "Geri bildirim" button: open the feedback form in a new tab (the click's user activation allows it).
+    // The HUD's "Feedback" button: open the feedback form in a new tab (the click's user activation allows it).
     importObject.env.cozy_open_url = (ptr, len) => { try { window.open(UTF8ToString(ptr, len), "_blank", "noopener"); } catch (e) {} };
     importObject.env.cozy_fb_send = (ptr, len) => {
       if (!FEEDBACK.FORM_URL || localStorage.getItem("cozy_consent") !== "1") return;

@@ -27,8 +27,9 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   `WORK_PACE` on every job time. Render animations use main.rs's own clock `vt`, not `world.time`.
 - Random events and wandering stay in `HOME` (the old 48x28 area). Wild rocks/trees/flowers there stop at
   `WILD_CAP` (mod.rs); any new spawner needs a cap too (`fade_wild` trims excess).
-- HUD text is proper Turkish in the pixel font `sprites::FONT` (printable ASCII + ç ğ ı ö ş ü Ç Ğ İ Ö Ş Ü; anything
-  else shows `?`, test `hud_text_uses_only_letters_the_pixel_font_has`). Lower-case with `sim::lower_tr`.
+- All game text is plain English (ASCII), drawn in the pixel font `sprites::FONT` (printable ASCII; it also keeps
+  ç ğ ı ö ş ü Ç Ğ İ Ö Ş Ü so Turkish lines in old saves still draw; anything else shows `?`, test
+  `hud_text_uses_only_letters_the_pixel_font_has`).
 - `.cargo/config.toml` and `linklibs/` are Windows-GNU link fixes; do not remove.
 
 ## Working within a token budget

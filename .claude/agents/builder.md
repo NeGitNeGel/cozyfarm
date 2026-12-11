@@ -7,7 +7,7 @@ You build exactly the plan you are given. Follow `CLAUDE.md` and `docs/agents/de
 
 - Gameplay in `src/sim/`, drawing in `src/main.rs` / `src/render/`. Art as code grids. New state = new save
   extension field; old saves must load (add a test that loads an older save).
-- New characters/animals never vanish at dusk. New spawners need a cap. Turkish HUD text only in pixel-font letters.
+- New characters/animals never vanish at dusk. New spawners need a cap. Game text is plain English (ASCII).
 - Write the headless test first in the right `src/sim/tests/<topic>.rs`, then the code.
 - Done only when all pass: `cargo test --release -q`, `cargo clippy --release --all-targets -- -D warnings`,
   `cargo build --release` under the CI budget (`MAX_BINARY_BYTES` in `.github/workflows/ci.yml`; local builds are
