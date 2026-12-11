@@ -698,8 +698,8 @@ async fn main() {
                     }
                     if kind == 3 {
                         let size = 6.0 * scale;
-                        let tw = measure_text("Köy", None, size as u16, 1.0).width;
-                        draw_text("Köy", px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
+                        let tw = measure_text("Village", None, size as u16, 1.0).width;
+                        draw_text("Village", px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
                     }
                 }
                 Obj::Villager(i) => {
@@ -1487,7 +1487,7 @@ async fn main() {
         }
 
         // intent bubble
-        let intent = a.task.map(|t| t.act.label()).unwrap_or("Düşünüyor");
+        let intent = a.task.map(|t| t.act.label()).unwrap_or("Thinking");
         let label = if sleeping_inside { "Zzz..." } else { intent };
         let (bx, by) = if sleeping_inside {
             ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h + 8. - cam_y)
@@ -1507,7 +1507,7 @@ async fn main() {
         let shown = (get_time() - banner.1) as f32;
         if shown < 3.0 && speed <= 4.0 {
             let alpha = (shown.min(3.0 - shown) * 2.0).clamp(0.0, 1.0);
-            let text = format!("Yıl {}  Gün {} - {}", world.year(), world.day(), world.season().label());
+            let text = format!("Year {}  Day {} - {}", world.year(), world.day(), world.season().label());
             let size = if screen_width() >= 768.0 { 48.0 } else { 24.0 }; // only pre-warmed font sizes
             let dims = measure_text(&text, None, size as u16, 1.0);
             let (bx, by) = ((screen_width() - dims.width) / 2.0, hud_h + (screen_height() - hud_h) * 0.3);
@@ -1527,10 +1527,10 @@ async fn main() {
             let (x, y, w, h) = (40., hud_h + 20., screen_width() - 80., screen_height() - hud_h - 40.);
             draw_rectangle(x, y, w, h, Color::from_rgba(245, 232, 200, 240));
             draw_rectangle_lines(x, y, w, h, 3., Color::from_rgba(120, 80, 50, 255));
-            draw_text("Çiftçinin Günlüğü", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
+            draw_text("The Farmer's Diary", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
             let lines = ((h - 60.) / 22.) as usize;
             let start = world.diary.len().saturating_sub(lines);
-            if world.diary.is_empty() { draw_text("Henüz bir şey yazmadı. İlk günün sonunu bekle.", x + 16., y + 64., 18., DARKGRAY); }
+            if world.diary.is_empty() { draw_text("Nothing written yet. Wait for the end of the first day.", x + 16., y + 64., 18., DARKGRAY); }
             for (i, d) in world.diary[start..].iter().enumerate() {
                 draw_text(d, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
             }
@@ -1559,21 +1559,21 @@ async fn main() {
         if feedback::available() && feedback::consent() == 0 {
             draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.75));
             let (cx, cy) = (screen_width() / 2., screen_height() / 2.);
-            for (i, l) in ["Geliştirmeye yardım etmek ister misin?", "Her oyun günü sonunda anonim bir sayı satırı gönderilir", "(zaman dağılımı, tokluk, bayılma). Kişisel veri yok.", "", "[E] Evet, gönder      [H] Hayır"].iter().enumerate() {
+            for (i, l) in ["Would you like to help improve the game?", "At the end of each game day, one anonymous row of numbers is sent", "(time use, food, fainting). No personal data.", "", "[Y] Yes, send      [N] No"].iter().enumerate() {
                 let w = measure_text(l, None, 28, 1.0).width;
                 draw_text(l, cx - w / 2., cy - 60. + i as f32 * 34., 28., WHITE);
             }
             // a tap on the left half means yes, on the right half no
             let tap = is_mouse_button_pressed(MouseButton::Left).then(|| mouse_position().0 < cx);
-            if is_key_pressed(KeyCode::E) || tap == Some(true) { feedback::set_consent(1); }
-            if is_key_pressed(KeyCode::H) || tap == Some(false) { feedback::set_consent(2); }
+            if is_key_pressed(KeyCode::Y) || tap == Some(true) { feedback::set_consent(1); }
+            if is_key_pressed(KeyCode::N) || tap == Some(false) { feedback::set_consent(2); }
         } else if welcome {
             draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.7));
             let size = if screen_width() >= 900. { 28. } else { 16. };
-            let lines = ["Cozy Farm", "", "Bu çiftçi kendi kendine yaşar: eker, balık tutar, ev yapar.",
-                "Sen sadece izle. Üst paneldeki puanlar neden o işi seçtiğini gösterir.", "",
-                "1x-64x: hız    Durdur    Günlük: çiftçinin günlüğü", "Çiftlik her gün kendiliğinden kaydedilir.", "",
-                "Başlamak için dokun ya da bir tuşa bas"];
+            let lines = ["Cozy Farm", "", "This farmer runs their own life: farming, fishing, building.",
+                "You just watch. The scores in the top panel show why each job was chosen.", "",
+                "1x-64x: speed    Pause    Diary: the farmer's diary", "The farm saves itself every day.", "",
+                "Tap or press any key to start"];
             for (i, l) in lines.iter().enumerate() {
                 let s = if i == 0 { size + 20. } else { size };
                 let w = measure_text(l, None, s as u16, 1.0).width;
@@ -1642,7 +1642,7 @@ mod tests {
             if i > 0 { assert!(button_rect(i - 1).right() < r.x, "buttons {} and {i} overlap", i - 1); }
         }
         assert!(button_rect(BUTTONS.len() - 1).right() < 640.0, "the buttons end before the coin bar");
-        assert_eq!(BUTTONS[7], "Geri bildirim");
+        assert_eq!(BUTTONS[7], "Feedback");
         assert!(platform::FEEDBACK_FORM.starts_with("https://docs.google.com/forms/") && platform::FEEDBACK_FORM.ends_with("/viewform"));
     }
 

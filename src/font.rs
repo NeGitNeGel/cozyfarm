@@ -1,5 +1,5 @@
 //! The HUD's pixel font (glyphs in sprites.rs). `draw_text` and `measure_text` here replace
-//! macroquad's: they have the Turkish letters, and one small texture never grows
+//! macroquad's: they also have the Turkish letters (old saves), and one small texture never grows
 //! (WebGL lost a growing font atlas).
 
 use crate::sprites::{FONT, FONT_BASE, FONT_H, FONT_W};

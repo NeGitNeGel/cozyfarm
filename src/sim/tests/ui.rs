@@ -6,8 +6,8 @@ use super::*;
 fn the_diary_tells_the_days_events_and_a_year_ends_with_a_summary() {
     let mut w = World::new(7);
     run_days(&mut w, 29.5);
-    assert!(w.diary.iter().any(|d| d.contains("Günümün çoğu")), "what the day went to");
-    assert!(w.diary.iter().any(|d| d.starts_with("Yıl 1 bitti:")), "year summary in the diary");
+    assert!(w.diary.iter().any(|d| d.contains("Most of my day")), "what the day went to");
+    assert!(w.diary.iter().any(|d| d.starts_with("Year 1 is over:")), "year summary in the diary");
     for d in &w.diary { assert!(drawable(d), "{d}"); }
 }
 
@@ -29,21 +29,15 @@ fn year_counts_four_seasons_and_labels_are_unique() {
 }
 
 #[test]
-fn turkish_lower_case() {
-    assert_eq!(lower_tr("İnşa ediyor"), "inşa ediyor");
-    assert_eq!(lower_tr("IŞIK Güneşli"), "ışık güneşli");
-}
-
-#[test]
 fn hud_text_uses_only_letters_the_pixel_font_has() {
-    // The HUD font (sprites::FONT) has printable ASCII plus the Turkish letters, nothing more.
+    // The HUD font (sprites::FONT) has printable ASCII plus ç ğ ı ö ş ü, nothing more.
     for a in ALL_ACTS { assert!(drawable(a.label()), "{a:?}"); }
     for b in ALL_BUILDINGS { assert!(drawable(b.label()), "{b:?}"); }
     for w in [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow] { assert!(drawable(w.label())); }
     let mut w = World::new(5);
     run_days(&mut w, 60.0);
     for line in w.log.iter().chain(w.diary.iter()).chain(w.new_events.iter()) { assert!(drawable(line), "{line}"); }
-    assert!(w.diary.iter().any(|d| d.contains('ü')), "the diary writes proper Turkish");
+    assert!(w.log.iter().chain(w.diary.iter()).all(|l| l.is_ascii()), "game text is plain English");
     assert!(!w.diary.is_empty());
 }
 
@@ -53,7 +47,7 @@ fn writes_a_diary_entry_each_day() {
     run_days(&mut w, 3.0);
     for d in &w.diary { println!("{d}"); }
     assert!(w.diary.len() >= 2, "one entry per finished day");
-    assert!(w.diary.iter().all(|d| d.starts_with("Gün ") && drawable(d)), "only letters the HUD font has");
+    assert!(w.diary.iter().all(|d| d.starts_with("Day ") && drawable(d)), "only letters the HUD font has");
 }
 
 #[test]
@@ -148,10 +142,10 @@ fn season_countdown_counts_down_to_one() {
 
 #[test]
 fn next_festival_counts_to_the_following_one() {
-    assert_eq!(next_festival(1), ("Çiçek", SEASON_DAYS - 1));
-    assert_eq!(next_festival(SEASON_DAYS), ("Balık", SEASON_DAYS));
-    assert_eq!(next_festival(3 * SEASON_DAYS), ("Çiçek", 2 * SEASON_DAYS));
-    assert_eq!(next_festival(4 * SEASON_DAYS), ("Çiçek", SEASON_DAYS));
+    assert_eq!(next_festival(1), ("Flower", SEASON_DAYS - 1));
+    assert_eq!(next_festival(SEASON_DAYS), ("Fishing", SEASON_DAYS));
+    assert_eq!(next_festival(3 * SEASON_DAYS), ("Flower", 2 * SEASON_DAYS));
+    assert_eq!(next_festival(4 * SEASON_DAYS), ("Flower", SEASON_DAYS));
     for d in 1..200 {
         let (_, n) = next_festival(d);
         assert!((1..=4 * SEASON_DAYS).contains(&n));

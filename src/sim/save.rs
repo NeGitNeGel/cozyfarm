@@ -192,7 +192,7 @@ impl World {
             - (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();
         w.refit_field_box();
         let day = w.day();
-        w.say(&format!("Kayıt yüklendi. Gün {day}'den devam ediyor."));
+        w.say(&format!("Save loaded. Continuing from day {day}."));
         // saves from before the big lake: flood the lake area wherever nothing was built
         for y in POND.1..POND.1 + POND.3 { for x in POND.0..POND.0 + POND.2 {
             if matches!(w.map[y * MAP_W + x], Tile::Grass | Tile::Flower | Tile::Tree | Tile::Rock) { w.map[y * MAP_W + x] = Tile::Pond; }

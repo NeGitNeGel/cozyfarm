@@ -12,12 +12,12 @@ impl World {
         self.agent.eggs = (self.agent.eggs + fed).min(12); // eggs don't keep
         if fed == self.chickens && self.chickens < MAX_CHICKENS && self.day().is_multiple_of(3) {
             self.chickens += 1;
-            self.say("Bir civciv doğdu!");
+            self.say("A chick hatched!");
         }
         if !self.has(Building::Fence) && self.rand().is_multiple_of(5) {
             self.chickens -= 1;
             self.agent.memory.fox_lessons += 1;
-            self.say("Gece bir tilki tavuk kaptı! Çit yapmayı aklına yazdı.");
+            self.say("A fox took a chicken in the night! Made a note to build a fence.");
         }
     }
 
@@ -29,8 +29,8 @@ impl World {
         *xp += 1.0;
         let after = level(*xp);
         if after > before {
-            let name = match skill { Skill::Farming => "Çiftçilik", Skill::Wood => "Odunculuk", Skill::Fishing => "Balıkçılık" };
-            self.say(&format!("{name} seviyesi {after} oldu!"));
+            let name = match skill { Skill::Farming => "Farming", Skill::Wood => "Woodcutting", Skill::Fishing => "Fishing" };
+            self.say(&format!("{name} reached level {after}!"));
         }
     }
 
@@ -112,13 +112,13 @@ impl World {
                 }
                 a.harvested += 1;
                 let n = a.harvested;
-                if first_potato { self.say("İlk patatesini hasat etti!"); }
+                if first_potato { self.say("Harvested the first potato!"); }
                 if kind == CropKind::Pumpkin && self.pumpkins_in_field() == 0 {
                     let n = self.agent.pumpkins;
-                    self.say(&format!("Balkabağı hasadı bitti, kilerde {n} balkabağı var."));
+                    self.say(&format!("Pumpkin harvest done: {n} pumpkins in the pantry."));
                 }
-                if n == 1 { self.say("İlk havucunu hasat etti!"); }
-                else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("{n}. hasat!")); }
+                if n == 1 { self.say("Harvested the first carrot!"); }
+                else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("Harvest number {n}!")); }
             }
             Act::Plant if t == Tile::Soil && in_field2(task.target.0, task.target.1) => {
                 if self.season() == Season::Summer && self.agent.pumpkin_seeds > 0 && self.pumpkins_in_field() < PUMPKIN_PLOTS {
@@ -144,7 +144,7 @@ impl World {
             Act::Till if t == Tile::Grass || (t == Tile::Flower && in_field2(task.target.0, task.target.1)) => {
                 self.set(task.target, Tile::Soil);
                 let field = self.field_size();
-                if field.is_multiple_of(5) { self.say(&format!("Tarlayı {field} kareye büyüttü.")); }
+                if field.is_multiple_of(5) { self.say(&format!("Grew the field to {field} tiles.")); }
             }
             Act::Forage if t == Tile::Flower => {
                 self.set(task.target, Tile::Grass);
@@ -154,7 +154,7 @@ impl World {
                 }
                 // Wild flowers sometimes hide a potato seed.
                 if self.rand().is_multiple_of(4) {
-                    if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Yabani bir patates tohumu buldu!"); }
+                    if self.agent.potato_seeds == 0 && self.agent.potatoes == 0 { self.say("Found a wild potato seed!"); }
                     self.agent.potato_seeds += 1;
                 } else {
                     self.agent.seeds += 1;
@@ -177,7 +177,7 @@ impl World {
                 if level(self.agent.fish_xp) >= GOLDEN_FISH_LEVEL && self.rand().is_multiple_of(20) {
                     self.agent.coins += GOLDEN_FISH_COINS;
                     self.agent.golden += 1;
-                    self.say("Altın bir balık yakaladı!");
+                    self.say("Caught a golden fish!");
                 }
             }
             Act::Sell => {
@@ -187,7 +187,7 @@ impl World {
                     match o.kind { CropKind::Carrot => a.carrots -= o.qty, CropKind::Potato => a.potatoes -= o.qty, CropKind::Wheat => a.wheat -= o.qty, CropKind::Pumpkin => a.pumpkins -= o.qty }
                     a.coins += o.reward;
                     a.orders_done += 1;
-                    self.say(&format!("Köy siparişini teslim etti: {} altın.", o.reward));
+                    self.say(&format!("Delivered the village order: {} coins.", o.reward));
                 }
                 let (c, p, e, f, h, ap, m) = self.surplus();
                 let fl = self.agent.flour.saturating_sub(FLOUR_KEEP);
@@ -198,20 +198,20 @@ impl World {
                 let a = &mut self.agent;
                 a.carrots -= c; a.potatoes -= p; a.eggs -= e; a.fish -= f; a.honey = 0; a.apples -= ap; a.meals -= m; a.flour -= fl; a.pumpkins -= pk; a.crafts = 0;
                 a.coins += earned;
-                if earned >= 10 { self.say(&format!("Pazarda {earned} altın kazandı.")); }
+                if earned >= 10 { self.say(&format!("Earned {earned} coins at the market.")); }
             }
             Act::Upgrade if self.can_upgrade() && self.agent.upgrades() >= MAX_UPGRADES => {
                 self.agent.coins -= DONATION;
                 self.agent.donations += 1;
-                self.say(&format!("Köy meydanına {DONATION} altın bağışladı. Köylüler çok mutlu."));
+                self.say(&format!("Donated {DONATION} coins to the village square. The villagers are delighted."));
             }
             Act::Upgrade if self.can_upgrade() => {
                 let c = self.upgrade_goal().unwrap();
                 let a = &mut self.agent;
                 a.coins -= c.0; a.wood -= c.1; a.stone -= c.2;
                 if a.house_lvl < MAX_HOUSE { a.house_lvl += 1; } else if !a.steel { a.steel = true; } else if !a.flag { a.flag = true; } else if !a.vane { a.vane = true; } else { a.decor += 1; }
-                let msg = ["Evi genişletti. Mutfakta artık yemek pişirebilir.", "Eve güzel bir sundurma ekledi.", "Evi tamamladı. Artık çok rahat uyuyor.", "Çelik çapa ve balta yaptı. İşler çok hızlı.", "Eve bir bayrak dikti. Köy ona hayran.", "Çatıya bir yelkovan taktı. Rüzgarın yönünü biliyor.",
-                    "Kapının önüne bir bank koydu. Akşamları oturuyor.", "Bir kuş evi astı. Serçeler taşındı.", "Bahçeye bir çeşme yaptı. Su sesi çok huzurlu.", "Çiftliğin ortasına bir heykel dikti. Çiftlik tamam!"][a.upgrades() as usize - 1];
+                let msg = ["Extended the house. The kitchen can cook meals now.", "Added a cozy porch to the house.", "Finished the house. Sleeps soundly now.", "Made a steel hoe and axe. Work goes much faster.", "Raised a flag over the house. The village admires it.", "Fixed a weather vane to the roof. Now knows which way the wind blows.",
+                    "Put a bench by the door. Sits there in the evenings.", "Hung a birdhouse. Sparrows moved in.", "Made a fountain in the garden. The sound of water is so calming.", "Put up a statue in the middle of the farm. The farm is complete!"][a.upgrades() as usize - 1];
                 self.say(msg);
             }
             Act::Garden if t == Tile::Grass && (0..PATH_LEN).any(|i| path_site(i) == task.target) && self.agent.stone >= 1 => {
@@ -223,7 +223,7 @@ impl World {
                 self.agent.wood -= 1;
                 self.agent.beds += 1;
                 self.set(task.target, Tile::Garden);
-                if self.agent.beds == MAX_BEDS { self.say("Bahçe tamamlandı. Her yer çiçek içinde."); }
+                if self.agent.beds == MAX_BEDS { self.say("The garden is finished. Flowers everywhere."); }
             }
             Act::Orchard if t == Tile::Grass && self.agent.wood >= 2 => {
                 self.agent.wood -= 2;
@@ -251,16 +251,16 @@ impl World {
                 let a = &mut self.agent;
                 a.wheat -= 2;
                 a.flour += 1;
-                if a.flour == 1 { self.say("Değirmende ilk ununu öğüttü."); }
+                if a.flour == 1 { self.say("Milled the first flour."); }
             }
             Act::Craft if self.can_craft() => {
                 let a = &mut self.agent;
                 if !a.hoe && a.wood >= Self::HOE_COST.0 && a.stone >= Self::HOE_COST.1 {
                     a.wood -= Self::HOE_COST.0; a.stone -= Self::HOE_COST.1; a.hoe = true;
-                    self.say("Bir çapa yaptı. Tarla işi hızlandı.");
+                    self.say("Made a hoe. Field work is faster.");
                 } else {
                     a.wood -= Self::AXE_COST.0; a.stone -= Self::AXE_COST.1; a.axe = true;
-                    self.say("Bir balta yaptı. Odun ve taş işi hızlandı.");
+                    self.say("Made an axe. Wood and stone work is faster.");
                 }
             }
             Act::Build => if let Some(b) = self.can_build() {
@@ -268,17 +268,17 @@ impl World {
                 a.wood -= b.cost().0; a.stone -= b.cost().1;
                 self.place(b);
                 let msg = match b {
-                    Building::Chest => "Bir sandık inşa etti. Havuçlar artık bozulmuyor.",
-                    Building::Greenhouse => "Bir sera inşa etti. Kışın da ekin büyüyor.",
-                    Building::Coop => "Bir kümes inşa etti. İki tavuk geldi!",
-                    Building::Fence => "Kümesin etrafına çit çekti. Tilkiler giremez.",
-                    Building::Lantern => "Bir fener astı. Geceleri de rahat çalışabiliyor.",
-                    Building::Well => "Bir kuyu kazdı. Ekinler daha hızlı büyüyor.",
-                    Building::Windmill => "Bir değirmen inşa etti. Yemekler daha doyurucu.",
-                    Building::Market => "Bir pazar tezgahı kurdu. Fazla yiyeceği satabilecek.",
-                    Building::Beehive => "Bir kovan kurdu. Arılar bal yapacak.",
-                    Building::Barn => "Bir ahır yaptı. Bir inek geldi, peynir yapacak!",
-                    Building::Scarecrow => "Bir korkuluk dikti. Kargalar artık ekine dokunamaz.",
+                    Building::Chest => "Built a chest. Carrots no longer spoil.",
+                    Building::Greenhouse => "Built a greenhouse. Crops grow in winter too.",
+                    Building::Coop => "Built a coop. Two chickens arrived!",
+                    Building::Fence => "Put a fence around the coop. Foxes can't get in.",
+                    Building::Lantern => "Hung a lantern. Can work comfortably at night too.",
+                    Building::Well => "Dug a well. Crops grow faster.",
+                    Building::Windmill => "Built a windmill. Meals are more filling.",
+                    Building::Market => "Set up a market stall. Can sell spare food now.",
+                    Building::Beehive => "Set up a beehive. The bees will make honey.",
+                    Building::Barn => "Built a barn. A cow arrived, there will be cheese!",
+                    Building::Scarecrow => "Put up a scarecrow. Crows can't touch the crops anymore.",
                 };
                 if b == Building::Coop { self.chickens = 2; }
                 self.say(msg);
