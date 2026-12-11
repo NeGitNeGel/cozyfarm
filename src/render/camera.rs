@@ -50,11 +50,14 @@ pub(crate) struct Pointer {
 /// The pointer this frame: fingers on a touch screen first (their middle pans, their spread zooms), else the
 /// held left mouse button. Touches also raise mouse events, which jump between fingers, so they win.
 pub(crate) fn pointer_now() -> Option<Pointer> {
-    let t: Vec<Vec2> = touches().into_iter().filter(|t| !matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled)).map(|t| t.position).collect();
-    if !t.is_empty() {
-        let mid = t.iter().fold(Vec2::ZERO, |a, &p| a + p) / t.len() as f32;
-        return Some(Pointer { pos: mid, fingers: t.len(), spread: (t.len() >= 2).then(|| t[0].distance(t[1])) });
+    let (mut sum, mut n, mut first) = (Vec2::ZERO, 0, [Vec2::ZERO; 2]);
+    for t in touches() {
+        if matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled) { continue; }
+        if n < 2 { first[n] = t.position; }
+        sum += t.position;
+        n += 1;
     }
+    if n > 0 { return Some(Pointer { pos: sum / n as f32, fingers: n, spread: (n >= 2).then(|| first[0].distance(first[1])) }); }
     is_mouse_button_down(MouseButton::Left).then(|| Pointer { pos: mouse_position().into(), fingers: 1, spread: None })
 }
 
@@ -101,54 +104,51 @@ impl CamCtl {
 
     /// One frame of watcher input. Returns the zoom steps asked for by a pinch. A drag turns free mode on.
     pub fn input(&mut self, cam: &mut (f32, f32), i: &CamInput) -> i32 {
-        let CamInput { pointer: p, can_grab, keys, fast, dt, ts, view } = *i;
+        let dt = i.dt.clamp(1e-4, 0.1);
         let mut zoom = 0;
-        let dt = dt.clamp(1e-4, 0.1);
-        let mut dragged = None;
-        match (p, self.grab) {
-            (Some(p), Some(mut g)) if g.fingers == p.fingers => {
+        let mut goal = (0.0, 0.0);
+        let mut rate = 4.0; // no keys: a fling or a key pan eases to a stop
+        match (i.pointer, &mut self.grab) {
+            (Some(p), Some(g)) if g.fingers == p.fingers => {
                 if !g.moved && p.pos.distance(g.start) > DRAG_START {
                     g.moved = true;
-                    if !self.free { self.set_free(true); }
+                    self.free = true;
                 }
-                if g.moved { dragged = Some(p.pos - g.last); }
+                if g.moved {
+                    // the map sticks to the pointer; how fast it went carries on as a fling after letting go
+                    goal = ((g.last.x - p.pos.x) / i.ts / dt, (g.last.y - p.pos.y) / i.ts / dt);
+                    rate = 30.0;
+                }
                 if let (Some(s), Some(s0)) = (p.spread, g.spread) {
-                    if s > s0 * PINCH_STEP { zoom += 1; g.spread = Some(s); }
-                    else if s * PINCH_STEP < s0 { zoom -= 1; g.spread = Some(s); }
+                    let step = (s > s0 * PINCH_STEP) as i32 - (s * PINCH_STEP < s0) as i32;
+                    if step != 0 { zoom = step; g.spread = Some(s); }
                 }
                 g.last = p.pos;
-                self.grab = Some(g);
             }
-            // a finger added or lifted: take hold again where the pointer is now, so the view does not jump
-            (Some(p), Some(g)) => self.grab = Some(Grab { last: p.pos, start: p.pos, fingers: p.fingers, spread: p.spread, moved: g.moved }),
-            (Some(p), None) if can_grab => self.grab = Some(Grab { last: p.pos, start: p.pos, fingers: p.fingers, spread: p.spread, moved: false }),
-            (Some(_), None) => {}
-            (None, _) => self.grab = None,
+            // a new press on the map, or a finger added or lifted: take hold where the pointer is now (no jump)
+            (Some(p), g) => {
+                if g.is_some() || i.can_grab { *g = Some(Grab { last: p.pos, start: p.pos, fingers: p.fingers, spread: p.spread, moved: g.is_some_and(|g| g.moved) }); }
+            }
+            (None, g) => *g = None,
         }
         if !self.free { return zoom; }
-        if let Some(d) = dragged {
-            // the map sticks to the pointer; remember how fast it went for a fling
-            let (mx, my) = (-d.x / ts, -d.y / ts);
-            cam.0 += mx;
-            cam.1 += my;
-            let k = 1.0 - (-dt * 20.0).exp();
-            self.vel.0 += (mx / dt - self.vel.0) * k;
-            self.vel.1 += (my / dt - self.vel.1) * k;
-        } else if self.grab.is_some() {
-            self.vel = (0.0, 0.0); // held still
-        } else {
-            // keys: about one screen height in 1.2 s (twice that with shift), easing in and out
-            let speed = view.1 / 1.2 * if fast { 2.0 } else { 1.0 };
-            let goal = (keys.0 * speed, keys.1 * speed);
-            let rate = if keys != (0.0, 0.0) { 10.0 } else { 4.0 };
+        let dragging = rate > 5.0;
+        if !dragging && i.keys != (0.0, 0.0) {
+            // keys: about one screen height in 1.2 s (twice that with shift)
+            let speed = i.view.1 / if i.fast { 0.6 } else { 1.2 };
+            goal = (i.keys.0 * speed, i.keys.1 * speed);
+            rate = 10.0;
+        }
+        if dragging || self.grab.is_none() || goal != (0.0, 0.0) {
             let k = 1.0 - (-dt * rate).exp();
             self.vel.0 += (goal.0 - self.vel.0) * k;
             self.vel.1 += (goal.1 - self.vel.1) * k;
-            if self.vel.0.hypot(self.vel.1) < 0.05 { self.vel = (0.0, 0.0); }
-            cam.0 += self.vel.0 * dt;
-            cam.1 += self.vel.1 * dt;
+        } else {
+            self.vel = (0.0, 0.0); // held still
         }
-        *cam = clamp_view(*cam, view);
+        // while dragging the map moves exactly with the pointer
+        let step = if dragging { goal } else { self.vel };
+        *cam = clamp_view((cam.0 + step.0 * dt, cam.1 + step.1 * dt), i.view);
         zoom
     }
 
@@ -156,9 +156,8 @@ impl CamCtl {
     /// cuts straight there; coming back from free mode always glides.
     pub fn follow(&mut self, cam: &mut (f32, f32), goal: (f32, f32), rate: f32, dt: f32) {
         let far = (goal.0 - cam.0).hypot(goal.1 - cam.1);
-        if self.returning && far < 0.5 { self.returning = false; }
-        if far > 25.0 && !self.returning { *cam = goal; return; }
-        let k = 1.0 - (-dt * if self.returning { rate.max(3.0) } else { rate }).exp();
+        self.returning &= far > 0.5;
+        let k = if far > 25.0 && !self.returning { 1.0 } else { 1.0 - (-dt * if self.returning { rate.max(3.0) } else { rate }).exp() };
         cam.0 += (goal.0 - cam.0) * k;
         cam.1 += (goal.1 - cam.1) * k;
     }
