@@ -4,6 +4,9 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- 1.6 feedback form: HUD button "Geri bildirim" (8th, after Tam ekran) opens Leo's Google Form
+  (`platform::FEEDBACK_FORM`): web in a new tab (window.open in web/index.html), desktop in the default browser
+  (ShellExecuteA / `xdg-open` / `open`, no std::process: that cost ~34 KB). +0.4 KB binary; CI budget raised 4 KB.
 - 2.8 evening crafts (PR 18): from house level 1, in the evening (phase 0.70-0.9) the farmer goes indoors and carves a spare log
   (wood beyond the next goal's need) into a spoon and a bowl (2 carvings, max 6, 6 coins each at the market); chopping leans in
   (0.21) when carving wood runs short. Save field 31, CSV t_whittle/crafts. Seeds 7/1/42, 120 days, day 31+: whittle 2.5/2.4/2.6%,
@@ -30,7 +33,7 @@ The plan document lives in Claude Docs ("Cozy Farm Gelisim Plani"); item numbers
 - [x] 0.1 PR #5 merged; 0.2-0.3 CI runs tests, clippy -D warnings, wasm build, 1.1 MB size budget and 3-seed telemetry on every PR
 - [x] 0.4-0.5 `tools/shots.js` screenshots 23 moments of the web build; fixed: WebGL "deleted texture" spam (sleeping z's grew the font atlas every frame), HUD overlaps (scores/log/coin bar/minimap)
 - [x] 1.1 Browser save (localStorage); 1.2 clickable/touch HUD buttons; 1.3 welcome card; 1.4 HUD scales on narrow screens; 1.5 URL options (?seed=&day=&phase=&weather=&speed=&new=&quiet=); 1.7 page meta + favicon
-- [ ] 1.6 Feedback form: needs a Google Form from the owner (FORM_URL / ENTRY in web/index.html)
+- [x] 1.6 Feedback form: HUD "Geri bildirim" button opens the Google Form (see Recent results)
 - [x] 2.1 Kitchen (from house level 1): fish+potato stew, apple+honey pie, egg+carrot pastry; meals keep, fill 60, sell 12
 - [x] 2.3 Village orders every third day from day 10 (6+day/3 crops, max 24, 5 days, 3-4 coins each); open orders raise the larder and field goals
 - [x] 2.7 Decor coin goals after the weathervane: bench, birdhouse, fountain, statue (500/650/800/1000 coins), new sprites

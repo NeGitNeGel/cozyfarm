@@ -12,7 +12,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # Size budget for the native release binary (bytes); see the development plan, item 5.6.
-  MAX_BINARY_BYTES: "1153434"
+  MAX_BINARY_BYTES: "1157530"
 jobs:
   test:
     runs-on: ubuntu-latest
