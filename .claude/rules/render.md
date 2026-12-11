@@ -40,5 +40,4 @@ paths:
 - Visual review: `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py`, then
   `node tools/shots.js` saves 4 seasons x noon/dusk/night/rain, a storm and two phone sizes to
   `logs/shots/review/` and fails on any page error. Look at them before merging visual work.
-- The native binary is close to the CI size budget: moving big blocks of `main()` into functions grew it ~1.2 KB.
   Check `stat -c %s target/release/cozyfarm` before and after a render refactor.
