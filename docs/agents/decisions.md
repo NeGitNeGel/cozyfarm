@@ -5,7 +5,8 @@ The decider adds one line at the top each cycle:
 Status: `PROPOSED` (waits for Leo), `APPROVED` (Leo said yes: its PRs merge on green CI),
 `DONE (PR n)`, `DROPPED` (reason in ROADMAP).
 
-- 2026-12-11 | agent system | weekly research -> decide -> build -> review cycle | Leo asked for it | PROPOSED
+- 2026-12-11 | weekly map update | each cycle's map update (grow the map or add a place/thing) merges on green CI | Leo, card on PR 22 | APPROVED
+- 2026-12-11 | agent system | weekly research -> decide -> build -> review cycle | Leo asked for it | DONE (PR 22)
 - 2026-12-10 | map | very large map that grows weekly; detailed art; small but visible HUD | Leo's choice | APPROVED
 - 2026-12-10 | merging | Claude may merge PRs itself, only for plans Leo approved | Leo | APPROVED
 - 2026-12-10 | evenings | nobody vanishes at dusk, natural transitions | Leo | DONE (PR 16)
