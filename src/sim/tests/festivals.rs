@@ -7,9 +7,9 @@ fn harvest_festival_pays_a_prize_on_the_last_autumn_day() {
     let mut w = World::new(7);
     w.agent.harvested = 5;
     run_days(&mut w, 19.5);
-    assert!(!w.log.iter().any(|l| l.contains("şenliği")), "too early");
+    assert!(!w.log.iter().any(|l| l.contains("harvest festival")), "too early");
     while w.day() < 21 { w.step(0.05); } // day 21 starts; check before the 6-line log scrolls
-    let hit = w.log.iter().filter(|l| l.contains("şenliği")).count();
+    let hit = w.log.iter().filter(|l| l.contains("harvest festival")).count();
     assert_eq!(hit, 1);
 }
 
@@ -19,16 +19,16 @@ fn flower_festival_pays_for_beds_on_the_last_spring_day() {
     assert!(!w.flower_festival_today());
     w.agent.beds = 12;
     run_days(&mut w, 5.5);
-    assert!(!w.log.iter().any(|l| l.contains("Çiçek şenliği")), "too early");
+    assert!(!w.log.iter().any(|l| l.contains("flower festival")), "too early");
     let coins = w.agent.coins;
     run_days(&mut w, 1.0); // day 7 starts
     assert!(w.flower_festival_today());
-    assert!(w.log.iter().any(|l| l.contains("Çiçek şenliği") && l.contains("7 altın")), "{:?}", w.log);
+    assert!(w.log.iter().any(|l| l.contains("flower festival") && l.contains("7-coin")), "{:?}", w.log);
     assert!(w.agent.coins >= coins + 7);
     // without any bed there is no prize
     let mut bare = World::new(7);
     run_days(&mut bare, 6.5);
-    assert!(!bare.log.iter().any(|l| l.contains("Çiçek şenliği")));
+    assert!(!bare.log.iter().any(|l| l.contains("flower festival")));
 }
 
 #[test]
@@ -41,13 +41,13 @@ fn fishing_contest_pays_for_the_basket_on_the_last_summer_day() {
     let coins = w.agent.coins;
     run_days(&mut w, 1.0);
     assert!(w.fishing_festival_today());
-    assert!(w.log.iter().any(|l| l.contains("Balık yarışmasında")), "{:?}", w.log);
+    assert!(w.log.iter().any(|l| l.contains("fishing contest")), "{:?}", w.log);
     assert!(w.agent.coins >= coins + 4);
     let mut bare = World::new(7);
     bare.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0;
     bare.agent.fish = 0;
     run_days(&mut bare, 1.0);
-    assert!(!bare.log.iter().any(|l| l.contains("Balık yarışmasında")));
+    assert!(!bare.log.iter().any(|l| l.contains("fishing contest")));
 }
 
 #[test]

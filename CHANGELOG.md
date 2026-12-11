@@ -1,68 +1,78 @@
 # Changelog
 
-Sürüm notları. Bir `vX.Y.Z` etiketi gönderilince o sürümün bölümü GitHub sürüm notu olur.
+Release notes. When a `vX.Y.Z` tag is pushed, that version's section becomes the GitHub release notes.
 
-## [Yayımlanmadı] - Büyük harita
+## [Unreleased] - Big map
 
-### Eklendi
-- Zaman daha yavaş akıyor: 1x hızda bir gün 2 değil 8 dakika sürüyor. Çiftçi ekranda aynı hızla yürüyor ama yol artık
-  oyun saatiyle saatler değil dakikalar sürüyor; işler biraz daha uzun sürüyor, günün verimi aynı kaldı.
-- Harita 48x28'den 160x96'ya büyüdü ve tohumdan üretiliyor: kuzeyde orman, kuzeydoğuda taşlık tepe, doğuda dere ve köprü,
-  küçük göller, doğuya giden köy yolu, harita kenarında ağaç duvarı. Çiftliğin çevresi eski yoğunlukta kaldı.
-- Daha detaylı çizimler: zemin türleri (çayır, kuru ot, orman toprağı, çakıl), dört ağaç türü (meşe, çam, huş, çalı),
-  kayalar, çiçekler, taş döşeli yol, yerde küçük ayrıntılar. Mevsim paletleri: sonbaharda turuncu yapraklar, kışın kar.
-- Göl, tarla ve yol kenarları yumuşak ve yuvarlak (autotile); gölün kıyısında köpük, kışın buz.
-- Derinlik: ağaçlar, binalar, çiftçi ve hayvanlar öne-arkaya doğru sırayla çiziliyor, altlarında gölge var.
-- Kamera çiftçiyi yumuşakça izliyor; + / - ya da fare tekerleği ile yakınlaştırma.
-- Planlı çiftlik avlusu: ev, ahır, sera, kümes, değirmen ve pazar tezgâhı artık birkaç karelik büyük, detaylı binalar.
-  Ev her seviyede değişiyor (panjur, sundurma, çatı penceresi, taş kat). Değirmenin kanatları dönüyor, kışın çatılarda kar var.
-- Işık katmanı: gün boyunca renk değişiyor (şafakta mor ve turuncu, gece mavi); fener, çiftçinin lambası ve yanan pencereler
-  karanlığı yumuşak ışık halkalarıyla aydınlatıyor.
-- Çiftçi yukarı yürürken arkadan görünüyor ve işin aletini elinde tutuyor: çapa, balta, kazma, olta, tohum kesesi,
-  sepet, çekiç, sulama kovası. Çalışırken aleti sallıyor.
-- Ekinler daha çok evreden geçiyor: tohum, filiz, fide, yapraklı, olgun; fazla bekleyen ekinin yaprakları sararıyor.
-- Yolun sonunda bir köy var: evler, kuyu, tabela. Köylüler gündüz yoldan pazara yürüyüp geri dönüyor.
-- Yaban hayatı: çayırda tavşanlar, orman kenarında otlayan geyikler, suda ördekler, gece tilki. Çiftçiden ve köpekten kaçıyorlar.
-- Rüzgâr: esintiyle ağaçların tepesi dalga dalga eğiliyor (gövde yerinde kalıyor, her ağaç için ayrı çizilmiş kareler), fırtınada daha çok; duman, değirmen, bayrak, yağmur ve yapraklar rüzgârla gidiyor.
-- Kıyıdaki ağaçlar, kayalar ve binalar suya yansıyor, yansıma dalgalanıyor.
-- Şenlik günlerinde köy meydanında tezgâhlar, kuyunun çevresinde dans eden köylüler ve geceleri yanan bayrak süsleri var.
-- Kamera turu: C tuşuyla (ve çiftçi uyurken kendiliğinden) kamera çiftliği, gölü, ormanı, tepeyi, köprüyü ve köyü dolaşıyor.
-- İnşaat evreleri: çiftçi bina yaparken iskele içinde bina yerden yükseliyor.
-- Üst paneldeki erzak sayıları artık küçük simgelerle gösteriliyor.
-- Kar kışın ilk gününde yavaş yavaş yağıp yerleşiyor, ilkbaharın ilk gününde eriyor; göl de onunla donup çözülüyor.
+### Added
+- Time runs slower: at 1x a day lasts 8 minutes instead of 2. The farmer walks across the screen at the same speed, but
+  a walk now takes minutes of game time instead of hours; jobs take a little longer, and a day's output stays the same.
+- The map grew from 48x28 to 160x96 and is generated from the seed: forest in the north, a rocky hill in the northeast,
+  a stream and bridge in the east, small lakes, a village road heading east and a wall of trees at the map edge. The
+  area around the farm keeps its old density.
+- More detailed art: ground types (meadow, dry grass, forest soil, gravel), four tree types (oak, pine, birch, shrub),
+  rocks, flowers, a paved path and small details on the ground. Seasonal palettes: orange leaves in autumn, snow in winter.
+- Lake, field and path edges are soft and rounded (autotile); foam along the lakeshore, ice in winter.
+- Depth: trees, buildings, the farmer and animals are drawn back to front, with shadows beneath them.
+- The camera follows the farmer smoothly; zoom with + / - or the mouse wheel.
+- A planned farmyard: the house, barn, greenhouse, coop, windmill and market stall are now large, detailed
+  buildings several tiles in size. The house changes at every level (shutters, porch, dormer window, stone floor).
+  The windmill sails turn, and roofs carry snow in winter.
+- Light layer: the color shifts through the day (purple and orange at dawn, blue at night); the lantern, the farmer's
+  lamp and lit windows light up the dark with soft halos.
+- The farmer is seen from behind when walking up and holds the tool for the job: hoe, axe, pickaxe, fishing rod, seed
+  bag, basket, hammer, watering can. The tool swings while working.
+- Crops go through more stages: seed, sprout, seedling, leafy, ripe; leaves turn yellow on crops left too long.
+- A village sits at the end of the road: houses, a well, a signpost. By day, villagers walk down the road to the market
+  and back.
+- Wildlife: rabbits in the meadow, deer grazing at the forest edge, ducks on the water, a fox at night. They run from the
+  farmer and the dog.
+- Wind: tree tops bend in waves with the breeze (trunks stay put, with frames drawn for each tree), more in a storm;
+  smoke, the windmill, the flag, rain and leaves follow the wind.
+- Trees, rocks and buildings on the shore are reflected in the water, and the reflection ripples.
+- On festival days the village square has stalls, villagers dance around the well and flag garlands glow at night.
+- Camera tour: with the C key (and on its own while the farmer sleeps) the camera roams the farm, lake, forest, hill,
+  bridge and village.
+- Construction stages: while the farmer builds, the building rises from the ground inside scaffolding.
+- The stock counts in the top panel now show small icons.
+- In winter, snow falls slowly and settles on the first day and melts on the first day of spring; the lake freezes and
+  thaws with it.
+- All game text, the web page and the docs are now in English.
 
-### Düzeltildi
-- Telefonda (iPhone, yan ekran) haritada tile sıraları arasında beliren yatay çizgiler: harita artık tam piksel
-  sınırından başlıyor ve her çizim atlasta 1 piksellik kenar payıyla duruyor.
-- Binalar kadraja girmeden önce çiziliyor; önceden köşe karesi görünene kadar hiç çizilmiyordu.
-- Korkuluk rüzgârda sallanmıyor.
-- Üst panel açılıp kapanıyor: panelin altındaki ok düğmesine (ya da Yukarı ok tuşuna) basınca panel yumuşakça ekranın
-  üstüne kayıp gizleniyor, aşağı ok (ya da Aşağı ok tuşu) geri açıyor. Ok düğmesi hep görünür, dokunmaya uygun.
-- Telefonda "Tam ekran" düğmesi oyunu donduruyordu (iPhone'da tam ekran yok, hata oyun döngüsünü durduruyordu). Artık tam ekran
-  olmayan tarayıcıda düğme hiçbir şey yapmıyor, oyun akmaya devam ediyor.
+### Fixed
+- Horizontal lines between tile rows on phones (iPhone, landscape): the map now starts on a whole pixel and every
+  sprite sits in the atlas with a 1-pixel margin.
+- Buildings are drawn before they enter the frame; before, they were not drawn at all until their corner tile showed.
+- The scarecrow no longer sways in the wind.
+- The top panel folds away: the arrow button under the panel (or the Up arrow key) slides the panel smoothly off the
+  top of the screen, and the down arrow (or the Down arrow key) brings it back. The arrow button is always visible and
+  easy to tap.
+- On phones the "Fullscreen" button froze the game (iPhone has no fullscreen, and the error stopped the game loop).
+  Now the button does nothing in browsers without fullscreen, and the game keeps running.
 
-### Değişti
-- Kayıt biçimi CFS2: harita boyutunu ve tohumu saklıyor, sıkıştırılmış. Eski kayıtlar yeni haritanın ortasına taşınarak yüklenir;
-  ileride harita yine büyüyünce kayıtlar aynı şekilde taşınacak.
-- Eski kayıtlardaki binalar yüklenirken avludaki yeni yerlerine taşınır.
+### Changed
+- Save format CFS2: stores the map size and seed, compressed. Old saves load moved to the middle of the new map;
+  saves will be moved the same way when the map grows again.
+- Buildings in old saves move to their new spots in the farmyard when loaded.
 
-## [0.2.0] - Geliştirme planı
+## [0.2.0] - Development plan
 
-### Eklendi
-- Köy siparişleri, mutfak ve yemek pişirme, ikinci yılda ahır ve inek (peynir).
-- Bahçe süsleri (bank, kuş evi, çeşme, heykel) ve köy meydanına bitmeyen bağışlar: altın artık birikip durmuyor.
-- Çiftçinin iki karakter özelliği; günlükte günün olayları; yıl sonunda yıl özeti.
-- Türkçe harfli piksel yazı tipi: bütün ekran yazıları artık doğru Türkçe (ç, ğ, ı, İ, ö, ş, ü).
-- Web: tarayıcıda kayıt, adres satırı seçenekleri (`?seed=`, `?day=`...), tıklanabilir düğmeler, telefon boyutu, karşılama kartı.
-- Kayıt artık elindeki işi de saklar; yüklenen çiftçi işine devam eder.
-- CI: her PR'da testler, clippy, web derlemesi, boyut sınırı ve 3 tohumlu telemetri. Etiketle sürüm paketleri.
+### Added
+- Village orders, the kitchen and cooking, and a barn with a cow (cheese) in the second year.
+- Garden ornaments (bench, birdhouse, fountain, statue) and endless donations to the village square: coins no longer
+  just pile up.
+- Two character traits per farmer; the day's events in the diary; a year summary at the end of each year.
+- A pixel font with Turkish letters: all on-screen text was proper Turkish (ç, ğ, ı, İ, ö, ş, ü).
+- Web: saving in the browser, address-bar options (`?seed=`, `?day=`...), clickable buttons, phone layout, welcome card.
+- Saves now also keep the job in hand; a loaded farmer carries on with it.
+- CI: tests, clippy, web build, size budget and 3-seed telemetry on every PR. Release packages from tags.
 
-### Değişti
-- İkinci yılda tarım durmuyor (günlük hasat 0,5 -> 22-25); geç oyunda balık tutma %24 -> %2-13.
-- Olgun ekinler gece çürümüyor.
-- Kod modüllere bölündü (`src/sim/`, `hud.rs`, `font.rs`).
+### Changed
+- Farming no longer stops in the second year (daily harvest 0.5 -> 22-25); late-game fishing 24% -> 2-13%.
+- Ripe crops no longer rot overnight.
+- The code is split into modules (`src/sim/`, `hud.rs`, `font.rs`).
 
 ## [0.1.0]
 
-- İlk sürüm: kendi kendine yaşayan çiftçi, mevsimler, hava, binalar, ev geliştirmeleri, balık tutma,
-  şenlikler, günlük, kayıt, telemetri ve GitHub Pages'te web sürümü.
+- First release: a farmer who lives on their own, seasons, weather, buildings, house upgrades, fishing,
+  festivals, diary, saving, telemetry and a web version on GitHub Pages.

@@ -173,7 +173,7 @@ pub(crate) fn clamp_view(c: (f32, f32), view: (f32, f32)) -> (f32, f32) {
 /// The camera button beside the arrow tab: shows the mode and switches it on a tap (V on the keyboard).
 pub(crate) fn cam_button(tab: Rect) -> Rect { Rect::new(tab.right() + 8.0, tab.y, 96.0, tab.h) }
 
-pub(crate) fn cam_label(free: bool) -> &'static str { if free { "Serbest" } else { "Takip" } }
+pub(crate) fn cam_label(free: bool) -> &'static str { if free { "Free" } else { "Follow" } }
 
 pub(crate) fn draw_cam_button(r: Rect, free: bool) {
     draw_rectangle(r.x, r.y, r.w, r.h, if free { Color::from_rgba(200, 160, 70, 230) } else { Color::from_rgba(40, 30, 35, 220) });

@@ -12,13 +12,13 @@ const out = process.argv[3] || 'logs/shots/review';
 const seed = process.argv[4] || '7';
 // day 3/10/17/24 = mid spring/summer/autumn/winter; phase in % of the day (50 = noon, 75 = dusk, 92 = night)
 const moments = [];
-for (const [day, season] of [[3, 'ilkbahar'], [10, 'yaz'], [17, 'sonbahar'], [24, 'kis'], [45, 'yil2-sonbahar']]) {
-  for (const [phase, when] of [[50, 'oglen'], [75, 'aksam'], [92, 'gece']]) {
+for (const [day, season] of [[3, 'spring'], [10, 'summer'], [17, 'autumn'], [24, 'winter'], [45, 'year2-autumn']]) {
+  for (const [phase, when] of [[50, 'noon'], [75, 'dusk'], [92, 'night']]) {
     moments.push({ name: `${season}_${when}`, q: `day=${day}&phase=${phase}` });
   }
-  moments.push({ name: `${season}_${day >= 22 && day <= 28 ? 'kar' : 'yagmur'}`, q: `day=${day}&phase=45&weather=${day >= 22 && day <= 28 ? 3 : 1}` });
+  moments.push({ name: `${season}_${day >= 22 && day <= 28 ? 'snow' : 'rain'}`, q: `day=${day}&phase=45&weather=${day >= 22 && day <= 28 ? 3 : 1}` });
 }
-moments.push({ name: 'firtina', q: 'day=12&phase=40&weather=2' });
+moments.push({ name: 'storm', q: 'day=12&phase=40&weather=2' });
 
 (async () => {
   require('fs').mkdirSync(out, { recursive: true });

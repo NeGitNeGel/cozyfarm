@@ -87,7 +87,7 @@ pub fn top_scores(scores: &[(Act, f32)]) -> [Option<&(Act, f32)>; 4] {
 }
 
 /// Clickable HUD buttons along the bottom of the HUD; a tap on a phone works like a click.
-pub const BUTTONS: [&str; 8] = ["1x", "4x", "16x", "64x", "Durdur", "Günlük", "Tam ekran", "Geri bildirim"];
+pub const BUTTONS: [&str; 8] = ["1x", "4x", "16x", "64x", "Pause", "Diary", "Fullscreen", "Feedback"];
 
 /// Where button `i` sits, in HUD pixels.
 pub fn button_rect(i: usize) -> Rect {
@@ -121,19 +121,19 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     draw_minimap(world, lw);
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
-    let spd = if paused { "DURDU".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Yıl {}  Gün {}  {:02}:{:02}  {} ({})  {}   Hız: {}   Tuşlar: 1-4 P S D F C V Oklar +/- Esc",
+    let spd = if paused { "PAUSED".to_string() } else { format!("{}x", speed) };
+    draw_text(format!("Year {}  Day {}  {:02}:{:02}  {} ({})  {}   Speed: {}   Keys: 1-4 P S D F C V Arrows +/- Esc",
         world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
-    let tag = if world.heat_wave() { Some(("SICAK DALGASI", ORANGE)) } else if world.festival_today() { Some(("HASAT ŞENLİĞİ", GOLD)) } else if world.fishing_festival_today() { Some(("BALIK YARIŞMASI", SKYBLUE)) } else if world.flower_festival_today() { Some(("ÇİÇEK ŞENLİĞİ", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("GEZGİN TÜCCAR", SKYBLUE)) } else { None };
+    let tag = if world.heat_wave() { Some(("HEAT WAVE", ORANGE)) } else if world.festival_today() { Some(("HARVEST FESTIVAL", GOLD)) } else if world.fishing_festival_today() { Some(("FISHING CONTEST", SKYBLUE)) } else if world.flower_festival_today() { Some(("FLOWER FESTIVAL", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("TRAVELING TRADER", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
     let rx = if lw >= HUD_W + MINIMAP_W { lw - MINIMAP_W - 190. } else { lw - 160. };
     if let Some((t, c)) = tag { draw_text(t, rx, 44., 18., c); }
     let (fname, fdays) = next_festival(world.day());
-    draw_text(format!("Şenlik: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);
+    draw_text(format!("Festival: {} ({})", fname, fdays), rx, 62., 16., LIGHTGRAY);
 
-    bar(10., 34., "Tokluk", a.food, ORANGE);
-    bar(10., 56., "Enerji", a.energy, SKYBLUE);
-    bar(10., 78., "Sağlık", a.health, RED);
+    bar(10., 34., "Food", a.food, ORANGE);
+    bar(10., 56., "Energy", a.energy, SKYBLUE);
+    bar(10., 78., "Health", a.health, RED);
     // stores as icons with their counts (seeds: carrot/potato seeds; field: size/goal)
     {
         use crate::sprites_life as l;
@@ -152,27 +152,27 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
         }
     }
     let tools = match (a.hoe, a.axe) {
-        (true, true) => "çapa, balta", (true, false) => "çapa", (false, true) => "balta", _ => "yok",
+        (true, true) => "hoe, axe", (true, false) => "hoe", (false, true) => "axe", _ => "none",
     };
     let goal = match world.next_building() {
-        Some(b) => format!("Hedef: {} ({} odun, {} taş)", b.label(), b.cost().0, b.cost().1),
+        Some(b) => format!("Goal: {} ({} wood, {} stone)", b.label(), b.cost().0, b.cost().1),
         None => match (a.upgrades() < MAX_UPGRADES).then(|| upgrade_cost(a.upgrades())) {
-            Some(c) => format!("Hedef: {} ({} altın, {} odun, {} taş)", if a.house_lvl < MAX_HOUSE { format!("ev {}", a.house_lvl + 1) } else if !a.steel { "çelik alet".to_string() } else if !a.flag { "bayrak".to_string() } else if !a.vane { "yelkovan".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
-            None if a.upgrades() >= MAX_UPGRADES => format!("Hedef: köy meydanına bağış ({} altın, {} kez verdi)", DONATION, a.donations),
-            None if a.trees < MAX_TREES && world.day() >= 22 => format!("Hedef: meyve ağacı {}/{} (2 odun)", a.trees, MAX_TREES),
-            None => "Hedef: her şey tamam".to_string(),
+            Some(c) => format!("Goal: {} ({} coins, {} wood, {} stone)", if a.house_lvl < MAX_HOUSE { format!("house {}", a.house_lvl + 1) } else if !a.steel { "steel tools".to_string() } else if !a.flag { "flag".to_string() } else if !a.vane { "weather vane".to_string() } else { DECOR[a.decor as usize].to_string() }, c.0, c.1, c.2),
+            None if a.upgrades() >= MAX_UPGRADES => format!("Goal: donate to the village square ({} coins, given {} times)", DONATION, a.donations),
+            None if a.trees < MAX_TREES && world.day() >= 22 => format!("Goal: fruit tree {}/{} (2 wood)", a.trees, MAX_TREES),
+            None => "Goal: all done".to_string(),
         },
     };
     let col = if world.goal_ready() { GREEN } else { WHITE };
-    let wood = format!("{}{}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (soba sönük!)" } else { "" });
+    let wood = format!("{}{}", a.wood, if world.season() == Season::Winter && a.wood == 0 { " (stove out!)" } else { "" });
     icon(crate::sprites_life::ICON_WOOD, 10., 126., 18.);
     let mut x = 32. + measure_text(&wood, None, 20, 1.0).width + 14.;
     draw_text(&wood, 32., 140., 20., col);
     icon(crate::sprites_life::ICON_STONE, x, 126., 18.);
     draw_text(a.stone.to_string(), x + 22., 140., 20., col);
     x += 22. + measure_text(a.stone.to_string(), None, 20, 1.0).width + 14.;
-    draw_text(format!("Aletler: {}   {}", tools, goal), x, 140., 20., col);
-    draw_text(format!("Çiftçilik {}/{}  Odun {}/{}  Balık {}/{}  Tavuk: {}  Yumurta: {}  Bahçe: {}/{}  Ağaç: {}  Elma: {}  Yol: {}/{}  Karga: {}",
+    draw_text(format!("Tools: {}   {}", tools, goal), x, 140., 20., col);
+    draw_text(format!("Farming {}/{}  Wood {}/{}  Fishing {}/{}  Chickens: {}  Eggs: {}  Garden: {}/{}  Trees: {}  Apples: {}  Path: {}/{}  Crows: {}",
         level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, a.paved, PATH_LEN, world.crow_losses), 10., 160., 20., GOLD);
     // day clock: a strip that fills through the day, dark during the night hours
     let (cx, cw) = (10., 180.);
@@ -191,27 +191,27 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     if let Some(price) = world.upgrade_goal().map(|c| c.0) {
         draw_rectangle(640., 174., 100., 8., Color::new(0.2, 0.2, 0.2, 1.));
         draw_rectangle(640., 174., 100. * (a.coins as f32 / price as f32).min(1.0), 8., GOLD);
-        draw_text(format!("{}/{} altın", a.coins, price), 746., 182., 16., GOLD);
+        draw_text(format!("{}/{} coins", a.coins, price), 746., 182., 16., GOLD);
     }
     if let Some(o) = world.order {
-        let what = if o.kind == CropKind::Carrot { "havuç" } else { "patates" };
+        let what = if o.kind == CropKind::Carrot { "carrots" } else { "potatoes" };
         let left = (o.due + 1).saturating_sub(world.day());
-        draw_text(format!("Sipariş: {} {} ({}/{}), {} gün, {} altın", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
+        draw_text(format!("Order: {} {} ({}/{}), {} days, {} coins", o.qty, what, a.crop(o.kind).min(o.qty), o.qty, left, o.reward), 860., 182., 16., if world.order_ready() { GREEN } else { SKYBLUE });
     }
     let m = a.memory;
-    draw_text(format!("Karakter: {}   Hafıza: açlık {:.1}  çürüyen {}  tilki {}  karga {}", trait_names(a.traits), m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
+    draw_text(format!("Traits: {}   Memory: hunger {:.1}  rot {}  fox {}  crow {}", trait_names(a.traits), m.hunger_scare, m.rot_lessons, m.fox_lessons, m.crow_lessons),
         10., 180., 18., GRAY);
 
     // decision scores: why it chose what it chose
     let top = top_scores(&a.scores);
-    draw_text("Karar puanları:", 260., 44., 18., GRAY);
+    draw_text("Decision scores:", 260., 44., 18., GRAY);
     // three rows fit above the inventory line
     for (i, (act, s)) in top.iter().flatten().take(3).enumerate() {
         let c = if i == 0 { YELLOW } else { LIGHTGRAY };
         draw_text(format!("{:<15} {:.2}", act.label(), s), 260., 62. + i as f32 * 18., 18., c);
     }
 
-    draw_text("Günlük:", 560., 44., 18., GRAY);
+    draw_text("Log:", 560., 44., 18., GRAY);
     for (i, l) in world.log.iter().take(3).enumerate() {
         // cut long lines before they run into the festival column
         let mut end = l.len();

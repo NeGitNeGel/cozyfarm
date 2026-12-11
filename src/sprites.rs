@@ -457,7 +457,7 @@ pub const COW: [&str; 16] = [
 
 /// Pixel font: 5 wide, 11 rows per glyph ('/' between rows). Rows 0-1 hold accents over capitals,
 /// rows 2-8 the letter (baseline under row 8), rows 9-10 descenders and cedillas.
-/// Covers printable ASCII and the Turkish letters, so the HUD can write proper Turkish.
+/// Covers printable ASCII plus the Turkish letters, so Turkish lines from old saves still draw.
 pub const FONT_W: usize = 5;
 pub const FONT_H: usize = 11;
 pub const FONT_BASE: usize = 9; // rows above the baseline
