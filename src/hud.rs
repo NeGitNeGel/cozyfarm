@@ -122,8 +122,10 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     let hours = (world.phase() * 24.0) as u32;
     let mins = ((world.phase() * 24.0).fract() * 60.0) as u32;
     let spd = if paused { "PAUSED".to_string() } else { format!("{}x", speed) };
-    draw_text(format!("Year {}  Day {}  {:02}:{:02}  {} ({})  {}   Speed: {}   Keys: 1-4 P S D F C V Arrows +/- Esc",
-        world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), spd), 10., 22., 22., WHITE);
+    // wind in words, roughly on the Beaufort scale
+    let wind = match world.wind { w if w < 0.12 => "calm", w if w < 0.3 => "light wind", w if w < 0.5 => "breezy", w if w < 0.75 => "windy", _ => "gale" };
+    draw_text(format!("Year {}  Day {}  {:02}:{:02}  {} ({})  {} {:.0}C {}   Speed: {}   Keys: 1-4 P S D F C V Arrows +/- Esc",
+        world.year(), world.day(), hours, mins, world.season().label(), season_days_left(world.day()), world.weather.label(), world.temperature(), wind, spd), 10., 22., 22., WHITE);
     let tag = if world.heat_wave() { Some(("HEAT WAVE", ORANGE)) } else if world.festival_today() { Some(("HARVEST FESTIVAL", GOLD)) } else if world.fishing_festival_today() { Some(("FISHING CONTEST", SKYBLUE)) } else if world.flower_festival_today() { Some(("FLOWER FESTIVAL", PINK)) } else if world.trader_today() && world.has(Building::Market) { Some(("TRAVELING TRADER", SKYBLUE)) } else { None };
     // right column, left of the minimap when there is room for one
     let rx = if lw >= HUD_W + MINIMAP_W { lw - MINIMAP_W - 190. } else { lw - 160. };

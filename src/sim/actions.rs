@@ -9,7 +9,9 @@ impl World {
         if self.chickens == 0 { return; }
         let fed = self.chickens.min(self.agent.seeds);
         self.agent.seeds -= fed;
-        self.agent.eggs = (self.agent.eggs + fed).min(12); // eggs don't keep
+        // hens lay with the daylight: about half as often in the short days of winter
+        let laid = if self.season() == Season::Winter { fed.div_ceil(2) } else { fed };
+        self.agent.eggs = (self.agent.eggs + laid).min(12); // eggs don't keep
         if fed == self.chickens && self.chickens < MAX_CHICKENS && self.day().is_multiple_of(3) {
             self.chickens += 1;
             self.say("A chick hatched!");
@@ -19,6 +21,26 @@ impl World {
             self.agent.memory.fox_lessons += 1;
             self.say("A fox took a chicken in the night! Made a note to build a fence.");
         }
+    }
+
+    /// Sow or pick a greenhouse bed: carrots and potatoes under glass when it is too cold outdoors.
+    fn tend_greenhouse(&mut self, act: Act) {
+        if act == Act::Plant {
+            let (Some(i), Some((_, kind))) = (self.greenhouse_plot(false), self.sowing_plan(None)) else { return };
+            let a = &mut self.agent;
+            match kind { CropKind::Potato => a.potato_seeds -= 1, _ => a.seeds -= 1 }
+            if !self.today.iter().any(|m| m.starts_with("Sowing the greenhouse")) { self.say("Sowing the greenhouse beds."); }
+            self.greenhouse[i] = Tile::Crop { growth: 0.0, kind };
+        } else {
+            let Some(i) = self.greenhouse_plot(true) else { return };
+            let Tile::Crop { kind, .. } = self.greenhouse[i] else { return };
+            self.greenhouse[i] = Tile::Soil;
+            let bonus = if self.rand() % 6 < 1 + level(self.agent.farm_xp) { 2 } else { 1 };
+            let a = &mut self.agent;
+            match kind { CropKind::Potato => { a.potatoes += 1; a.potato_seeds += bonus; } _ => { a.carrots += 1; a.seeds += bonus; } }
+            a.harvested += 1;
+        }
+        self.practice(Skill::Farming);
     }
 
     /// Gain practice in a skill and announce level-ups.
@@ -36,6 +58,7 @@ impl World {
 
     /// Apply the effect of a finished action.
     pub(super) fn perform(&mut self, task: Task) {
+        if task.target == Building::Greenhouse.site() && matches!(task.act, Act::Plant | Act::Harvest) { return self.tend_greenhouse(task.act); }
         let t = self.tile(task.target.0, task.target.1);
         let succeeded = match task.act {
             Act::Harvest => self.is_ripe(t),
@@ -121,22 +144,18 @@ impl World {
                 else if [10, 25, 50, 100, 200, 500].contains(&n) { self.say(&format!("Harvest number {n}!")); }
             }
             Act::Plant if t == Tile::Soil && in_field2(task.target.0, task.target.1) => {
-                if self.season() == Season::Summer && self.agent.pumpkin_seeds > 0 && self.pumpkins_in_field() < PUMPKIN_PLOTS {
+                if self.agent.pumpkin_seeds > 0 && self.pumpkins_in_field() < PUMPKIN_PLOTS && self.sow_outdoors_ok(CropKind::Pumpkin) {
                     self.agent.pumpkin_seeds -= 1;
                     self.set(task.target, Tile::Crop { growth: 0.0, kind: CropKind::Pumpkin });
-                } else if self.agent.wheat > 0 {
+                } else if self.agent.wheat > 0 && self.sow_outdoors_ok(CropKind::Wheat) {
                     self.agent.wheat -= 1;
                     self.set(task.target, Tile::Crop { growth: 0.0, kind: CropKind::Wheat });
                 }
             }
             Act::Plant if t == Tile::Soil && self.agent.seeds + self.agent.potato_seeds > 0 => {
-                // Potatoes are slow but filling: favoured in autumn to stock up for winter,
-                // and whenever the potato store is small compared to carrots.
-                let a = &self.agent;
-                let ordered = self.order.filter(|o| a.crop(o.kind) < o.qty + 10).map(|o| o.kind);
-                let want_potato = a.potato_seeds > 0 && ordered != Some(CropKind::Carrot)
-                    && (self.season() == Season::Autumn || a.potatoes * 2 < a.carrots || a.seeds == 0 || ordered == Some(CropKind::Potato));
-                let kind = if want_potato { CropKind::Potato } else { CropKind::Carrot };
+                // the crop that suits the weather outdoors (see sowing_plan); if none does now, the seed is kept
+                let Some((at, kind)) = self.sowing_plan(Some(task.target)) else { return };
+                if at != task.target { return; }
                 let a = &mut self.agent;
                 match kind { CropKind::Carrot => a.seeds -= 1, _ => a.potato_seeds -= 1 }
                 self.set(task.target, Tile::Crop { growth: 0.0, kind });

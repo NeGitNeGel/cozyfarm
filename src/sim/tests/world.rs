@@ -43,14 +43,19 @@ fn planned_sites_never_overlap() {
     for (i, d) in DECOR.iter().enumerate() { claim(decor_site(i), d); }
 }
 
+/// Field tiles outside the second field (the wheat field is counted apart).
+fn main_field(w: &World) -> usize {
+    (0..MAP_H).flat_map(|y| (0..MAP_W).map(move |x| (x, y))).filter(|&(x, y)| !in_field2(x, y) && matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count()
+}
+
 #[test]
 fn field_counter_matches_the_map() {
     let mut w = World::new(3);
     for d in 0..30 {
         run_days(&mut w, 1.0);
-        assert_eq!(w.field_size(), field(&w), "day {d}");
+        assert_eq!(w.field_size(), main_field(&w), "day {d}");
     }
-    assert_eq!(World::load(&w.save()).unwrap().field_size(), field(&w));
+    assert_eq!(World::load(&w.save()).unwrap().field_size(), main_field(&w));
 }
 
 #[test]
@@ -155,6 +160,7 @@ fn the_world_has_a_forest_a_river_and_a_road_with_a_bridge() {
 #[test]
 fn crops_grow_anywhere_the_field_reaches() {
     let mut w = World::new(3);
+    w.time = DAY * 9.5; // summer
     w.last_day = w.day();
     w.set((HOME.0 + 1, HOME.1 + 1), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });
     w.set((HOME.0 + 40, HOME.1 + 20), Tile::Crop { growth: 0.0, kind: CropKind::Carrot });

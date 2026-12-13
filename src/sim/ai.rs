@@ -14,7 +14,10 @@ impl World {
         let night = if night_now { 1.0 } else { 0.0 };
         let winter = self.season() == Season::Winter;
         let storm = self.storm_now();
-        let Scan { ripe, empty_soil, flower, tree, rock, grass, field, growing, soil, soil2, wheat_growing, pumpkin_growing } = self.scan(ax, ay);
+        let Scan { ripe: field_ripe, empty_soil, flower, tree, rock, grass, field, growing, soil, soil2, wheat_growing, pumpkin_growing } = self.scan(ax, ay);
+        // greenhouse beds: a ripe one counts like a ripe field crop (the farmer walks to the glasshouse door)
+        let ripe = field_ripe.or(self.greenhouse_plot(true).map(|_| Building::Greenhouse.site()));
+        let gh_growing = self.greenhouse.iter().filter(|t| matches!(t, Tile::Crop { .. })).count() as u32;
         let (need_wood, need_stone) = self.material_need();
         let tools_missing = !a.hoe || !a.axe;
         // Food security: with almost nothing stored, farming jumps the queue.
@@ -45,10 +48,12 @@ impl World {
         // The second field: dug once the windmill stands, sown with wheat while the mill's stock is short.
         let dig2 = self.next_field2();
         // In summer a few of its plots go to pumpkins.
-        let sow_pumpkin = self.season() == Season::Summer && a.pumpkin_seeds > 0 && pumpkin_growing < PUMPKIN_PLOTS;
-        let sow_wheat = soil2.filter(|_| sow_pumpkin || (a.wheat >= 1 && !winter && a.wheat + (wheat_growing as u32) < WHEAT_GOAL));
-        let main_plant = if a.seeds + a.potato_seeds > 0 && empty_soil.is_some() && (!winter || self.has(Building::Greenhouse)) { if stock + growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 };
-        let (plant, plant_at) = if main_plant == 0.0 && sow_wheat.is_some() { (0.4, sow_wheat) } else { (main_plant, empty_soil) };
+        let sow_pumpkin = a.pumpkin_seeds > 0 && pumpkin_growing < PUMPKIN_PLOTS && soil2.is_some() && self.sow_outdoors_ok(CropKind::Pumpkin);
+        let sow_wheat = soil2.filter(|_| sow_pumpkin || (a.wheat >= 1 && a.wheat + (wheat_growing as u32) < WHEAT_GOAL && self.sow_outdoors_ok(CropKind::Wheat)));
+        // Sow what the weather allows: outdoors when warm enough (and no frost ahead for tender crops), else under glass.
+        let sow = self.sowing_plan(empty_soil).map(|s| s.0);
+        let main_plant = if sow.is_some() { if stock + growing + gh_growing >= larder_goal { 0.0 } else { 0.5 } } else { 0.0 };
+        let (plant, plant_at) = if main_plant == 0.0 && sow_wheat.is_some() { (0.4, sow_wheat) } else { (main_plant, sow) };
         let main_till = if field < self.field_goal() && (a.seeds as usize) + 1 > soil { 0.35 + 0.5 * (1.0 - field as f32 / self.field_goal() as f32) } else { 0.0 };
         let (till, till_at) = if main_till == 0.0 && dig2.is_some() { (0.3, dig2) } else { (main_till, grass) };
 
@@ -106,8 +111,8 @@ impl World {
         }
         // Low energy slows everything except rest.
         for o in opts.iter_mut().filter(|o| !matches!(o.0, Act::Sleep | Act::Eat | Act::Shelter)) { o.1 *= 1.0 - tired * 0.5; }
-        // Winter: no new fields.
-        if winter { for o in opts.iter_mut().filter(|o| o.0 == Act::Till) { o.1 = 0.0; } }
+        // Frozen or snow-covered ground can't be dug.
+        if self.day_temp() < 2.0 || self.snow > 0.3 { for o in opts.iter_mut().filter(|o| o.0 == Act::Till) { o.1 = 0.0; } }
 
         self.agent.scores.clear();
         self.agent.scores.extend(opts.iter().map(|o| (o.0, o.1)));

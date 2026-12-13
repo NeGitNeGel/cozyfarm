@@ -2,7 +2,7 @@
 
 use crate::*;
 
-/// Speed of a walking villager (tiles per real second) and how long they stay at the market stall.
+/// Speed of a walking villager (tiles per second of animation time, real time x game speed) and how long they stay at the market stall.
 pub(crate) const VILLAGER_SPEED: f32 = 1.1;
 pub(crate) const VILLAGER_AT_MARKET: f32 = 12.0;
 
@@ -33,7 +33,7 @@ impl Villager {
     pub(crate) fn walk(&self) -> f32 { self.total / VILLAGER_SPEED }
     pub(crate) fn cycle(&self) -> f32 { 2.0 * self.walk() + VILLAGER_AT_MARKET + self.at_home }
 
-    /// Moves the villager's day on by `dt` real seconds; `home_time` (dusk, night, a storm) sends them home and keeps them in.
+    /// Moves the villager's day on by `dt` seconds of animation time; `home_time` (dusk, night, a storm) sends them home and keeps them in.
     pub(crate) fn advance(&mut self, dt: f32, home_time: bool) {
         let (walk, back) = (self.walk(), self.walk() + VILLAGER_AT_MARKET);
         if !home_time { self.s = (self.s + dt) % self.cycle(); return; }
@@ -45,7 +45,7 @@ impl Villager {
 
     /// Where the villager is (tiles), whether they face away (walking up) or left, their walking frame and how
     /// visible they are (they fade going in and out through their door); None while indoors.
-    pub(crate) fn at(&self, t: f64) -> Option<(f32, f32, bool, bool, usize, f32)> {
+    pub(crate) fn at(&self) -> Option<(f32, f32, bool, bool, usize, f32)> {
         let (walk, s) = (self.walk(), self.s);
         let (dist, back) = if s < walk { (s * VILLAGER_SPEED, false) } else if s < walk + VILLAGER_AT_MARKET { (self.total, false) }
             else if s < 2.0 * walk + VILLAGER_AT_MARKET { (self.total - (s - walk - VILLAGER_AT_MARKET) * VILLAGER_SPEED, true) } else { return None };
@@ -59,7 +59,7 @@ impl Villager {
                 let (a, b) = (self.route[k], self.route[k + 1]);
                 let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
                 let (dx, dy) = if back { (a.0 - b.0, a.1 - b.1) } else { (b.0 - a.0, b.1 - a.1) };
-                let frame = if moving { 1 + (t * 6.0) as usize % 2 } else { 0 };
+                let frame = if moving { 1 + (dist / 0.45) as usize % 2 } else { 0 }; // a step every half tile
                 return Some((x, y, dy < 0.0 && dy.abs() > dx.abs(), dx < 0.0, frame, alpha));
             }
             left -= l;
@@ -69,6 +69,6 @@ impl Villager {
 
     /// The cottage door (tiles) while the villager is stepping through it.
     pub(crate) fn at_door(&self) -> Option<(f32, f32)> {
-        self.at(0.0).filter(|v| v.5 < 1.0).map(|_| self.route[0])
+        self.at().filter(|v| v.5 < 1.0).map(|_| self.route[0])
     }
 }

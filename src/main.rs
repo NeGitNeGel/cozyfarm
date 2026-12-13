@@ -92,6 +92,10 @@ async fn main() {
     let mut paused = opts.speed == Some(0);
     // Animation clock: real seconds times speed (the sim clock runs TIME_SCALE slower, see sim::TIME_SCALE).
     let mut vt = 0.0f64;
+    // Wind-driven motion is integrated over the animation clock, never computed as clock x rate (a changing rate
+    // would make the phase jump): tree sway and flag phases, the sideways drift of rain, leaves and smoke, the
+    // windmill's sail angle and spin (with inertia) and the weathervane's swing.
+    let (mut sway_ph, mut flag_ph, mut drift, mut sail_ang, mut sail_w, mut vane) = (0f32, 0f32, 0f32, 0f32, 0f32, 0f32);
     let mut acc = 0.0f32;
     if platform::FILES { let _ = std::fs::create_dir_all(format!("{LOG_DIR}/shots")); }
     let stats_path = format!("{LOG_DIR}/days.csv");
@@ -116,7 +120,7 @@ async fn main() {
     // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
     // position before the last step and after it by how far the clock is towards the next one. Render-only.
     let mut prev_pos = (world.agent.x, world.agent.y);
-    let mut walk_clock = 0.0f32; // real seconds spent walking, drives the leg frames
+    let mut walk_clock = 0.0f32; // steps walked (half tiles), drives the leg frames
     let mut pier = 0.0f32; // how far the farmer has stepped out on the pier (0 grass .. 1.5 tiles)
     let mut fishing = Fishing::default();
     let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
@@ -197,7 +201,10 @@ async fn main() {
             let d = dx.hypot(dy);
             if d > 3.0 { prev_pos = (cx, cy); (cx, cy, false) } else { (prev_pos.0 + dx * k, prev_pos.1 + dy * k, d > 1e-4) }
         };
-        if walking && !paused { walk_clock += get_frame_time().min(0.1); }
+        // animation time this frame: real time x game speed, so people, animals and machines keep pace with the sim
+        let adt = if paused { 0.0 } else { get_frame_time().min(0.1) * speed };
+        // the walk cycle follows the ground covered (one step per half tile), so the legs match the speed
+        if walking && !paused { walk_clock += (rx - last_pos.0).hypot(ry - last_pos.1) / 0.45; }
         // Autosave once per in-game day, and on demand with S.
         if !guest && (world.day() != saved_day || (!pan_mode && is_key_pressed(KeyCode::S))) {
             saved_day = world.day();
@@ -232,14 +239,11 @@ async fn main() {
         let cam_y = (cam.1 * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
         let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
         let season_ix = world.season() as usize;
-        // while snow settles (first day of winter) or melts (first day of spring) the winter art is laid over
-        // the autumn or spring art, fading in or out
-        let snow = snow_cover(world.day(), world.phase());
-        let (base_ix, over) = match world.season() {
-            Season::Winter if snow < 1.0 => (2, snow),
-            Season::Spring if snow > 0.0 => (0, snow),
-            _ => (season_ix, 0.0),
-        };
+        // snow lies as the sim says (it settles in cold snowfall and melts in a thaw): the winter art is laid over the
+        // season's art as it settles, fading in or out; a winter without snow shows bare late-autumn ground
+        let snow = world.snow;
+        let bare = if world.season() == Season::Winter { 2 } else { season_ix };
+        let (base_ix, over) = if snow >= 0.999 { (3, 0.0) } else { (bare, snow) };
         let atlas = &art.atlas[base_ix];
         let rects = &art.rects;
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
@@ -282,17 +286,28 @@ async fn main() {
         let field = |x: usize, y: usize| matches!(world.tile(x, y), Tile::Soil | Tile::Crop { .. });
         let paved = |x: usize, y: usize| world.tile(x, y) == Tile::Path;
         let winter = world.season() == Season::Winter;
-        // the pond freezes once most of the snow has settled and thaws as it melts
-        let icy = snow > 0.6;
-        let wave = (get_time() * 1.5) as usize % 2;
+        // the pond ices over in a sustained frost and thaws when it warms (sim::climate)
+        let icy = world.ice > 0.5;
+        let wave = (vt * 1.5) as usize % 2;
 
         // the wind sways trees, apple trees and the scarecrow: a pixel now and then in a breeze, two in a storm;
         // a gust rolls across the land from the west, so neighbouring trees lean one after another
-        let wind = wind_now(&world, get_time());
+        // the wind comes from the sim (it drifts between calm and breezy spells over game hours, see sim::climate)
+        let wind = world.wind;
+        let air = world.temperature(); // deg C: insects, frogs, bats and frosty breath follow it, not the calendar
+        let wx = world.wind_dir().cos(); // east (+1) .. west (-1) part of where it blows
+        sway_ph += adt * (1.6 + wind * 3.0);
+        flag_ph += adt * (2.0 + wind * 8.0);
+        drift += adt * wind * wx;
+        // sails: still below the cut-in wind, furled in a gale, about 11 turns a minute at full working wind; they
+        // speed up and slow down with the inertia of the heavy sail cross (and never spin faster than the eye can follow)
+        sail_w += (world.sail_speed() * 1.15 - sail_w) * (1.0 - (-adt / 3.0).exp());
+        sail_ang = (sail_ang + (sail_w * adt).min(0.3)) % std::f32::consts::TAU;
+        vane += (wx - vane) * (1.0 - (-adt / 2.0).exp());
         // how far a crown leans now, in px (-1 springing back .. 2 in a strong gust); only the crown moves
         let gust = |x: usize, y: usize| -> i32 {
-            let t = get_time() as f32 * (1.6 + wind * 3.0) - x as f32 * 0.35 + (hash(x, y) % 7) as f32 * 0.2;
-            ((t.sin() * 0.5 + 0.35) * wind * 2.6).round().clamp(-1.0, 2.0) as i32
+            let t = sway_ph - x as f32 * 0.35 * wx.signum() + (hash(x, y) % 7) as f32 * 0.2;
+            ((t.sin() * 0.5 + 0.35) * wind * 2.6 * wx.signum()).round().clamp(-2.0, 2.0) as i32
         };
         // Rows below the screen still matter: tall trees standing there reach up into view.
         let (y_end, x_end) = ((ty0 + vis_h + 3).min(MAP_H), (tx0 + vis_w + 1).min(MAP_W));
@@ -352,7 +367,7 @@ async fn main() {
             }
         }
 
-        if winter {
+        if snow > 0.3 {
             if walking && prints.last().is_none_or(|p| (p.0 - rx).hypot(p.1 - ry) > 0.5) { prints.push((rx, ry + 0.3, vt)); }
             prints.retain(|p| vt - p.2 < 20.0);
             for p in &prints {
@@ -371,14 +386,14 @@ async fn main() {
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
         let at_pier = matches!(a.task, Some(Task { act: Act::Fish, .. })) && !a.moving && !walking;
-        pier += ((if at_pier { 1.5 } else { 0.0 }) - pier) * (1.0 - (-get_frame_time() * 8.0).exp());
+        pier += ((if at_pier { 1.5 } else { 0.0 }) - pier) * (1.0 - (-adt * 8.0).exp());
         if (pier - if at_pier { 1.5 } else { 0.0 }).abs() < 0.01 { pier = if at_pier { 1.5 } else { 0.0 }; }
         let ax = rx - pier;
         let sleeping_inside = matches!(a.task, Some(Task { act: Act::Sleep, .. })) && !a.moving;
         // evening handwork happens indoors too, by the stove
         let indoors = sleeping_inside || matches!(a.task, Some(Task { act: Act::Whittle, .. })) && !a.moving;
         // the farmer steps in through the door (fading) instead of vanishing on the doorstep, and out again at dawn
-        let fdt = get_frame_time() * if paused { 0.0 } else { 4.0 };
+        let fdt = adt * 4.0;
         farmer_in = if indoors { (farmer_in + fdt).min(1.0) } else { (farmer_in - fdt).max(0.0) };
         let farmer_door = farmer_in > 0.0 && farmer_in < 1.0;
         let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - 20.0 * scale + hud_h - cam_y).round());
@@ -394,7 +409,7 @@ async fn main() {
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
         if dd > 20.0 { dog = (gx, gy); } else if dog_running {
-            let step = (4.2 * get_frame_time()).min(dd);
+            let step = (4.2 * adt).min(dd);
             dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
             if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
         }
@@ -424,7 +439,7 @@ async fn main() {
                 for band in 0..(hh as usize).div_ceil(2) {
                     // two pixel rows at a time, each shifted by the ripple
                     let ry = band as f32 * 2.0;
-                    let wob = ((get_time() as f32 * 2.0 + ry * 0.7).sin() * if icy { 0.0 } else { 0.6 }).round() * scale;
+                    let wob = ((vt as f32 * 2.0 + ry * 0.7).sin() * if icy { 0.0 } else { 0.6 }).round() * scale;
                     let src = Rect::new(r.x, r.y + r.h - ry - 2.0, r.w, 2.0);
                     draw_texture_ex(atlas, px + wob, py + ry * scale, Color::new(0.75, 0.88, 1.0, a), DrawTextureParams {
                         source: Some(src), dest_size: Some(vec2(r.w * scale, 2.0 * scale)), flip_x: flip, flip_y: true, ..Default::default()
@@ -457,14 +472,16 @@ async fn main() {
         // wild animals around the view, the village and its people
         let view = (cam_x / ts, cam_y / ts, (cam_x + view_w) / ts, (cam_y + view_h) / ts);
         let night_now = darkness(world.phase()) > 0.35;
-        update_critters(&mut critters, &world, view, [(rx, ry), dog], get_frame_time() * if paused { 0.0 } else { 1.0 }, night_now, icy);
+        // in short slices, so a fast game speed moves them as far as it should without skipping over water or walls
+        let slices = (adt / 0.1).ceil().max(1.0);
+        for _ in 0..slices as usize { update_critters(&mut critters, &world, view, [(rx, ry), dog], adt / slices, night_now, icy); }
         for (i, c) in critters.iter().enumerate() { objs.push((c.y, Obj::Critter(i))); }
         let in_view = |x: f32, y: f32| x > view.0 - 4.0 && x < view.2 + 4.0 && y > view.1 - 1.0 && y < view.3 + 4.0;
         for (i, &(vx, vy, _)) in village.iter().enumerate() { if in_view(vx as f32, vy as f32) { objs.push((vy as f32 + 0.6, Obj::Village(i))); } }
         // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
         let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
-        for v in villagers_out.iter_mut() { v.advance(get_frame_time() * if paused { 0.0 } else { 1.0 }, home_time); }
-        let villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at(get_time())).collect();
+        for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
+        let villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
         // a building going up: the farmer is on the way to its site or at work there
@@ -482,13 +499,13 @@ async fn main() {
         let square = village.iter().find(|v| v.2 == 2).map(|v| (v.0 as f32 + 0.5, v.1 as f32 + 0.5)).unwrap_or((0.0, 0.0));
         if festival && in_view(square.0, square.1) {
             for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); }
-            for i in (0..7).filter(|_| dancers > 0.0) { let a = i as f32 / 7.0 * std::f32::consts::TAU + get_time() as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
+            for i in (0..7).filter(|_| dancers > 0.0) { let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
         }
         let shade = 1.0 - darkness(world.phase());
         // the cow grazes beside the barn by day (render-only); in winter she stays inside
         // at dusk she ambles back to the barn doors and goes in (and comes out again in the morning)
-        let cow_home = winter || darkness(world.phase()) >= 0.4;
-        let cdt = get_frame_time() * if paused { 0.0 } else { 0.2 };
+        let cow_home = winter || snow > 0.3 || darkness(world.phase()) >= 0.4;
+        let cdt = adt * 0.2;
         cow_in = if cow_home { (cow_in + cdt).min(1.0) } else { (cow_in - cdt).max(0.0) };
         let cow = if world.has(Building::Barn) && cow_in < 1.0 {
             let (bx, by) = Building::Barn.site();
@@ -516,7 +533,7 @@ async fn main() {
         for (i, c) in chickens.iter().enumerate() { objs.push((c.1 + 0.9, Obj::Chicken(i))); }
         if farmer_in < 1.0 { objs.push((ry + 0.25, Obj::Farmer)); }
         objs.push((dog.1 + 0.3, Obj::Dog));
-        if winter { objs.push((HOUSE.1 as f32 + 1.95, Obj::Snowman)); }
+        if snow > 0.5 { objs.push((HOUSE.1 as f32 + 1.95, Obj::Snowman)); }
         objs.sort_by(|p, q| p.0.total_cmp(&q.0));
 
         // an open cottage door (the 48x48 house pictures share one door): the lamp-lit room shows through
@@ -546,15 +563,15 @@ async fn main() {
                             let (px, py) = (px - ts, top);
                             if world.agent.flag {
                                 // flagpole on the roof, the cloth ripples in the wind
-                                let t = get_time() as f32 * (2.0 + wind * 8.0);
+                                let t = flag_ph;
                                 draw_rectangle(px + 13.0 * scale, py + 1.0 * scale, scale, 9.0 * scale, Color::new(0.35, 0.25, 0.2, 1.0));
                                 for i in 0..5 {
                                     draw_rectangle(px + (14 + i) as f32 * scale, py + 1.0 * scale + (t + i as f32 * 0.8).sin() * 0.6 * scale, scale, 3.0 * scale, Color::new(0.9, 0.25 + 0.1 * i as f32 * 0.5, 0.2, 1.0));
                                 }
                             }
                             if world.agent.vane {
-                                // weathervane on the ridge: a cock that swings slowly with the wind
-                                let sway = (get_time() as f32 * 0.7).sin();
+                                // weathervane on the ridge: the cock turns slowly to show where the wind blows
+                                let sway = vane;
                                 let c = Color::new(0.2, 0.2, 0.25, 1.0);
                                 draw_rectangle(px + 26.0 * scale, py - 1.0 * scale, scale, 5.0 * scale, c);
                                 draw_rectangle(px + (24.0 + sway) * scale, py - 2.0 * scale, 5.0 * scale, scale, c);
@@ -572,7 +589,17 @@ async fn main() {
                         }
                         Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
                         Tile::Chest => draw(S_CHEST, px, py, false),
-                        Tile::Greenhouse => { bld(sprites_bld::GREENHOUSE, px); }
+                        Tile::Greenhouse => {
+                            bld(sprites_bld::GREENHOUSE, px);
+                            // its beds, seen through the front glass: half-size plants in a row along the bottom
+                            for (i, b) in world.greenhouse.iter().enumerate() {
+                                let Tile::Crop { growth, kind } = *b else { continue };
+                                let idx = if growth < 0.8 { S_SPROUT } else if growth < RIPE { S_LEAFY } else { match kind { CropKind::Potato => S_POTATO, _ => S_CARROT } };
+                                let r = rects[idx];
+                                draw_texture_ex(atlas, px + i as f32 * ts * 0.5, py + ts - r.h * scale * 0.5 - 2.0 * scale, Color::new(0.9, 1.0, 0.92, 0.9),
+                                    DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale * 0.5, r.h * scale * 0.5)), ..Default::default() });
+                            }
+                        }
                         Tile::Coop => { bld(sprites_bld::COOP, px); }
                         Tile::Fence => draw(S_FENCE, px, py, false),
                         Tile::Lantern => { bld(sprites_bld::LANTERN, px); }
@@ -584,10 +611,10 @@ async fn main() {
                         Tile::Market => { bld(sprites_bld::MARKET, px); }
                         Tile::Well => { bld(sprites_bld::WELL, px); }
                         Tile::Windmill => {
-                            // four lattice sails turn on the hub; real time keeps them smooth at any game speed
+                            // four lattice sails turn on the hub at the speed the wind gives them (see sail_ang)
                             let top = bld(sprites_bld::WINDMILL, px);
                             let (hx, hy) = (px + sprites_bld::MILL_HUB.0 * scale, top + sprites_bld::MILL_HUB.1 * scale);
-                            let turn = (get_time() as f32 * (0.3 + wind * 2.4)) % std::f32::consts::TAU;
+                            let turn = sail_ang;
                             let wood = Color::new(0.36, 0.24, 0.15, 1.0);
                             let cloth = Color::new(0.93, 0.9, 0.82, 1.0);
                             for k in 0..4 {
@@ -611,7 +638,7 @@ async fn main() {
                     let (px, py) = (dx as f32 * ts - cam_x, dy as f32 * ts + hud_h - cam_y);
                     draw_ellipse(px + ts * 0.5, py + ts * 0.88, 0.4 * ts, 0.12 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.25 * shade));
                     draw(S_DECOR + i, px, py, false);
-                    if i == 2 && !winter && (get_time() * 3.0).fract() < 0.5 {
+                    if i == 2 && !winter && (vt * 3.0).fract() < 0.5 {
                         draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
                     }
                 }
@@ -628,21 +655,21 @@ async fn main() {
                     let fa = 1.0 - farmer_in;
                     draw_ellipse(ax * ts - cam_x, a.y * ts + hud_h - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade * fa));
                     // legs step in real time (a little quicker when the clock runs fast), not on sim steps
-                    let frame = if walking { 1 + ((walk_clock * 8.0 * speed.sqrt().min(2.0)) as usize % 2) } else { 0 };
+                    let frame = if walking { 1 + (walk_clock as usize % 2) } else { 0 };
                     // working (digging, chopping, casting) is a quick up-and-down bob
                     let busy = !a.moving && !walking && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
                     // work debris at the target tile: dirt, wood chips, stone dust or water drops
                     if let (true, Some(task)) = (busy && !at_pier, a.task) {
                         let col = match task.act { Act::Chop => Color::new(0.65, 0.45, 0.25, 1.0), Act::Mine => Color::new(0.7, 0.7, 0.72, 1.0), Act::Fish => Color::new(0.6, 0.8, 1.0, 1.0), _ => Color::new(0.5, 0.35, 0.2, 1.0) };
                         let (bx, by) = ((task.target.0 as f32 + 0.5) * ts - cam_x, (task.target.1 as f32 + 0.6) * ts + hud_h - cam_y);
-                        let t = get_time() as f32 * 3.0;
+                        let t = vt as f32 * 3.0;
                         for i in 0..4 {
                             let f = (t + i as f32 * 0.25).fract();
                             let dir = if i % 2 == 0 { 1.0 } else { -1.0 } * (0.4 + (i / 2) as f32 * 0.5);
                             draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
                         }
                     }
-                    let bob = if busy && !at_pier { (get_time() as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    let bob = if busy && !at_pier { (vt as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
                     let pose = if busy && at_pier { fv.pose } else { None };
                     let body = match pose {
                         Some(p) => S_LIFE + sprites_life::FISHING + p,
@@ -652,7 +679,7 @@ async fn main() {
                     draw_a(body, fx, fy - bob - farmer_in * 0.3 * ts, a.flip, fa);
                     // the tool for the job in hand: swung while working, held while walking to it
                     if let Some(k) = a.task.and_then(|t| tool_for(t.act)) {
-                        let t = get_time() as f32;
+                        let t = vt as f32;
                         let swing = if !busy { 0.35 } else {
                             match k {
                                 sprites_life::HOE | sprites_life::AXE | sprites_life::PICK | sprites_life::HAMMER => -0.9 + 1.5 * (1.0 - (t * 1.9).fract()).powi(2),
@@ -681,12 +708,12 @@ async fn main() {
                     }
                 }
                 Obj::Dog => {
-                    let bob = if dog_running { (get_time() as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    let bob = if dog_running { (vt as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
                     draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts + hud_h - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
                     draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts + hud_h - cam_y - bob, dog_flip);
                     // a little heart floats up when the dog has caught up with the farmer and they both stand still
                     if !dog_running && !a.moving && !sleeping_inside {
-                        let age = (get_time() as f32 * 0.5).fract();
+                        let age = (vt as f32 * 0.5).fract();
                         let (hx, hy) = (dog.0 * ts - cam_x + (age * 9.0).sin() * 2.0 * scale, dog.1 * ts - 0.7 * ts + hud_h - cam_y - age * 0.6 * ts);
                         let c = Color::new(0.95, 0.3, 0.4, 1.0 - age);
                         draw_circle(hx - scale, hy, scale * 1.2, c);
@@ -697,11 +724,11 @@ async fn main() {
                 Obj::Critter(i) => {
                     let c = &critters[i];
                     let moving = (c.tx - c.x).hypot(c.ty - c.y) > 0.05;
-                    let tick = (get_time() * if c.running { 10.0 } else { 5.0 }) as usize % 2;
+                    let tick = (vt * if c.running { 10.0 } else { 5.0 }) as usize % 2;
                     let (idx, w, h) = match c.kind {
                         Kind::Rabbit => (sprites_life::RABBIT + if moving { tick } else { 0 }, 1.0, 1.0),
-                        Kind::Deer => (sprites_life::DEER + usize::from(!moving && c.rest > 0.0 && (get_time() * 0.3 + c.x as f64).fract() < 0.7), 2.0, 2.0),
-                        Kind::Duck => (sprites_life::DUCK + (get_time() * 1.5) as usize % 2, 1.0, 1.0),
+                        Kind::Deer => (sprites_life::DEER + usize::from(!moving && c.rest > 0.0 && (vt * 0.3 + c.x as f64).fract() < 0.7), 2.0, 2.0),
+                        Kind::Duck => (sprites_life::DUCK + (vt * 1.5) as usize % 2, 1.0, 1.0),
                         Kind::Fox => (sprites_life::FOX + if moving { tick } else { 0 }, 1.0, 1.0),
                     };
                     let (px, py) = ((c.x - w / 2.0) * ts - cam_x, (c.y - h + 0.15) * ts + hud_h - cam_y);
@@ -758,12 +785,12 @@ async fn main() {
                 }
                 Obj::Reveller(i) => {
                     // villagers dance in a ring round the well, hopping to the music
-                    let a = i as f32 / 7.0 * std::f32::consts::TAU + get_time() as f32 * 0.3;
+                    let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3;
                     let (x, y) = (square.0 + a.cos() * 1.8, square.1 + 2.0 + a.sin() * 1.1);
-                    let hop = ((get_time() as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
+                    let hop = ((vt as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
                     let look = i % sprites_life::VILLAGER_LOOKS;
                     draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
-                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (get_time() * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y - hop, a.cos() > 0.0, dancers);
+                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (vt * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y - hop, a.cos() > 0.0, dancers);
                 }
                 Obj::Snowman => {
                     // a snowman stands by the house all winter
@@ -783,7 +810,7 @@ async fn main() {
 
         // while the farmer sleeps, little z's float up from the chimney side of the house
         if sleeping_inside {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..3 {
                 let age = (t * 0.5 + i as f32 / 3.0).fract();
                 let (zx, zy) = ((HOUSE.0 as f32 + 0.9) * ts - cam_x + (age * 5.0).sin() * 3.0 * scale, HOUSE.1 as f32 * ts + hud_h - cam_y - age * 1.6 * ts);
@@ -794,7 +821,7 @@ async fn main() {
 
         // fishing line, bobber, and a fish swung up on a catch (no splashes: the water stays calm)
         if let Some(tip) = rod_tip {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let to_px = |x: f32, y: f32| vec2(x * ts - cam_x, y * ts + hud_h - cam_y);
             let spot = to_px(DOCK.0 as f32 - 2.5 + (t * 1.3).sin() * 0.05, DOCK.1 as f32 + 0.5 + (t * 2.0).sin() * 0.04);
             let pier_end = to_px(DOCK.0 as f32 - 2.15, DOCK.1 as f32 + 0.75);
@@ -843,8 +870,8 @@ async fn main() {
             let puffs = if sleeping_inside || cold { 6 } else { 3 };
             let (hx, hy) = ((HOUSE.0 - 1) as f32 * ts + 35.5 * scale - cam_x, (HOUSE.1 + 1) as f32 * ts - 48.0 * scale + hud_h - cam_y);
             for i in 0..puffs {
-                let t = ((get_time() as f32 * 0.35) + i as f32 / puffs as f32).fract(); // 0 = chimney, 1 = gone
-                let x = hx + (t * 9.0 + i as f32).sin() * 2.0 * scale + t * (2.0 + wind * 16.0) * scale;
+                let t = ((vt as f32 * 0.35) + i as f32 / puffs as f32).fract(); // 0 = chimney, 1 = gone
+                let x = hx + (t * 9.0 + i as f32).sin() * 2.0 * scale + t * (2.0 + wind * 16.0) * wx * scale;
                 let y = hy - t * 14.0 * scale;
                 let r = (1.0 + t * 2.5) * scale;
                 draw_circle(x, y, r, Color::new(0.85, 0.85, 0.88, 0.55 * (1.0 - t)));
@@ -853,7 +880,7 @@ async fn main() {
 
         // soft cloud shadows drift across the ground on sunny days
         if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..5 {
                 let h = hash(i, 733) as f32;
                 let x = (t * (9.0 + h % 7.0) + h * 5.0) % (screen_width() + 600.0) - 300.0;
@@ -877,15 +904,15 @@ async fn main() {
             for i in 0..n {
                 let h = hash(i, 17) as f32;
                 let fall = (vt as f32 * if snow { 40. } else { 380. } + h) % wh;
-                // the wind drives the drops and flakes east, and slants the rain
-                let x = (h * 0.37 + vt as f32 * if snow { 6. + wind * 30. } else { 30. + wind * 120. } + (fall * wind * 0.4)).rem_euclid(screen_width());
+                // the wind drives the drops and flakes along, and slants the rain
+                let x = (h * 0.37 + drift * if snow { 30. } else { 120. } + (fall * wind * wx * 0.4)).rem_euclid(screen_width());
                 if snow { draw_rectangle(x, wy + fall, 3., 3., WHITE); }
-                else { draw_line(x, wy + fall, x + 1.0 + wind * 7.0, wy + fall + 9., 1.5, Color::new(0.7, 0.8, 1.0, 0.6)); }
+                else { draw_line(x, wy + fall, x + wind * wx * 7.0, wy + fall + 9., 1.5, Color::new(0.7, 0.8, 1.0, 0.6)); }
             }
         }
 
-        // winter frost creeps in from the screen edges, thickest at night
-        if world.season() == Season::Winter {
+        // frost creeps in from the screen edges when the air is below freezing, thickest at night
+        if world.temperature() < 0.5 {
             let a = 0.10 + darkness(world.phase()) * 0.12;
             for i in 0..8 {
                 let k = i as f32 / 8.0;
@@ -934,7 +961,7 @@ async fn main() {
             for i in 0..4 {
                 let (px, py) = (HOUSE.0 as f32 - 2.4 + i as f32 * 0.4, HOUSE.1 as f32 + 1.2 + (i % 2) as f32 * 0.12);
                 let (sx, sy) = (px * ts - cam_x, py * ts + hud_h - cam_y);
-                let sway = (get_time() as f32 * 1.5 + i as f32).sin() * 0.4 * scale;
+                let sway = (vt as f32 * 1.5 + i as f32).sin() * 0.4 * scale;
                 draw_rectangle(sx - 0.5 * scale, sy - 3. * scale, scale, 3. * scale, Color::new(0.25, 0.55, 0.2, 1.0));
                 let col = [Color::new(0.95, 0.25, 0.3, 1.0), Color::new(0.98, 0.85, 0.2, 1.0), Color::new(0.9, 0.4, 0.85, 1.0), Color::new(0.97, 0.6, 0.2, 1.0)][i];
                 draw_ellipse(sx + sway, sy - 4. * scale, 1.5 * scale, 2. * scale, 0.0, col);
@@ -949,7 +976,7 @@ async fn main() {
             for i in 0..12 {
                 let u = i as f32 / 11.0;
                 let (fx, fy) = (x0 + (x1 - x0) * u, y0 + (u * std::f32::consts::PI).sin() * 0.5 * ts);
-                let flap = (get_time() as f32 * 3.0 + i as f32).sin() * 0.6 * scale;
+                let flap = (vt as f32 * 3.0 + i as f32).sin() * 0.6 * scale;
                 draw_triangle(vec2(fx - 2. * scale, fy), vec2(fx + 2. * scale, fy), vec2(fx + flap, fy + 4. * scale), cols[i % 4]);
             }
         }
@@ -967,7 +994,7 @@ async fn main() {
 
         // rain splashes: tiny rings pop up on random ground tiles and fade
         if world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let n = if world.storm_now() { 40 } else { 18 };
             for i in 0..n {
                 let slot = (t * 3.0) as usize + i * 7;
@@ -990,13 +1017,13 @@ async fn main() {
         if world.heat_wave() && p_day_ok(world.phase()) {
             draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.85, 0.3, 0.10));
             for i in 0..6 {
-                let y = wy + wh * (0.55 + 0.07 * i as f32) + (get_time() as f32 * 1.5 + i as f32).sin() * 3.0;
+                let y = wy + wh * (0.55 + 0.07 * i as f32) + (vt as f32 * 1.5 + i as f32).sin() * 3.0;
                 draw_rectangle(0., y, screen_width(), 2.0, Color::new(1.0, 0.95, 0.6, 0.12));
             }
         }
         // harvest festival: confetti drifts down all day
         if world.festival_today() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..60u32 {
                 let h = hash(i as usize, 11);
                 let x = (h % 1000) as f32 / 1000.0 * screen_width() + (t * 0.7 + i as f32).sin() * 12.0;
@@ -1032,7 +1059,7 @@ async fn main() {
         {
             let beam = (1.0 - (p - 0.33).abs() / 0.09).max(0.0);
             if beam > 0.0 && world.weather == Weather::Sunny && world.season() != Season::Winter {
-                let t = get_time() as f32;
+                let t = vt as f32;
                 for i in 0..4 {
                     let x0 = screen_width() * (0.12 + i as f32 * 0.24) + (t * 0.3 + i as f32).sin() * 12.0;
                     let a = (0.05 + 0.02 * (t * 0.5 + i as f32 * 2.0).sin()) * beam;
@@ -1048,7 +1075,7 @@ async fn main() {
         {
             let mist = (1.0 - (p - 0.28).abs() / 0.1).max(0.0);
             if mist > 0.0 && (world.weather != Weather::Sunny || matches!(world.season(), Season::Autumn | Season::Winter)) {
-                let t = get_time() as f32;
+                let t = vt as f32;
                 for i in 0..6 {
                     let y = wy + wh * (0.45 + i as f32 * 0.09);
                     let off = (t * 6.0 + i as f32 * 140.0) % (screen_width() + 300.0) - 150.0;
@@ -1084,7 +1111,7 @@ async fn main() {
                     let (p, q) = (at(k as f32 / n as f32), at((k + 1) as f32 / n as f32));
                     draw_line(p.x, p.y, q.x, q.y, scale * 0.5, Color::new(0.3, 0.2, 0.15, 1.0));
                     let m = (p + q) / 2.0;
-                    let sway = (get_time() as f32 * 3.0 + k as f32).sin() * wind * 2.0 * scale;
+                    let sway = (vt as f32 * 3.0 + k as f32).sin() * wind * 2.0 * scale;
                     draw_triangle(vec2(m.x - 2.0 * scale, m.y), vec2(m.x + 2.0 * scale, m.y), vec2(m.x + sway, m.y + 4.0 * scale), flags[k % 4]);
                     if k % 2 == 0 && darkness(world.phase()) > 0.2 { lights.push(Light { x: (m.x + cam_x) / ts, y: (m.y - hud_h + cam_y) / ts + 1.0, r: 1.6, k: 0.5 }); }
                 }
@@ -1100,7 +1127,7 @@ async fn main() {
 
         // stars twinkle and a moon rides the night sky on clear nights
         if dark > 0.3 && !world.raining_now() && world.weather != Weather::Snow {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let fade = ((dark - 0.3) * 3.0).min(1.0);
             for i in 0..40 {
                 let h = hash(i, 55);
@@ -1122,11 +1149,11 @@ async fn main() {
 
         // autumn leaves drift down on the wind
         if world.season() == Season::Autumn && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..24 {
                 let h = hash(i, 123) as f32;
                 let y = wy + (t * (18.0 + h % 13.0) + h) % wh;
-                let x = (h * 0.31 + t * (4.0 + wind * 40.0) + (t * 1.7 + h).sin() * 14.0).rem_euclid(screen_width());
+                let x = (h * 0.31 + drift * 40.0 + (t * 1.7 + h).sin() * 14.0).rem_euclid(screen_width());
                 let c = if i % 3 == 0 { Color::new(0.8, 0.3, 0.1, 0.9) } else { Color::new(0.9, 0.6, 0.15, 0.9) };
                 draw_rectangle(x, y, 1.5 * scale, 1.0 * scale, c);
             }
@@ -1134,7 +1161,7 @@ async fn main() {
 
         // spring petals drift on the breeze, summer butterflies flutter over the field by day
         if dark < 0.2 && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             match world.season() {
                 Season::Spring => for i in 0..20 {
                     let h = hash(i, 211) as f32;
@@ -1156,7 +1183,7 @@ async fn main() {
 
         // ripples spread over the pond; rain makes many, a calm day a few
         {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let n = if world.raining_now() { 7 } else { 3 };
             let (px0, py0, pw, ph) = POND;
             for i in 0..n {
@@ -1171,7 +1198,7 @@ async fn main() {
 
         // lily pads float on the pond from spring to autumn; now and then a fish leaps
         if world.season() != Season::Winter {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let (px0, py0, pw, ph) = POND;
             let at = |fx: f32, fy: f32| ((px0 as f32 + fx * pw as f32) * ts - cam_x, (py0 as f32 + fy * ph as f32) * ts + hud_h - cam_y);
             for i in 0..5 {
@@ -1193,8 +1220,8 @@ async fn main() {
         }
 
         // dark fish shadows glide slowly under the pond surface by day (not under winter ice)
-        if world.season() != Season::Winter && dark < 0.4 {
-            let t = get_time() as f32;
+        if !icy && dark < 0.4 {
+            let t = vt as f32;
             let (px0, py0, pw, ph) = POND;
             for i in 0..3 {
                 let h = hash(i, 389) as f32;
@@ -1208,7 +1235,7 @@ async fn main() {
 
         // on clear nights the moon glitters in short silver dashes on the open water
         if dark > 0.3 && world.weather == Weather::Sunny && world.season() != Season::Winter {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let fade = ((dark - 0.3) * 3.0).min(1.0);
             let (px0, py0, pw, ph) = POND;
             for i in 0..9 {
@@ -1222,7 +1249,7 @@ async fn main() {
 
         // a few birds cross the sky on clear days
         if dark < 0.2 && world.weather == Weather::Sunny {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..3 {
                 let h = hash(i, 523) as f32;
                 let x = (t * (30.0 + h % 17.0) + h * 3.0) % (screen_width() + 80.0) - 40.0;
@@ -1238,7 +1265,7 @@ async fn main() {
         if world.has(Building::Beehive) && dark < 0.2 && world.season() != Season::Winter {
             let (bx0, by0) = Building::Beehive.site();
             let (cx, cy) = ((bx0 as f32 + 0.5) * ts - cam_x, (by0 as f32 + 0.4) * ts + hud_h - cam_y);
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..4 {
                 let ph = t * (2.0 + i as f32 * 0.7) + i as f32 * 1.9;
                 draw_rectangle(cx + ph.cos() * ts * 0.7, cy + (ph * 1.3).sin() * ts * 0.4, scale, scale, Color::new(0.1, 0.07, 0.05, 1.0));
@@ -1246,8 +1273,8 @@ async fn main() {
         }
 
         // in winter the farmer's breath puffs up in little clouds, now and then
-        if world.season() == Season::Winter && !sleeping_inside {
-            let t = get_time() as f32;
+        if air < 5.0 && !sleeping_inside {
+            let t = vt as f32;
             for k in 0..3 {
                 let age = (t * 0.8 + k as f32 / 3.0).fract();
                 let (px, py) = (fx + ts * 0.55 + age * ts * 0.4, fy + ts * 0.25 - age * ts * 0.35);
@@ -1255,8 +1282,8 @@ async fn main() {
             }
         }
         // dew sparkles on the grass in the cool light of early morning
-        if (0.2..0.4).contains(&world.phase()) && world.weather == Weather::Sunny && world.season() != Season::Winter {
-            let t = get_time() as f32;
+        if (0.2..0.4).contains(&world.phase()) && world.weather == Weather::Sunny && air > 1.0 && snow < 0.3 {
+            let t = vt as f32;
             for i in 0..18 {
                 let h = hash(i, 53) as f32;
                 let blink = ((t * 1.5 + h).sin() * 0.5 + 0.5).powi(6);
@@ -1266,7 +1293,7 @@ async fn main() {
         }
         // until a scarecrow stands, two crows hop and peck around the field in the morning
         if world.day() >= CROW_DAY && !world.has(Building::Scarecrow) && (0.22..0.5).contains(&world.phase()) && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let ink = Color::new(0.07, 0.07, 0.1, 1.0);
             for i in 0..2 {
                 let h = hash(i, 271) as f32;
@@ -1279,8 +1306,8 @@ async fn main() {
             }
         }
         // yellow pollen motes rise from the flower beds on warm, dry days
-        if world.agent.beds > 0 && dark < 0.2 && matches!(world.season(), Season::Spring | Season::Summer) && !world.raining_now() {
-            let t = get_time() as f32;
+        if world.agent.beds > 0 && dark < 0.2 && air > 12.0 && !world.raining_now() {
+            let t = vt as f32;
             for i in 0..world.agent.beds.min(8) {
                 let (bx, by) = bed_site(i);
                 let age = (t * 0.3 + hash(i as usize, 41) as f32 * 0.07).fract();
@@ -1300,7 +1327,7 @@ async fn main() {
         // bats flutter across the sky at dusk and dawn on mild evenings
         let ph = world.phase();
         if ((0.76..0.88).contains(&ph) || (0.12..0.22).contains(&ph)) && world.season() != Season::Winter && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..3 {
                 let h = hash(i, 29) as f32;
                 let x = (t * (30.0 + h % 20.0) + h * 7.0).rem_euclid(screen_width() + 40.0) - 20.0;
@@ -1316,7 +1343,7 @@ async fn main() {
         if dark > 0.4 && !world.raining_now() && world.has(Building::Market) {
             let (mx, my) = Building::Market.site();
             let (ox, oy) = ((mx as f32 + 1.4) * ts - cam_x, (my + 1) as f32 * ts - 29.0 * scale + hud_h - cam_y);
-            let t = get_time() as f32;
+            let t = vt as f32;
             let blink = (t * 0.4).fract() < 0.04;
             draw_rectangle(ox, oy - 3.0 * scale, 3.0 * scale, 4.0 * scale, Color::new(0.45, 0.35, 0.25, 1.0));
             draw_rectangle(ox, oy - 4.0 * scale, scale, scale, Color::new(0.45, 0.35, 0.25, 1.0));
@@ -1328,7 +1355,7 @@ async fn main() {
         }
         // a moth circles the lantern flame at night
         if dark > 0.3 && world.has(Building::Lantern) && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let (lx, ly) = Building::Lantern.site();
             let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly + 1) as f32 * ts - 21.0 * scale + hud_h - cam_y);
             let a = t * 2.6;
@@ -1341,8 +1368,8 @@ async fn main() {
             draw_rectangle(mx + scale * 0.5, my - flap, scale, scale, c);
         }
         // frogs sit on the pond bank on warm rainy days and hop now and then
-        if world.weather == Weather::Rain && matches!(world.season(), Season::Spring | Season::Summer) {
-            let t = get_time() as f32;
+        if world.weather == Weather::Rain && air > 10.0 {
+            let t = vt as f32;
             let (px0, py0, _, ph) = POND;
             for i in 0..3 {
                 let h = hash(i, 517) as f32;
@@ -1357,8 +1384,8 @@ async fn main() {
             }
         }
         // sun glints sparkle on the snow on clear winter days
-        if world.season() == Season::Winter && world.weather == Weather::Sunny && dark < 0.3 {
-            let t = get_time() as f32;
+        if snow > 0.5 && world.weather == Weather::Sunny && dark < 0.3 {
+            let t = vt as f32;
             for i in 0..16 {
                 let h = hash(i, 613) as f32;
                 let tw = ((t * 1.5 + h).sin() * 0.5 + 0.5).powi(6);
@@ -1384,18 +1411,18 @@ async fn main() {
         }
         // wind streaks sweep across the screen during storms
         if world.storm_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..10 {
                 let h = hash(i, 271) as f32;
-                let x = ((t * 420.0 + h * 13.0) % (screen_width() + 160.0)) - 80.0;
+                let x = (drift * 700.0 + h * 13.0).rem_euclid(screen_width() + 160.0) - 80.0;
                 let y = wy + (h * 0.173 + (t * 0.5 + h).sin() * 6.0).rem_euclid(wh);
                 draw_line(x, y, x + 36.0 * scale / 2.0, y - 2.0, scale * 0.5, Color::new(1.0, 1.0, 1.0, 0.18));
             }
         }
         // a small bird perches on the scarecrow's arm on calm days once it stands
-        if world.has(Building::Scarecrow) && !world.raining_now() && dark < 0.4 && (get_time() / 20.0).fract() < 0.6 {
+        if world.has(Building::Scarecrow) && !world.raining_now() && dark < 0.4 && (vt / 20.0).fract() < 0.6 {
             let (sx, sy) = Building::Scarecrow.site();
-            let hop = if (get_time() * 0.7).fract() < 0.05 { scale } else { 0.0 };
+            let hop = if (vt * 0.7).fract() < 0.05 { scale } else { 0.0 };
             let (bx, by) = ((sx as f32 + 0.12) * ts - cam_x, (sy as f32 + 0.3) * ts + hud_h - cam_y - hop);
             draw_rectangle(bx, by, scale * 2.0, scale * 1.5, Color::new(0.55, 0.4, 0.3, 1.0));
             draw_rectangle(bx - scale, by - scale * 0.5, scale * 1.2, scale, Color::new(0.55, 0.4, 0.3, 1.0));
@@ -1416,7 +1443,7 @@ async fn main() {
         }
         // summer: dandelion fluff drifts on the breeze by day
         if world.season() == Season::Summer && dark < 0.3 && !world.raining_now() {
-            let t = get_time() as f32;
+            let t = vt as f32;
             for i in 0..8 {
                 let h = hash(i, 313) as f32;
                 let x = ((t * 18.0 + h * 7.0) % (screen_width() + 40.0)) - 20.0;
@@ -1426,8 +1453,8 @@ async fn main() {
             }
         }
         // winter: the farmer's breath puffs rise and fade in the cold
-        if world.season() == Season::Winter && !matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) {
-            let t = get_time() as f32;
+        if air < 5.0 && !matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) {
+            let t = vt as f32;
             for k in 0..3 {
                 let age = (t * 0.7 + k as f32 / 3.0).fract();
                 let (bx, by) = (rx * ts - cam_x + ts * 0.25 + age * 6.0 * scale, ry * ts - ts * 0.55 + hud_h - cam_y - age * 8.0 * scale);
@@ -1435,8 +1462,8 @@ async fn main() {
             }
         }
         // dusk: a few bats flit across the sky on warm evenings
-        if dark > 0.2 && dark < 0.7 && matches!(world.season(), Season::Summer | Season::Autumn) && world.weather == Weather::Sunny {
-            let t = get_time() as f32;
+        if dark > 0.2 && dark < 0.7 && air > 10.0 && world.weather == Weather::Sunny {
+            let t = vt as f32;
             for i in 0..4 {
                 let h = hash(i, 419) as f32;
                 let x = ((t * 55.0 + h * 11.0) % (screen_width() + 80.0)) - 40.0;
@@ -1450,7 +1477,7 @@ async fn main() {
         }
         // autumn: a V of geese crosses the sky now and then by day
         if world.season() == Season::Autumn && dark < 0.3 && world.weather == Weather::Sunny {
-            let t = get_time() as f32;
+            let t = vt as f32;
             let cyc = (t / 45.0).fract();
             if cyc < 0.5 {
                 let hx = cyc * 2.0 * (screen_width() + 200.0) - 100.0;
@@ -1471,7 +1498,7 @@ async fn main() {
             let body = Color::new(0.45, 0.33, 0.22, 1.0);
             draw_rectangle(ox, oy, scale * 3.0, scale * 4.0, body);
             draw_rectangle(ox + scale * 0.4, oy + scale * 0.7, scale * 2.2, scale * 1.0, Color::new(0.8, 0.7, 0.5, 1.0));
-            let blink = (get_time() * 0.5).fract() < 0.06;
+            let blink = (vt * 0.5).fract() < 0.06;
             let eye = Color::new(1.0, 0.9, 0.3, 1.0);
             if !blink {
                 draw_rectangle(ox + scale * 0.5, oy + scale * 0.9, scale * 0.8, scale * 0.8, eye);
@@ -1479,8 +1506,8 @@ async fn main() {
             }
         }
         // fireflies drift over the grass on warm nights
-        if dark > 0.25 && matches!(world.season(), Season::Spring | Season::Summer) && world.weather != Weather::Rain {
-            let t = get_time() as f32;
+        if dark > 0.25 && air > 14.0 && world.weather != Weather::Rain {
+            let t = vt as f32;
             for i in 0..14 {
                 let h = hash(i, 91) as f32;
                 let x = (h * 0.013 + (t * 0.15 + h).sin() * 40.0).rem_euclid(screen_width());
@@ -1636,10 +1663,10 @@ mod tests {
                 let mut t = 0.0;
                 while t < cycle {
                     v.s = t;
-                    let mut last = v.at(0.0);
+                    let mut last = v.at();
                     for _ in 0..20_000 {
                         v.advance(0.05, true);
-                        let now = v.at(0.0);
+                        let now = v.at();
                         if let (Some(a), None) = (last, now) {
                             // gone only at the door, already faded
                             assert!((a.0 - door.0).hypot(a.1 - door.1) < 0.2 && a.5 < 0.2, "seed {seed} villager {i} vanished at {:?}", (a.0, a.1));
@@ -1647,7 +1674,7 @@ mod tests {
                         if let (Some(a), Some(b)) = (last, now) { assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.2, "jumped"); }
                         last = now;
                     }
-                    assert!(v.at(0.0).is_none(), "seed {seed} villager {i} still out at night: s {} walk {} total {} start {t}", v.s, v.walk(), v.total);
+                    assert!(v.at().is_none(), "seed {seed} villager {i} still out at night: s {} walk {} total {} start {t}", v.s, v.walk(), v.total);
                     t += 3.7;
                 }
             }
