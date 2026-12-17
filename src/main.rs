@@ -136,15 +136,14 @@ async fn main() {
         if !pan_mode && is_key_pressed(KeyCode::Up) { hud_open = false; }
         if !pan_mode && is_key_pressed(KeyCode::Down) { hud_open = true; }
         if is_key_pressed(KeyCode::Escape) { break; }
-        // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
-        // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
-        let max_ui = if screen_height() >= 900.0 { 1.3 } else { 1.0 };
-        let ui = (screen_width() / HUD_W).clamp(0.5, max_ui);
+        // HUD scale and layout: wide panel scaled to the screen, or the narrow one on phones (hud.rs)
+        let layout = HudLayout::for_screen(screen_width(), screen_height());
+        let ui = layout.ui;
         // whole screen pixels, so the map never starts half a pixel down (that drew lines between tile rows on phones)
         hud_slide += ((if hud_open { 1.0 } else { 0.0 }) - hud_slide) * (1.0 - (-get_frame_time() * 12.0).exp());
         if (hud_slide - if hud_open { 1.0 } else { 0.0 }).abs() < 0.002 { hud_slide = if hud_open { 1.0 } else { 0.0 }; }
         // the map starts under the panel's visible part, on a whole pixel
-        let hud_h = (HUD_H * ui * hud_slide).round();
+        let hud_h = (layout.h() * ui * hud_slide).round();
         let tab = hud_tab(hud_h);
         let cam_btn = cam_button(tab);
         let asking = feedback::available() && feedback::consent() == 0;
@@ -159,7 +158,7 @@ async fn main() {
             if camctl.free { tour = false; }
         } else if is_mouse_button_pressed(MouseButton::Left) && hud_open {
             let (mx, my) = mouse_position();
-            match button_at(mx / ui, my / ui) {
+            match button_at(mx / ui, my / ui, layout.narrow) {
                 Some(i @ 0..=3) => { speed = [1., 4., 16., 64.][i]; paused = false; }
                 Some(4) => paused = !paused,
                 Some(5) => show_diary = !show_diary,
@@ -172,7 +171,7 @@ async fn main() {
         if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) || mouse_wheel().1 > 0.0 { zoom += 1; }
         if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) || mouse_wheel().1 < 0.0 { zoom -= 1; }
         // Largest whole-number pixel scale that still shows about 14 tiles of height, then the player's zoom.
-        let auto = ((screen_height() - if hud_open { HUD_H * ui } else { 0.0 }) / (14.0 * TILE as f32)).floor().max(2.0) as i32;
+        let auto = ((screen_height() - if hud_open { layout.h() * ui } else { 0.0 }) / (14.0 * TILE as f32)).floor().max(2.0) as i32;
         zoom = zoom.clamp(1 - auto, 8 - auto);
         let scale = (auto + zoom) as f32;
         let ts = TILE as f32 * scale;
@@ -417,18 +416,27 @@ async fn main() {
                     },
                 };
                 let r = rects[idx];
-                let deep = (1..=3).take_while(|k| below(*k)).count() as f32;
-                let hh = r.h.min(deep * TILE as f32);
                 let (px, py) = (left * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
                 let a = if icy { 0.12 } else { 0.3 };
-                for band in 0..(hh as usize).div_ceil(2) {
-                    // two pixel rows at a time, each shifted by the ripple
-                    let ry = band as f32 * 2.0;
-                    let wob = ((get_time() as f32 * 2.0 + ry * 0.7).sin() * if icy { 0.0 } else { 0.6 }).round() * scale;
-                    let src = Rect::new(r.x, r.y + r.h - ry - 2.0, r.w, 2.0);
-                    draw_texture_ex(atlas, px + wob, py + ry * scale, Color::new(0.75, 0.88, 1.0, a), DrawTextureParams {
-                        source: Some(src), dest_size: Some(vec2(r.w * scale, 2.0 * scale)), flip_x: flip, flip_y: true, ..Default::default()
-                    });
+                // one tile-wide column at a time, each only as deep as the water under that column: a wide
+                // building over a ragged shore must not mirror onto the grass beside the pond
+                let tw = TILE as f32;
+                let cols = (r.w / tw).ceil().max(1.0) as usize;
+                for c in 0..cols {
+                    let deep = (1..=3).take_while(|k| y + k < MAP_H && x + c < MAP_W && world.tile(x + c, y + k) == Tile::Pond).count() as f32;
+                    let hh = r.h.min(deep * tw);
+                    let cw = (r.w - c as f32 * tw).min(tw);
+                    // flipped, the picture's right edge lands on the left column
+                    let sx = if flip { r.x + r.w - c as f32 * tw - cw } else { r.x + c as f32 * tw };
+                    for band in 0..(hh as usize).div_ceil(2) {
+                        // two pixel rows at a time, each shifted by the ripple
+                        let ry = band as f32 * 2.0;
+                        let wob = ((get_time() as f32 * 2.0 + ry * 0.7).sin() * if icy { 0.0 } else { 0.6 }).round() * scale;
+                        let src = Rect::new(sx, r.y + r.h - ry - 2.0, cw, 2.0);
+                        draw_texture_ex(atlas, px + c as f32 * ts + wob, py + ry * scale, Color::new(0.75, 0.88, 1.0, a), DrawTextureParams {
+                            source: Some(src), dest_size: Some(vec2(cw * scale, 2.0 * scale)), flip_x: flip, flip_y: true, ..Default::default()
+                        });
+                    }
                 }
             }
         }
@@ -1522,7 +1530,7 @@ async fn main() {
         let icon = |i: usize, x: f32, y: f32, size: f32| {
             draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(art.rects[S_LIFE + sprites_life::ICON + i]), dest_size: Some(vec2(size, size)), ..Default::default() });
         };
-        if hud_slide > 0.0 { draw_hud(&world, speed, paused, active, ui, HUD_H * (1.0 - hud_slide), &icon); }
+        if hud_slide > 0.0 { draw_hud(&world, speed, paused, active, layout, layout.h() * (1.0 - hud_slide), &icon); }
         draw_hud_tab(tab, hud_open);
         draw_cam_button(cam_btn, camctl.free);
         // a banner fades in and out over the world at the start of every day
@@ -1547,15 +1555,24 @@ async fn main() {
         }
 
         if show_diary {
-            let (x, y, w, h) = (40., hud_h + 20., screen_width() - 80., screen_height() - hud_h - 40.);
+            let m = if layout.narrow { 10. } else { 40. };
+            let (x, y, w, h) = (m, hud_h + 20., screen_width() - 2. * m, screen_height() - hud_h - 40.);
             draw_rectangle(x, y, w, h, Color::from_rgba(245, 232, 200, 240));
             draw_rectangle_lines(x, y, w, h, 3., Color::from_rgba(120, 80, 50, 255));
             draw_text("The Farmer's Diary", x + 16., y + 30., 26., Color::from_rgba(90, 50, 30, 255));
-            let lines = ((h - 60.) / 22.) as usize;
-            let start = world.diary.len().saturating_sub(lines);
-            if world.diary.is_empty() { draw_text("Nothing written yet. Wait for the end of the first day.", x + 16., y + 64., 18., DARKGRAY); }
-            for (i, d) in world.diary[start..].iter().enumerate() {
-                draw_text(d, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
+            // entries wrap to the page (phones are narrow); the newest lines that fit are shown
+            let rows = ((h - 60.) / 22.) as usize;
+            let mut lines: Vec<String> = Vec::new();
+            for d in world.diary.iter().rev() {
+                if lines.len() >= rows { break; }
+                lines.splice(0..0, wrap(d, w - 32., 18));
+            }
+            let lines = &lines[lines.len().saturating_sub(rows)..];
+            if world.diary.is_empty() {
+                for (i, l) in wrap("Nothing written yet. Wait for the end of the first day.", w - 32., 18).iter().enumerate() { draw_text(l, x + 16., y + 64. + i as f32 * 22., 18., DARKGRAY); }
+            }
+            for (i, l) in lines.iter().enumerate() {
+                draw_text(l, x + 16., y + 64. + i as f32 * 22., 18., Color::from_rgba(60, 40, 30, 255));
             }
         }
 
@@ -1658,13 +1675,17 @@ mod tests {
     /// feedback button opens the Google Form over https.
     #[test]
     fn hud_buttons_fit_and_the_feedback_button_opens_the_form() {
-        for (i, label) in BUTTONS.iter().enumerate() {
-            let r = button_rect(i);
-            assert!(sim::drawable(label), "{label}");
-            assert!(label.chars().count() as f32 * 9.0 <= r.w, "{label} does not fit");
-            if i > 0 { assert!(button_rect(i - 1).right() < r.x, "buttons {} and {i} overlap", i - 1); }
+        for narrow in [false, true] {
+            for (i, label) in BUTTONS.iter().enumerate() {
+                let r = button_rect(i, narrow);
+                assert!(sim::drawable(label), "{label}");
+                assert!(label.chars().count() as f32 * 9.0 <= r.w, "{label} does not fit");
+                for j in 0..i { assert!(!button_rect(j, narrow).overlaps(&r), "buttons {j} and {i} overlap (narrow {narrow})"); }
+                assert_eq!(button_at(r.center().x, r.center().y, narrow), Some(i));
+            }
         }
-        assert!(button_rect(BUTTONS.len() - 1).right() < 640.0, "the buttons end before the coin bar");
+        assert!(button_rect(BUTTONS.len() - 1, false).right() < 640.0, "the buttons end before the coin bar");
+        assert!(button_rect(BUTTONS.len() - 1, true).right() <= NARROW_W - 10.0 && button_rect(BUTTONS.len() - 1, true).bottom() <= NARROW_H);
         assert_eq!(BUTTONS[7], "Feedback");
         assert!(platform::FEEDBACK_FORM.starts_with("https://docs.google.com/forms/") && platform::FEEDBACK_FORM.ends_with("/viewform"));
     }
@@ -1734,6 +1755,23 @@ mod tests {
     }
 
     /// Every tile kind has a minimap colour that is opaque.
+    /// Phones (portrait) get the narrow panel at a readable scale that is never wider than the screen; tablets,
+    /// phones on their side and desktops keep the wide one. Both leave most of the height to the map.
+    #[test]
+    fn the_hud_fits_phone_tablet_and_desktop_screens() {
+        for (w, h) in [(320.0, 568.0), (360.0, 640.0), (390.0, 844.0), (430.0, 932.0), (600.0, 960.0)] {
+            let l = HudLayout::for_screen(w, h);
+            assert!(l.narrow, "{w}x{h}");
+            assert!(w / l.ui >= NARROW_W - 0.01, "{w}x{h}: the narrow panel is cut off");
+            assert!(l.ui >= 0.55, "{w}x{h}: text too small ({})", l.ui);
+            assert!(l.h() * l.ui <= h * 0.4, "{w}x{h}: the panel takes too much of the screen");
+        }
+        for (w, h) in [(844.0, 390.0), (768.0, 1024.0), (1024.0, 768.0), (1366.0, 768.0), (1920.0, 1080.0)] {
+            let l = HudLayout::for_screen(w, h);
+            assert!(!l.narrow && w / l.ui >= HUD_W - 0.01 && l.h() * l.ui <= h * 0.42, "{w}x{h}: {l:?}");
+        }
+    }
+
     #[test]
     fn top_scores_match_a_stable_sort() {
         let v: Vec<(Act, f32)> = ALL_ACTS.iter().enumerate().map(|(i, &a)| (a, ((i * 7) % 5) as f32 * 0.1)).collect();
