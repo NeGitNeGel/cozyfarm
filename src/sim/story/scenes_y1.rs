@@ -70,6 +70,7 @@ pub static SCENES: &[Scene] = &[
         lines: &[
             l(Act, Both, "(Tables on the square, jars, little hand-labelled seed packets. Bea runs everything; nobody listens.)"),
             l(Bea, Both, "Seed Swap! The one festival we never cancelled. Mostly because seeds don't care about grudges."),
+            l(Act, Both, "(Pip proudly swaps a marble for a packet of radish seeds.)"),
             l(Pip, Both, "See? Marbles are currency. Nobody believes me."),
             l(Act, Both, "(Tobias stands at the edge of the square with his own seed bag, not coming near the tables.)"),
             l(Wren, A, "Aren't you swapping?"),
@@ -82,7 +83,7 @@ pub static SCENES: &[Scene] = &[
                   "Asked Tobias for advice. \"Seeds are earned.\" Then seeds at my door anyway.") },
     // spring in 28 days warms fast and real frosts are rare after the Seed Swap, so this is the first clear night
     // from day 17 (Tobias's knees say frost even when the thermometer won't; his lines quote no degrees)
-    Scene { id: 11, title: "The Frost Night", when: &[After(10), TobiasBond(2), InSeason(Season::Spring), FromDay(17), ColdClearNight(14.0), FromPhase(0.6), Near(House, 10.0)],
+    Scene { id: 11, title: "The Frost Night", when: &[After(10), TobiasBond(2), InSeason(Season::Spring), FromDay(17), ColdClearNight(14.0), Evening, Near(House, 10.0)],
         effects: &[CoverCrops, Flag(FLAG_FROST_SENSE), Flag(FLAG_FROST_BOOK), Quilt(QUILT_TOBIAS), Warms(1)],
         lines: &[
             l(Biscuit, Both, "[ Biscuit paces between door and window, then curls up by the stove, eyes on Wren. ]"),
@@ -103,7 +104,8 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Frost night. Covered the seedlings with Tobias. He left me his Frost Book.",
                   "Lit Mira's lamp for Tobias on the frost night. He left me his Frost Book.") },
-    Scene { id: 12, title: "Mending Glass", when: &[After(11), Clear, Daytime, Near(GreenhouseRuin, 3.0)], effects: &[RepairGreenhouse, Warms(1)],
+    // the first clear day after the frost night: from the next morning, never that same evening
+    Scene { id: 12, title: "Mending Glass", when: &[After(11), Clear, Daytime, BeforePhase(0.55), Near(GreenhouseRuin, 3.0)], effects: &[RepairGreenhouse, Warms(1)],
         lines: &[
             l(Act, Both, "(Tobias sits on a crate with a flask. Wren straightens frames, sets glass, drives nails.)"),
             l(Tobias, Both, "Not that one. That pane's cracked. Hold it up to the light."),

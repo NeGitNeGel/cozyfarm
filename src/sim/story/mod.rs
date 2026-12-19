@@ -51,6 +51,10 @@ pub enum Cond {
     FromPhase(f64),
     /// Working hours (the morning to late afternoon).
     Daytime,
+    /// Evening, from late afternoon until bedtime (not after midnight).
+    Evening,
+    /// The time of day is before this (from dawn): a scene for the next morning, not the same evening.
+    BeforePhase(f64),
     /// What Wren is doing right now (her first time with the hoe, say).
     Doing(Act),
     /// This day of the year (a festival).
@@ -234,6 +238,8 @@ impl World {
             Cond::Near(p, r) => { let (x, y) = self.place_xy(p); dist(self.agent.x, self.agent.y, (x, y)) <= r }
             Cond::FromPhase(f) => { let p = self.phase(); p >= f || p < 0.2 }
             Cond::Daytime => self.daytime(),
+            Cond::Evening => (0.6..0.95).contains(&self.phase()),
+            Cond::BeforePhase(f) => (0.2..f).contains(&self.phase()),
             Cond::Doing(act) => self.agent.task.is_some_and(|t| t.act == act),
             Cond::DayOfYear(d) => self.day_of_year() == d,
             Cond::FromDay(d) => self.day_of_year() >= d,

@@ -115,11 +115,15 @@ fn every_speaker_has_a_name_and_ezra_stands_by_the_post_office() {
 fn tobias_scenes_play_in_spring_and_the_greenhouse_is_mended() {
     for seed in [7, 1, 42] {
         let mut w = World::new(seed);
-        let mut seen = Vec::new();
+        let mut at = [0.0f64; 13];
         while w.day() <= SEASON_DAYS {
             w.step(0.05);
-            for id in [4, 10, 11, 12] { if w.story.played(id) && !seen.contains(&(id, 0)) { seen.push((id, 0)); println!("seed {seed}: scene {id} on day {}", w.day()); } }
+            for id in [4, 10, 11, 12] { if w.story.played(id) && at[id as usize] == 0.0 { at[id as usize] = w.time / DAY; } }
         }
+        println!("seed {seed}: scenes 4/10/11/12 on day {:.2?}", [at[4], at[10], at[11], at[12]].map(|t| t + 1.0));
+        // the frost night is an evening or night; the greenhouse is mended on a later morning, not that same evening
+        let night = |t: f64| (0.6..0.95).contains(&t.fract());
+        assert!(night(at[11]) && at[12] > at[11] + 0.1 && at[12].fract() < 0.55, "seed {seed}: frost night then the next clear day");
         for id in [4, 10, 11, 12] { assert!(w.story.played(id), "seed {seed}: scene {id} has not played in spring"); }
         assert!(w.has(Building::Greenhouse), "seed {seed}: the greenhouse is mended");
         assert!(w.story.tobias >= 4 && w.story.quilt != 0 && w.story.flag(super::super::story::FLAG_FROST_BOOK));
