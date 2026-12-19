@@ -129,13 +129,15 @@ pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
 }
 
 /// The rumor board on Millbrook's square: a board on two posts with notes pinned to it (bottom-left at x, y).
-pub(crate) fn draw_rumor_board(x: f32, y: f32, scale: f32) {
+pub(crate) fn draw_rumor_board(x: f32, y: f32, scale: f32, notes: usize) {
     let wood = Color::new(0.4, 0.26, 0.15, 1.0);
     draw_rectangle(x + 3.0 * scale, y - 8.0 * scale, 2.0 * scale, 8.0 * scale, wood);
     draw_rectangle(x + 11.0 * scale, y - 8.0 * scale, 2.0 * scale, 8.0 * scale, wood);
     draw_rectangle(x + scale, y - 17.0 * scale, 14.0 * scale, 10.0 * scale, Color::new(0.55, 0.38, 0.22, 1.0));
     draw_rectangle_lines(x + scale, y - 17.0 * scale, 14.0 * scale, 10.0 * scale, scale, wood);
-    for (nx, ny, c) in [(3.0, 15.0, Color::new(0.97, 0.95, 0.88, 1.0)), (8.0, 14.0, Color::new(0.92, 0.88, 0.7, 1.0)), (5.0, 11.0, Color::new(0.85, 0.9, 0.97, 1.0))] {
+    // two old notes, and a new one for each job still open
+    for &(nx, ny, c) in [(3.0, 15.0, Color::new(0.97, 0.95, 0.88, 1.0)), (8.0, 14.0, Color::new(0.92, 0.88, 0.7, 1.0)),
+        (5.0, 11.0, Color::new(0.85, 0.9, 0.97, 1.0)), (10.0, 11.0, Color::new(0.97, 0.85, 0.85, 1.0)), (2.0, 9.0, Color::new(0.88, 0.95, 0.85, 1.0))].iter().take(notes) {
         draw_rectangle(x + nx * scale, y - ny * scale, 4.0 * scale, 3.0 * scale, c);
     }
 }
