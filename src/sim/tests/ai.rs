@@ -106,6 +106,7 @@ fn learns_from_bad_outcomes() {
 #[test]
 fn paves_paths_that_speed_up_walking() {
     let mut w = World::new(7);
+    w.story.on = false; // a Classic farm: no story scene interrupts
     w.time = DAY * 20.0;
     w.last_day = w.day();
     for b in ALL_BUILDINGS { w.set(b.site(), b.tile()); }
@@ -118,6 +119,7 @@ fn paves_paths_that_speed_up_walking() {
     // walking on the path is faster than on grass
     let walk = |x: f32, y: f32, tx: usize, ty: usize| {
         let mut v = World::new(7);
+        v.story.on = false;
         v.agent.x = x; v.agent.y = y;
         v.agent.task = Some(Task { act: Act::Wander, target: (tx, ty), work: 1e9 });
         v.step(0.1);
@@ -125,6 +127,7 @@ fn paves_paths_that_speed_up_walking() {
     };
     let grass = walk(2.5, 2.5, 10, 2);
     let mut v = World::new(7);
+    v.story.on = false;
     v.set((2, 2), Tile::Path);
     v.agent.x = 2.5; v.agent.y = 2.5;
     v.agent.task = Some(Task { act: Act::Wander, target: (10, 2), work: 1e9 });

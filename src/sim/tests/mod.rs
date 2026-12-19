@@ -17,6 +17,7 @@ mod economy;
 mod farming;
 mod festivals;
 mod save;
+mod story;
 mod survival;
 mod ui;
 mod world;

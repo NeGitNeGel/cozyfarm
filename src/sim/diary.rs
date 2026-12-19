@@ -33,6 +33,10 @@ impl World {
         let rotted = self.withered.saturating_sub(w0);
         let gathered = (a.wood + a.stone) as i64 - (wood0 + stone0) as i64;
         let mut parts = vec![format!("Day {} ({}, {}):", self.last_day, season_of(self.last_day).label(), self.weather.label().to_ascii_lowercase())];
+        // the story first: the morning plan and what happened in its scenes
+        // (a day with scenes tells them instead of the plan: a journal line holds 255 letters)
+        if self.story.journal.is_empty() && !self.story.today.is_empty() { parts.push(self.story.today.clone()); }
+        parts.extend(self.story.journal.iter().take(3).cloned());
         parts.push(match harvested {
             0 => "Didn't manage to harvest anything today.".into(),
             1..=9 => format!("Gathered {harvested} crops."),
@@ -74,6 +78,8 @@ impl World {
         self.diary.push(line);
         if self.diary.len() > 60 { self.diary.remove(0); }
         self.today.clear();
+        self.story.journal.clear();
+        self.story.today.clear();
         let a = &self.agent;
         self.day_start = (a.harvested, self.withered, a.wood, a.stone);
         self.act_time = [0.0; NACTS];

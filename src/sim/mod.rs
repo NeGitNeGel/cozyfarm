@@ -13,6 +13,7 @@ pub mod climate; // temperature, wind, soil water, snow and ice, crop needs
 mod diary; // CSV report row and diary entry
 mod save; // binary save / load
 pub mod terrain; // the generated world map
+pub mod story; // Wren's story: scenes as data, the scene runner, its save state
 pub use climate::GH_PLOTS;
 pub use terrain::HOME;
 #[cfg(test)]
@@ -495,6 +496,8 @@ pub struct World {
     /// Tender crops killed by frost so far.
     pub frost_losses: u32,
     frost_day: u32,
+    /// Wren's story (off for saves from before it).
+    pub story: story::Story,
 }
 
 pub fn hash(x: usize, y: usize) -> u32 {
@@ -521,7 +524,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, crafts: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0, story: story::Story { on: true, ..Default::default() } };
         w.say("Started a new life with 3 seeds and 1 carrot.");
         w
     }
@@ -1041,6 +1044,7 @@ impl World {
 
         // Weather on the ground (wind, soil water, snow, ice, frost), then crops grow by temperature and water.
         self.step_climate(dt);
+        self.step_story(dt);
         // a storm hits when it breaks (around midday), not at dawn
         let p = self.phase();
         if self.storm_now() && p - (dt as f64 / DAY) < 0.4 { self.storm_damage(); }
@@ -1090,6 +1094,8 @@ impl World {
             self.agent.task = None;
         }
 
+        // during a story scene Wren stays put and listens (the task in hand waits)
+        if self.story.active.is_some() { self.agent.moving = false; return; }
         let mut task = match self.agent.task { Some(t) => t, None => self.decide() };
         if let Some(i) = ALL_ACTS.iter().position(|a| *a == task.act) { self.act_time[i] += dt; }
         self.min_food = self.min_food.min(self.agent.food);

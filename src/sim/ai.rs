@@ -60,6 +60,7 @@ impl World {
         // Evening carving wants a few spare logs beyond the goals' needs.
         let carve_wood = a.house_lvl >= 1 && a.crafts < CRAFT_CAP && a.wood < self.material_need_wood() + 3;
 
+        let errand = self.story_goal().filter(|_| self.daytime() && a.food > 40.0 && a.energy > 30.0 && !storm);
         let mut opts: [Candidate; NACTS] = [
             (Act::Eat, if a.stock() > 0 { hunger * hunger * 1.6 + if a.food < 25.0 { 0.6 } else { 0.0 } } else { 0.0 }, Some(here)),
             // Sleep is for the night (and the late evening); by day only an exhausted farmer lies down.
@@ -91,7 +92,11 @@ impl World {
             // Evenings by the stove: a log becomes spoons and bowls for the market.
             (Act::Whittle, if self.can_whittle() { 0.45 } else { 0.0 }, Some(HOUSE)),
             (Act::Mill, if self.can_mill() { if a.wheat >= WHEAT_PILE { 0.32 } else { 0.26 } } else { 0.0 }, Some(Building::Windmill.site())),
-            (Act::Wander, 0.05, Some((HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3))),
+            // A story errand (the next scene's place) beats spare-time jobs by day; otherwise a stroll.
+            match errand {
+                Some(p) => (Act::Wander, 0.9, Some(p)),
+                None => (Act::Wander, 0.05, Some((HOME.0 + (self.rand() as usize) % HOME.2, HOME.1 + (self.rand() as usize) % HOME.3))),
+            },
         ];
         // Character: a few weights lean one way or the other.
         let tr = self.agent.traits;
@@ -102,7 +107,7 @@ impl World {
                 Act::Fish if tr & ANGLER != 0 => o.1 += 0.06,
                 Act::Garden | Act::Orchard if tr & GARDENER != 0 => o.1 += 0.06,
                 Act::Sell if tr & THRIFTY != 0 => o.1 += 0.05,
-                Act::Wander if tr & HARDWORKING != 0 => o.1 *= 0.5,
+                Act::Wander if tr & HARDWORKING != 0 && errand.is_none() => o.1 *= 0.5,
                 _ => {}
             }
         }
