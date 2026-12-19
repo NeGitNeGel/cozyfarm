@@ -531,8 +531,13 @@ async fn main() {
         for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
         let mut villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
         // a story speaker from the village waits at their spot for the scene (Ezra by the post office)
-        if world.story_has(story::Who::Ezra) {
-            if let Some((x, y)) = world.speaker_xy(story::Who::Ezra) { villagers.push((x, y, false, true, 0, 1.0)); }
+        // (and Bea and Pip on the square, Tobias in his field or beside Wren): standing, facing Wren
+        // each keeps one look (Tobias's straw hat), whoever else is out
+        let folk_from = villagers.len();
+        let mut folk_looks = Vec::new();
+        for (who, look) in [(story::Who::Ezra, 0), (story::Who::Bea, 2), (story::Who::Pip, 0), (story::Who::Tobias, 1)] {
+            let here = if who == story::Who::Tobias { world.tobias_xy() } else { world.story_has(who).then(|| world.speaker_xy(who)).flatten() };
+            if let Some((x, y)) = here { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
@@ -863,7 +868,7 @@ async fn main() {
                 }
                 Obj::Villager(i) => {
                     let (x, y, back, left, frame, alpha) = villagers[i];
-                    let look = i % sprites_life::VILLAGER_LOOKS;
+                    let look = if i >= folk_from { folk_looks[i - folk_from] } else { i % sprites_life::VILLAGER_LOOKS };
                     draw_ellipse(x * ts - cam_x, y * ts + hud_h - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
                     draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(back) * 3 + frame, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale + hud_h - cam_y, left, alpha);
                 }
