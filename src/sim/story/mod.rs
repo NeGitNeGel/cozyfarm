@@ -9,14 +9,15 @@ pub use scenes_y1::SCENES;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
     pub fn name(self) -> Option<&'static str> {
         match self {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
-            Who::Pell => Some("Pell, the cart driver"), Who::Card | Who::Act => None,
+            Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
+            Who::Pip => Some("Pip"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -33,6 +34,8 @@ pub struct Line { pub who: Who, pub voice: Voice, pub text: &'static str }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
     PostOffice, Bench,
+    /// In front of Wren's house (Mira's farm).
+    House,
     /// Windmere's places (the map since Part 3); later scenes meet here.
     TobiasDoor, Kettle, WarmCrust, RumorBoard, Whistler, StillwaterDock, TwoPenny, GreenhouseRuin,
 }
@@ -46,7 +49,28 @@ pub enum Cond {
     Near(Place, f32),
     /// The time of day (0 midnight .. 1) is past this, until dawn.
     FromPhase(f64),
+    /// Working hours (the morning to late afternoon).
+    Daytime,
+    /// What Wren is doing right now (her first time with the hoe, say).
+    Doing(Act),
+    /// This day of the year (a festival).
+    DayOfYear(u32),
+    /// This day of the year or later.
+    FromDay(u32),
+    InSeason(Season),
+    /// A clear day: no rain, storm or snow.
+    Clear,
+    /// A clear sky and a forecast low under this many degrees tonight: a night Tobias's knees call frost.
+    ColdClearNight(f32),
+    /// Tobias's bond with Wren is at least this.
+    TobiasBond(u8),
 }
+
+/// Lasting marks the story leaves (bits of `Story::flags`); append-only like scene ids.
+pub const FLAG_FROST_SENSE: u32 = 1; // Biscuit curls by the stove before a frost
+pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold more closely
+/// Squares of the Community Quilt (bits of `Story::quilt`).
+pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 
 /// What a finished scene changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,6 +79,18 @@ pub enum Effect {
     Bond(u8),
     /// Wren starts leaving food by Biscuit's bench each evening.
     FeedBiscuit,
+    /// Tobias warms to Wren: his bond rises by this much.
+    Warms(u8),
+    /// A gift of seeds left at the door.
+    Seeds(u32),
+    /// Tonight's seedlings are covered: tonight's frost takes none of them.
+    CoverCrops,
+    /// Sets a `FLAG_*` mark.
+    Flag(u32),
+    /// Adds a quilt square.
+    Quilt(u32),
+    /// The greenhouse ruin is mended and stands again.
+    RepairGreenhouse,
 }
 
 pub struct Scene {
@@ -69,7 +105,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 3;
+pub const STORY_UNTIL: u16 = 12;
 
 /// Sim seconds a ready scene waits for the viewer before it starts by itself.
 pub const WAIT_SECS: f32 = 4.0;
@@ -91,6 +127,10 @@ pub struct Story {
     pub waiting: Option<(u16, f32)>,
     /// Biscuit: bond with Wren (0-10), evenings Wren left food, the last day food was left.
     pub bond: u8, pub fed: u32, pub fed_day: u32, pub feeding: bool,
+    /// Tobias: bond with Wren (0-10).
+    pub tobias: u8,
+    /// `FLAG_*` marks and quilt squares.
+    pub flags: u32, pub quilt: u32,
     /// Today's plan, said at dawn and written first in the journal.
     pub today: String,
     /// The day's story lines for the journal (not saved: written each night).
@@ -102,6 +142,7 @@ pub struct Story {
 }
 
 impl Story {
+    pub fn flag(&self, f: u32) -> bool { self.flags & f != 0 }
     pub fn played(&self, id: u16) -> bool { self.done.get(id as usize / 32).is_some_and(|w| w & (1 << (id % 32)) != 0) }
     fn mark(&mut self, id: u16) { if let Some(w) = self.done.get_mut(id as usize / 32) { *w |= 1 << (id % 32); } }
 
@@ -119,7 +160,7 @@ impl Story {
         out.push(1);
         let act = self.active.map_or([0; 3], |(id, i, t, a)| [(id as u32 + 1) | ((a as u32) << 16), i as u32, t.to_bits()]);
         let fields = [self.done[0], self.done[1], self.done[2], self.done[3], act[0], act[1], act[2],
-            self.bond as u32, self.fed, self.fed_day, self.feeding as u32];
+            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt];
         out.push(fields.len() as u8);
         for v in fields { out.extend_from_slice(&v.to_le_bytes()); }
     }
@@ -139,6 +180,7 @@ impl Story {
                 5 => if let Some(a) = s.active.as_mut() { a.1 = v as usize },
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
+                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v,
                 _ => {}
             }
         }
@@ -159,6 +201,7 @@ impl World {
             Place::WarmCrust => self.shop_door(3),
             Place::RumorBoard => { let (x, y, _) = *terrain::village_spots(self.seed).last().unwrap_or(&(0, 0, 0)); (x, y + 1) }
             Place::Bench => { let (x, y) = decor_site(0); (x, y + 1) }
+            Place::House => (HOUSE.0, HOUSE.1 + 1),
             Place::TobiasDoor => (terrain::TOBIAS.0 + 1, terrain::TOBIAS.1 + 1),
             Place::Whistler => (terrain::WHISTLER.0, terrain::WHISTLER.1 + 1),
             Place::StillwaterDock => (terrain::STILL_DOCK.0, terrain::STILL_DOCK.1 - 1),
@@ -173,6 +216,15 @@ impl World {
         (x + 1, y + 1)
     }
 
+    /// Where Tobias is: beside Wren for a scene of his, else in his field by day; indoors at night (None).
+    pub fn tobias_xy(&self) -> Option<(f32, f32)> {
+        if !self.story.on { return None; }
+        if self.story_has(Who::Tobias) { return Some((self.agent.x + 1.4, self.agent.y)); }
+        if !self.daytime() || self.storm_now() || !self.story.played(4) { return None; }
+        let f = terrain::TOBIAS_FIELD;
+        Some((f.0 as f32 + f.2 as f32 * 0.5, (f.1 + f.3) as f32 + 0.6))
+    }
+
     /// Biscuit's spot: on the bench until he decides Wren is his.
     pub fn biscuit_xy(&self) -> (f32, f32) { let (x, y) = decor_site(0); (x as f32 + 0.5, y as f32 + 0.6) }
 
@@ -181,6 +233,18 @@ impl World {
             Cond::After(id) => self.story.played(id),
             Cond::Near(p, r) => { let (x, y) = self.place_xy(p); dist(self.agent.x, self.agent.y, (x, y)) <= r }
             Cond::FromPhase(f) => { let p = self.phase(); p >= f || p < 0.2 }
+            Cond::Daytime => self.daytime(),
+            Cond::Doing(act) => self.agent.task.is_some_and(|t| t.act == act),
+            Cond::DayOfYear(d) => self.day_of_year() == d,
+            Cond::FromDay(d) => self.day_of_year() >= d,
+            Cond::InSeason(s) => self.season() == s,
+            Cond::Clear => self.weather == Weather::Sunny,
+            Cond::ColdClearNight(t) => {
+                // the coldest hour, just before tomorrow's dawn
+                let dawn = (self.time / DAY).floor() * DAY + DAY * if self.phase() < 0.2 { 0.2 } else { 1.2 };
+                self.weather == Weather::Sunny && self.forecast_temp(dawn - DAY * 0.05) < t
+            }
+            Cond::TobiasBond(n) => self.story.tobias >= n,
         }
     }
 
@@ -194,7 +258,8 @@ impl World {
     pub(super) fn story_goal(&self) -> Option<(usize, usize)> {
         if !self.story.on || self.story.active.is_some() || self.story.waiting.is_some() { return None; }
         let s = self.next_scene()?;
-        if !s.when.iter().all(|&c| !matches!(c, Cond::FromPhase(_)) || self.cond_ok(c)) { return None; }
+        // its moment has come: everything but the place holds
+        if !s.when.iter().all(|&c| matches!(c, Cond::Near(..) | Cond::After(_)) || self.cond_ok(c)) { return None; }
         s.when.iter().find_map(|&c| if let Cond::Near(p, _) = c { Some(self.place_xy(p)) } else { None })
     }
 
@@ -296,6 +361,12 @@ impl World {
             Who::Wren => Some((self.agent.x, self.agent.y)),
             Who::Biscuit => Some(self.biscuit_xy()),
             Who::Ezra => { let (x, y) = self.place_xy(Place::PostOffice); Some((x as f32 + 1.7, y as f32 + 0.8)) }
+            Who::Tobias => self.tobias_xy(),
+            // Millbrook's people gather by the well on the square
+            Who::Bea | Who::Pip => {
+                let (x, y, _) = terrain::village_spots(self.seed)[6];
+                Some((x as f32 + if who == Who::Bea { -1.2 } else { 1.8 }, y as f32 + 0.8))
+            }
             Who::Pell | Who::Card | Who::Act => None,
         }
     }
@@ -307,6 +378,16 @@ impl World {
             match *e {
                 Effect::Bond(n) => self.story.bond = (self.story.bond + n).min(10),
                 Effect::FeedBiscuit => { self.story.feeding = true; self.story.fed_day = self.day(); self.story.fed += 1; }
+                Effect::Warms(n) => self.story.tobias = (self.story.tobias + n).min(10),
+                Effect::Seeds(n) => self.agent.seeds += n,
+                // the frost check runs once per day number: the night after midnight belongs to tomorrow
+                Effect::CoverCrops => self.frost_day = self.day() + u32::from(self.phase() >= 0.5),
+                Effect::Flag(f) => self.story.flags |= f,
+                Effect::Quilt(q) => self.story.quilt |= q,
+                Effect::RepairGreenhouse => if !self.has(Building::Greenhouse) {
+                    self.place(Building::Greenhouse);
+                    self.say("The greenhouse stands again. Tender crops can grow here on cold days.");
+                },
             }
         }
         let j = if a { s.journal.0 } else { s.journal.1 };

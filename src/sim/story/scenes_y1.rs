@@ -1,7 +1,8 @@
 //! Year 1, "While the wind comes back": scenes in script order. Text is the script's English dialogue in plain
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}};
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_FROST_BOOK, FLAG_FROST_SENSE, QUILT_TOBIAS};
+use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
 
@@ -48,4 +49,74 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Met Biscuit. He's waiting for someone. I left food by the bench.",
                   "A dog on the bench, eyes on the road. I left a bowl and a blanket.") },
+    // Spring
+    Scene { id: 4, title: "Over the Fence", when: &[After(3), Doing(Job::Till), Daytime], effects: &[Warms(1)],
+        lines: &[
+            l(Act, Both, "(A voice from over the fence: Tobias Fernsby, a thermometer in hand, an old straw hat.)"),
+            l(Tobias, Both, "You're holding that hoe like it owes you money."),
+            l(Tobias, Both, "Loose wrists. Let the weight do the work. Your back will thank you in forty years."),
+            l(Wren, A, "You must be Tobias. Ezra said not to knock."),
+            l(Tobias, A, "Ezra's a wise man. Don't tell him I said so."),
+            l(Wren, B, "I'm Wren. Mira's-"),
+            l(Tobias, B, "I know whose you are. Whole valley knows. Dig."),
+            l(Tobias, Both, "Never trust a warm March. It smiles at you, then it bites your seedlings."),
+            l(Tobias, Both, "Thermometer says eight degrees. Plant the hardy stuff. Keep the tender ones in the sack till the nights stop biting."),
+            l(Tobias, Both, "Hm. She'd have planted those too early too."),
+            l(Act, Both, "(He turns, walks home and shuts his door a little hard.)"),
+        ],
+        journal: ("Met Tobias over the fence. Hardy seeds first, tender ones when the nights stop biting.",
+                  "The neighbour told me to dig. So I dug. Hardy seeds first, he says.") },
+    Scene { id: 10, title: "Seed Swap Day", when: &[After(4), DayOfYear(14), Daytime, Near(RumorBoard, 4.0)], effects: &[Warms(1), Seeds(6)],
+        lines: &[
+            l(Act, Both, "(Tables on the square, jars, little hand-labelled seed packets. Bea runs everything; nobody listens.)"),
+            l(Bea, Both, "Seed Swap! The one festival we never cancelled. Mostly because seeds don't care about grudges."),
+            l(Pip, Both, "See? Marbles are currency. Nobody believes me."),
+            l(Act, Both, "(Tobias stands at the edge of the square with his own seed bag, not coming near the tables.)"),
+            l(Wren, A, "Aren't you swapping?"),
+            l(Tobias, A, "My seeds know my soil. They'd be miserable anywhere else."),
+            l(Wren, B, "I could use some advice on what to plant."),
+            l(Tobias, B, "Advice is free. Seeds are earned."),
+            l(Card, Both, "That night, a little bag by Wren's door: frost-hardy seeds, and a scrap of paper.\nFrost-hardy. Don't drown them. T."),
+        ],
+        journal: ("Seed Swap on the square. Tobias wouldn't swap. A bag of hardy seeds by my door tonight. T.",
+                  "Asked Tobias for advice. \"Seeds are earned.\" Then seeds at my door anyway.") },
+    // spring in 28 days warms fast and real frosts are rare after the Seed Swap, so this is the first clear night
+    // from day 17 (Tobias's knees say frost even when the thermometer won't; his lines quote no degrees)
+    Scene { id: 11, title: "The Frost Night", when: &[After(10), TobiasBond(2), InSeason(Season::Spring), FromDay(17), ColdClearNight(14.0), FromPhase(0.6), Near(House, 10.0)],
+        effects: &[CoverCrops, Flag(FLAG_FROST_SENSE), Flag(FLAG_FROST_BOOK), Quilt(QUILT_TOBIAS), Warms(1)],
+        lines: &[
+            l(Biscuit, Both, "[ Biscuit paces between door and window, then curls up by the stove, eyes on Wren. ]"),
+            l(Act, Both, "Biscuit curls by the stove when frost is coming."),
+            l(Act, Both, "(A bell rings in Tobias's garden. Then Tobias is at the door, two old blankets and sacks under his arm.)"),
+            l(Tobias, Both, "Bring the sacks. The sky's too clear."),
+            l(Tobias, Both, "Thermometer's dropping like a stone. My knees say frost. My knees have never been wrong."),
+            l(Tobias, Both, "Slower. Cold doesn't care how fast you are."),
+            l(Tobias, Both, "Tuck the edges. Frost is a thief. It gets in where you're lazy."),
+            l(Act, Both, "(The seedlings are covered. Their breath steams. Tobias looks at the farmhouse's dark window.)"),
+            l(Tobias, Both, "She used to leave that lamp on. For me, on frost nights. So I'd know someone was awake."),
+            l(Wren, A, "Tell me about her."),
+            l(Tobias, A, "She talked too much and planted too early and was right about almost everything."),
+            l(Tobias, A, "Almost."),
+            l(Act, B, "(Wren goes in and lights the lamp in the window. Tobias looks at the light a long time, nods once and walks home.)"),
+            l(Card, Both, "In the morning, by the door: a thick, worn notebook and a toolbox. On the cover: Frost Book, T. Fernsby. Forty years of temperatures.\nYour aunt's greenhouse has been a ruin long enough. Bring the tools. Don't make me regret it. T."),
+            l(Act, Both, "The first square goes on the Community Quilt: Tobias's snowflake."),
+        ],
+        journal: ("Frost night. Covered the seedlings with Tobias. He left me his Frost Book.",
+                  "Lit Mira's lamp for Tobias on the frost night. He left me his Frost Book.") },
+    Scene { id: 12, title: "Mending Glass", when: &[After(11), Clear, Daytime, Near(GreenhouseRuin, 3.0)], effects: &[RepairGreenhouse, Warms(1)],
+        lines: &[
+            l(Act, Both, "(Tobias sits on a crate with a flask. Wren straightens frames, sets glass, drives nails.)"),
+            l(Tobias, Both, "Not that one. That pane's cracked. Hold it up to the light."),
+            l(Tobias, Both, "Glass is like people. Cracks where you least expect, and always on a cold day."),
+            l(Wren, A, "You could help, you know."),
+            l(Tobias, A, "I am helping. I'm supervising. It's the hardest job. Ask any foreman."),
+            l(Wren, B, "Did you build this with her?"),
+            l(Tobias, B, "I built it. She painted it yellow. I said yellow was ridiculous. She said so was I."),
+            l(Tobias, B, "We were both right."),
+            l(Act, Both, "(The last pane goes in. Sun pours through; old yellow paint shows on the frames. The greenhouse beds are open.)"),
+            l(Tobias, Both, "Soil temperature matters more than air. Remember that. Write it in your fancy book."),
+            l(Tobias, Both, "And Wren. Don't paint it yellow again."),
+        ],
+        journal: ("Mended Mira's greenhouse. Tobias supervised. Tender crops can live here on cold days now.",
+                  "Tobias built the greenhouse; Mira painted it yellow. It stands again.") },
 ];

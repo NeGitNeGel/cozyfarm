@@ -531,8 +531,10 @@ async fn main() {
         for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
         let mut villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
         // a story speaker from the village waits at their spot for the scene (Ezra by the post office)
-        if world.story_has(story::Who::Ezra) {
-            if let Some((x, y)) = world.speaker_xy(story::Who::Ezra) { villagers.push((x, y, false, true, 0, 1.0)); }
+        // (and Bea and Pip on the square, Tobias in his field or beside Wren): standing, facing Wren
+        for who in [story::Who::Ezra, story::Who::Bea, story::Who::Pip, story::Who::Tobias] {
+            let here = if who == story::Who::Tobias { world.tobias_xy() } else { world.story_has(who).then(|| world.speaker_xy(who)).flatten() };
+            if let Some((x, y)) = here { villagers.push((x, y, false, x > rx, 0, 1.0)); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }

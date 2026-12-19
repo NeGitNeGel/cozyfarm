@@ -219,6 +219,7 @@ fn stored_carrots_spoil_unless_chest_or_winter() {
 fn the_windmill_brings_a_second_field_of_wheat_flour_and_bread() {
     for seed in [7, 42] {
         let mut w = World::new(seed);
+        w.story.on = false;
         let (mut flour, mut bread_days, mut wheat_seen) = (0, 0, false);
         for _ in 0..60 {
             run_days(&mut w, 1.0);

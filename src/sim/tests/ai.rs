@@ -52,7 +52,9 @@ fn hoe_halves_farm_work() {
 
 #[test]
 fn plans_and_builds_chest_then_greenhouse() {
+    // a Classic farm buys its greenhouse; on a story farm it is Mira's ruin, mended in the story
     let mut w = World::new(7);
+    w.story.on = false;
     run_days(&mut w, 14.0);
     println!("chest={} greenhouse={} wood={} stone={}",
         w.has(Building::Chest), w.has(Building::Greenhouse), w.agent.wood, w.agent.stone);

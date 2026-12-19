@@ -110,3 +110,45 @@ fn every_speaker_has_a_name_and_ezra_stands_by_the_post_office() {
     let (ex, ey) = w.speaker_xy(super::super::story::Who::Ezra).unwrap();
     assert!(((ex - w.agent.x).powi(2) + (ey - w.agent.y).powi(2)).sqrt() < 6.0, "Ezra waits near Wren at the post office");
 }
+
+#[test]
+fn tobias_scenes_play_in_spring_and_the_greenhouse_is_mended() {
+    for seed in [7, 1, 42] {
+        let mut w = World::new(seed);
+        let mut seen = Vec::new();
+        while w.day() <= SEASON_DAYS {
+            w.step(0.05);
+            for id in [4, 10, 11, 12] { if w.story.played(id) && !seen.contains(&(id, 0)) { seen.push((id, 0)); println!("seed {seed}: scene {id} on day {}", w.day()); } }
+        }
+        for id in [4, 10, 11, 12] { assert!(w.story.played(id), "seed {seed}: scene {id} has not played in spring"); }
+        assert!(w.has(Building::Greenhouse), "seed {seed}: the greenhouse is mended");
+        assert!(w.story.tobias >= 4 && w.story.quilt != 0 && w.story.flag(super::super::story::FLAG_FROST_BOOK));
+        assert_eq!(w.agent.faints, 0);
+    }
+}
+
+#[test]
+fn the_frost_night_covers_the_seedlings_and_keeps_its_marks_in_the_save() {
+    let mut w = World::new(7);
+    while !w.story.played(11) { w.step(0.05); }
+    assert!(w.frost_day >= w.day(), "tonight's frost check is spent: the seedlings are covered");
+    assert!(w.story.flag(super::super::story::FLAG_FROST_SENSE) && w.story.quilt == super::super::story::QUILT_TOBIAS);
+    let l = World::load(&w.save()).expect("loads");
+    assert_eq!((l.story.tobias, l.story.flags, l.story.quilt), (w.story.tobias, w.story.flags, w.story.quilt));
+    assert!(l.story.played(11));
+}
+
+#[test]
+fn story_farms_do_not_buy_the_greenhouse_classic_farms_still_do() {
+    let mut w = World::new(7);
+    assert!(!w.has(Building::Greenhouse));
+    let mut c = World::new(7);
+    c.story.on = false;
+    c.agent.hoe = true; c.agent.axe = true;
+    assert_eq!(c.next_building(), Some(Building::Chest));
+    w.agent.hoe = true;
+    for b in ALL_BUILDINGS { if b != Building::Greenhouse { w.place(b); } }
+    assert!(w.next_building().is_none(), "nothing left to buy on a story farm until the greenhouse is mended");
+    c.place(Building::Chest);
+    assert_eq!(c.next_building(), Some(Building::Greenhouse));
+}

@@ -665,7 +665,9 @@ impl World {
     /// Goal planning: the next building to work towards (tools come first).
     pub fn next_building(&self) -> Option<Building> {
         let crows = self.agent.memory.crow_lessons > 0;
-        ALL_BUILDINGS.into_iter().find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day() || (crows && *b == Building::Scarecrow))
+        // on a story farm the greenhouse is Mira's ruin, mended in the story (scene 12), never bought
+        let bought = |b: &Building| !(self.story.on && *b == Building::Greenhouse);
+        ALL_BUILDINGS.into_iter().filter(bought).find(|b| !self.has(*b)).filter(|b| self.day() >= b.unlock_day() || (crows && *b == Building::Scarecrow))
     }
 
     /// The house upgrade is a long goal that starts once all buildings stand.

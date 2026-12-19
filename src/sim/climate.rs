@@ -127,7 +127,9 @@ impl World {
         let mut g = 0.0;
         for k in 1..=(18.0 * DAY / step) as usize {
             let t = self.forecast_temp(self.time + k as f64 * step);
-            if t < FROST_KILL + 2.5 { return false; }
+            // Tobias's Frost Book: forty years of nights, so Wren trusts a closer margin
+            let margin = if self.story.flag(story::FLAG_FROST_BOOK) { 1.5 } else { 2.5 };
+            if t < FROST_KILL + margin { return false; }
             g += step as f32 / GROW_SECS * GROWTH_K * 1.3 * kind.temp_growth(t) * kind.speed(); // typical watered soil
             if g >= RIPE { return true; }
         }
