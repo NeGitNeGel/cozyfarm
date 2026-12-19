@@ -7,6 +7,7 @@ mod camera;
 mod fishing;
 mod villagers;
 mod story;
+mod windmere;
 
 pub(crate) use sheet::*;
 pub(crate) use critters::*;
@@ -15,3 +16,4 @@ pub(crate) use camera::*;
 pub(crate) use fishing::*;
 pub(crate) use villagers::*;
 pub(crate) use story::*;
+pub(crate) use windmere::*;

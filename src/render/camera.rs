@@ -2,12 +2,19 @@
 
 use crate::*;
 
-/// Places the camera visits on its tour (tiles): the farm, the pond, the north forest, the rocky hill, the bridge, the village.
-pub(crate) fn tour_points(seed: u32) -> [(f32, f32); 6] {
+/// Places the camera visits on its tour (tiles): the farm, the pond, the north forest, the rocky hill, the bridge,
+/// the village; on a story farm also Windmere's places (Tobias's farm, Stillwater, the Two-Penny Bridge, the Whistler).
+pub(crate) fn tour_points(seed: u32, windmere: bool) -> Vec<(f32, f32)> {
+    use sim::terrain::{river_x, road_y, STILLWATER, TOBIAS, TWO_PENNY_Y, WHISTLER};
     let (hx, hy) = (HOUSE.0 as f32, HOUSE.1 as f32);
-    let bx = sim::terrain::river_x(sim::terrain::road_y((hx + 36.0) as usize, seed), seed);
+    let bx = river_x(road_y((hx + 36.0) as usize, seed), seed);
     let vx = HOUSE.0 + 62;
-    [(hx, hy), (hx - 12.0, hy + 6.0), (hx - 6.0, hy - 22.0), (hx + 30.0, hy - 22.0), (bx, sim::terrain::road_y(bx as usize, seed) as f32), (vx as f32, sim::terrain::road_y(vx, seed) as f32)]
+    let mut p = vec![(hx, hy), (hx - 12.0, hy + 6.0), (hx - 6.0, hy - 22.0), (hx + 30.0, hy - 22.0), (bx, road_y(bx as usize, seed) as f32), (vx as f32, road_y(vx, seed) as f32)];
+    if windmere {
+        p.extend([(TOBIAS.0 as f32 - 2.0, TOBIAS.1 as f32), ((STILLWATER.0 + STILLWATER.2 / 2) as f32, (STILLWATER.1 + 2) as f32),
+            (river_x(TWO_PENNY_Y, seed), TWO_PENNY_Y as f32 + 2.0), (WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 + 1.0)]);
+    }
+    p
 }
 
 /// Where the touring camera looks at time t: it glides from place to place, lingering a little at each.

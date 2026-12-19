@@ -256,9 +256,12 @@ fn the_mill_grinds_two_grain_into_flour_and_keeps_seed() {
 #[test]
 fn pumpkins_sown_in_summer_ripen_by_autumn_keep_and_win_the_contest() {
     let mut w = World::new(7);
-    let (mut sown_day, mut picked_day, mut most) = (0, 0, 0);
+    let (mut sown_day, mut picked_day) = (0, 0);
+    let mut picked = 0;
     for _ in 0..50 {
-        run_days(&mut w, 1.0);
+        // picks are counted as they happen: a hungry farmer may eat one the same day
+        let end = w.time + DAY;
+        while w.time < end { let before = w.agent.pumpkins; w.step(0.05); if w.agent.pumpkins > before { picked += 1; } }
         let mut growing = false;
         for y in 0..MAP_H { for x in 0..MAP_W { if let Tile::Crop { kind: CropKind::Pumpkin, .. } = w.tile(x, y) {
             assert!(in_field2(x, y));
@@ -266,11 +269,10 @@ fn pumpkins_sown_in_summer_ripen_by_autumn_keep_and_win_the_contest() {
         } } }
         if growing && sown_day == 0 { sown_day = w.day(); }
         if w.agent.pumpkins > 0 && picked_day == 0 { picked_day = w.day(); }
-        most = most.max(w.agent.pumpkins);
     }
     assert!(sown_day > 0 && season_of(sown_day) == Season::Summer, "sown on day {sown_day}");
     assert!(picked_day >= sown_day + 4, "ripe too fast: sown {sown_day}, picked {picked_day}");
-    assert!(most >= 2, "only {most} pumpkins in store"); // of three sown (a storm or crow may take one)
+    assert!(picked >= 2, "only {picked} pumpkins picked"); // of three sown (a storm or crow may take one)
     // stored pumpkins do not spoil overnight, and the harvest festival pays for them
     let mut w = World::new(7);
     w.agent.pumpkins = 5; w.agent.harvested = 1;
