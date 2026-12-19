@@ -122,6 +122,7 @@ fn paves_paths_that_speed_up_walking() {
     let walk = |x: f32, y: f32, tx: usize, ty: usize| {
         let mut v = World::new(7);
         v.story.on = false;
+        for yy in 1..4 { for xx in 1..12 { v.set((xx, yy), Tile::Grass); } } // open ground: the walk goes straight
         v.agent.x = x; v.agent.y = y;
         v.agent.task = Some(Task { act: Act::Wander, target: (tx, ty), work: 1e9 });
         v.step(0.1);
@@ -130,6 +131,7 @@ fn paves_paths_that_speed_up_walking() {
     let grass = walk(2.5, 2.5, 10, 2);
     let mut v = World::new(7);
     v.story.on = false;
+    for yy in 1..4 { for xx in 1..12 { v.set((xx, yy), Tile::Grass); } }
     v.set((2, 2), Tile::Path);
     v.agent.x = 2.5; v.agent.y = 2.5;
     v.agent.task = Some(Task { act: Act::Wander, target: (10, 2), work: 1e9 });

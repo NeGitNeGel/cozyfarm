@@ -21,7 +21,13 @@ impl Villager {
         if hy as f32 > ry { route.push((hx as f32 - 0.5, hy as f32 + 1.2)); route.push((hx as f32 - 0.5, ry + 0.6)); }
         else { route.push((hx as f32 + 1.5, ry + 0.6)); }
         let end = sim::HOME.0 + sim::HOME.2;
-        route.extend((end..hx).rev().map(|x| (x as f32 + 0.5, sim::terrain::road_y(x, seed) as f32 + 0.6)));
+        // along the road, west column by column; where the road steps a row it turns within its own column
+        // (the road's tiles), so it never cuts a corner over the water beside it
+        for x in (end..hx).rev() {
+            let (here, next) = (sim::terrain::road_y(x, seed), sim::terrain::road_y(x.saturating_sub(1), seed));
+            route.push((x as f32 + 0.5, here as f32 + 0.6));
+            if next != here && x > end { route.push((x as f32 + 0.5, next as f32 + 0.6)); }
+        }
         route.push((HOUSE.0 as f32 + 3.5, DOCK.1 as f32 + 0.6));
         route.push((HOUSE.0 as f32 + 3.5, HOUSE.1 as f32 + 4.6));
         let lens: Vec<f32> = route.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).collect();

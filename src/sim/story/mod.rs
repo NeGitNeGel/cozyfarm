@@ -276,7 +276,7 @@ impl World {
     /// Where Tobias is: beside Wren for a scene of his, else in his field by day; indoors at night (None).
     pub fn tobias_xy(&self) -> Option<(f32, f32)> {
         if !self.story.on { return None; }
-        if self.story_has(Who::Tobias) { return Some((self.agent.x + 1.4, self.agent.y)); }
+        if self.story_has(Who::Tobias) { return Some(self.beside_wren(1.4, 0.0)); }
         if !self.daytime() || self.storm_now() || !self.story.played(4) { return None; }
         let f = terrain::TOBIAS_FIELD;
         Some((f.0 as f32 + f.2 as f32 * 0.5, (f.1 + f.3) as f32 + 0.6))
@@ -284,7 +284,7 @@ impl World {
 
     /// Biscuit's spot: on the bench until he decides Wren is his (he follows her up to the Whistler for scene 7).
     pub fn biscuit_xy(&self) -> (f32, f32) {
-        if self.scene_now() == Some(7) { return (self.agent.x - 1.4, self.agent.y + 0.3); }
+        if self.scene_now() == Some(7) { return self.beside_wren(-1.4, 0.3); }
         let (x, y) = decor_site(0);
         (x as f32 + 0.5, y as f32 + 0.6)
     }

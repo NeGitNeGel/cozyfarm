@@ -17,6 +17,7 @@ mod climate;
 mod economy;
 mod farming;
 mod festivals;
+mod route;
 mod save;
 mod story;
 mod survival;
