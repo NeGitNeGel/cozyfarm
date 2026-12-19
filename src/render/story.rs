@@ -1,5 +1,6 @@
-//! Story text on screen (render-only): Wren's speech bubble, the caption bar for voices not on the map yet and
-//! stage directions, and letters or notes drawn on paper.
+//! Story text on screen (render-only): speech bubbles with the speaker's name over whoever talks on the map, the
+//! caption bar for voices not on the map and stage directions, letters or notes drawn on paper, the Next / Skip /
+//! Close buttons, and the name marker at the screen edge when a scene is about to start out of view.
 
 use crate::*;
 
@@ -17,8 +18,8 @@ pub(crate) fn wrap(text: &str, size: f32, max_w: f32) -> Vec<String> {
     out
 }
 
-/// A speech bubble whose tail points down at (x, y): Wren talking.
-pub(crate) fn draw_bubble(text: &str, x: f32, y: f32, ui: f32) {
+/// A speech bubble whose tail points down at (x, y), with the speaker's name on a tab above it.
+pub(crate) fn draw_bubble(name: &str, text: &str, x: f32, y: f32, ui: f32) {
     let size = 18.0 * ui;
     let lines = wrap(text, size, 240.0 * ui);
     let w = lines.iter().map(|l| measure_text(l, None, size as u16, 1.0).width).fold(0.0, f32::max) + 12.0 * ui;
@@ -32,6 +33,68 @@ pub(crate) fn draw_bubble(text: &str, x: f32, y: f32, ui: f32) {
     for (i, l) in lines.iter().enumerate() {
         draw_text(l, bx + 6.0 * ui, by + 4.0 * ui + (i as f32 + 0.8) * lh, size, Color::new(0.15, 0.1, 0.08, 1.0));
     }
+    let ns = 15.0 * ui;
+    let nw = measure_text(name, None, ns as u16, 1.0).width + 10.0 * ui;
+    draw_rectangle(bx, by - ns - 4.0 * ui, nw, ns + 4.0 * ui, NAME_BG);
+    draw_text(name, bx + 5.0 * ui, by - 4.0 * ui, ns, Color::new(1.0, 0.95, 0.8, 1.0));
+}
+
+const NAME_BG: Color = Color::new(0.42, 0.25, 0.16, 0.95);
+
+/// Height of the story buttons' row at the bottom of the screen.
+fn btn_h(ui: f32) -> f32 { 34.0 * ui }
+
+/// The buttons for the line on screen, bottom right: Next and Skip for talk, Close for a letter or note.
+/// Returns each button's rect and what it does (0 next, 1 skip).
+pub(crate) fn story_buttons(card: bool, ui: f32) -> Vec<(Rect, u8)> {
+    let (w, h, gap) = (92.0 * ui, btn_h(ui), 8.0 * ui);
+    // above the footer line at the very bottom
+    let y = screen_height() - h - 26.0 * ui;
+    let right = screen_width() - 8.0 * ui;
+    if card { vec![(Rect::new(right - w, y, w, h), 0)] }
+    else { vec![(Rect::new(right - w, y, w, h), 0), (Rect::new(right - 2.0 * w - gap, y, w, h), 1)] }
+}
+
+pub(crate) fn draw_story_buttons(btns: &[(Rect, u8)], card: bool, ui: f32) {
+    let size = 18.0 * ui;
+    for &(r, what) in btns {
+        let label = match (what, card) { (0, true) => "Close", (0, false) => "Next >", _ => "Skip" };
+        draw_rectangle(r.x, r.y, r.w, r.h, if what == 0 { NAME_BG } else { Color::new(0.08, 0.07, 0.1, 0.78) });
+        draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0 * ui, Color::new(1.0, 0.95, 0.8, 0.8));
+        let tw = measure_text(label, None, size as u16, 1.0).width;
+        draw_text(label, r.x + (r.w - tw) / 2.0, r.y + r.h / 2.0 + size * 0.3, size, Color::new(1.0, 0.95, 0.8, 1.0));
+    }
+}
+
+/// A scene is about to start out of view: the speaker's name on a tag at the screen edge, with an arrow toward
+/// (tx, ty), the spot on screen where it happens. `top` is where the map starts. Returns the tag's rect for taps.
+pub(crate) fn draw_edge_marker(name: &str, tx: f32, ty: f32, top: f32, ui: f32, vt: f32) -> Rect {
+    let size = 18.0 * ui;
+    let label = format!("{name} >");
+    let w = measure_text(&label, None, size as u16, 1.0).width + 16.0 * ui;
+    let h = size + 12.0 * ui;
+    let m = 10.0 * ui;
+    let (cx, cy) = (screen_width() / 2.0, (top + screen_height()) / 2.0);
+    // walk from the screen's middle toward the spot until the tag would leave the view
+    let (dx, dy) = (tx - cx, ty - cy);
+    let sx = if dx.abs() > 1e-3 { ((screen_width() / 2.0 - w / 2.0 - m) / dx.abs()).max(0.0) } else { f32::MAX };
+    let sy = if dy.abs() > 1e-3 { (((screen_height() - top) / 2.0 - h / 2.0 - m - btn_h(ui) - 18.0 * ui) / dy.abs()).max(0.0) } else { f32::MAX };
+    let k = sx.min(sy).min(1.0);
+    let (px, py) = (cx + dx * k, cy + dy * k);
+    let r = Rect::new(px - w / 2.0, py - h / 2.0, w, h);
+    let pulse = 0.85 + 0.15 * (vt * 4.0).sin();
+    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(NAME_BG.r, NAME_BG.g, NAME_BG.b, pulse));
+    draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0 * ui, Color::new(1.0, 0.95, 0.8, 0.9));
+    // the arrow sits on the tag's side that faces the spot
+    let len = (dx * dx + dy * dy).sqrt().max(1.0);
+    let (ux, uy) = (dx / len, dy / len);
+    let edge = (w / 2.0 / ux.abs().max(1e-3)).min(h / 2.0 / uy.abs().max(1e-3));
+    let tip = vec2(px + ux * (edge + 10.0 * ui), py + uy * (edge + 10.0 * ui));
+    let base = vec2(px + ux * edge, py + uy * edge);
+    let side = vec2(-uy, ux) * 6.0 * ui;
+    draw_triangle(tip, base + side, base - side, Color::new(1.0, 0.95, 0.8, 0.95));
+    draw_text(&label, r.x + 8.0 * ui, r.y + 6.0 * ui + size * 0.8, size, Color::new(1.0, 0.95, 0.8, 1.0));
+    r
 }
 
 /// The caption bar near the bottom: a named voice ("Ezra: ...") or a stage direction.
@@ -43,7 +106,7 @@ pub(crate) fn draw_caption(name: Option<&str>, text: &str, ui: f32) {
     let lh = size * 1.1;
     let h = lines.len() as f32 * lh + 12.0 * ui;
     let w = lines.iter().map(|l| measure_text(l, None, size as u16, 1.0).width).fold(0.0, f32::max) + 20.0 * ui;
-    let (bx, by) = ((screen_width() - w) / 2.0, screen_height() - h - 24.0 * ui);
+    let (bx, by) = ((screen_width() - w) / 2.0, screen_height() - h - 34.0 * ui - btn_h(ui));
     draw_rectangle(bx, by, w, h, Color::new(0.08, 0.07, 0.1, 0.78));
     let color = if name.is_some() { Color::new(1.0, 0.95, 0.8, 1.0) } else { Color::new(0.85, 0.88, 0.95, 1.0) };
     for (i, l) in lines.iter().enumerate() {

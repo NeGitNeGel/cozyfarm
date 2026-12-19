@@ -4,8 +4,9 @@ use super::*;
 use super::terrain::in_home;
 
 fn run_days(w: &mut World, days: f64) {
-    let dt = 0.05;
-    for _ in 0..(DAY * days / dt as f64) as usize { w.step(dt); }
+    // by the clock, not by step count: a story scene holds the clock still while its lines play
+    let end = w.time + DAY * days;
+    while w.time < end - 1e-6 { w.step(0.05); }
 }
 
 fn field(w: &World) -> usize { w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. })) }

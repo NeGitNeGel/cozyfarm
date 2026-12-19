@@ -124,6 +124,10 @@ async fn main() {
     let mut pier = 0.0f32; // how far the farmer has stepped out on the pier (0 grass .. 1.5 tiles)
     let mut fishing = Fishing::default();
     let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
+    // story: the edge marker's rect from the last frame (for taps) and whether Wren was in view
+    let mut story_marker: Option<Rect> = None;
+    let mut wren_in_view = true;
+    let mut scene_was_on = false;
     let mut tour = false; // C: the camera tours the land (at night it stays on the sleeping farm, where the life is)
     let tour_pts = tour_points(world.seed);
     let mut camctl = CamCtl::default(); // V or the camera button: follow the farmer, or pan freely over the map
@@ -152,10 +156,27 @@ async fn main() {
         let tab = hud_tab(hud_h);
         let cam_btn = cam_button(tab);
         let asking = feedback::available() && feedback::consent() == 0;
+        // a scene waiting to start begins once Wren is in view; out of view its marker at the edge waits for a tap
+        if world.story.waiting.is_some() && wren_in_view { world.story_begin(); }
+        let story_now = world.story.active.and_then(|_| world.story.showing());
+        let story_card = matches!(story_now, Some((story::Who::Card, _)));
+        let story_btns = if story_now.is_some() { story_buttons(story_card, ui.max(1.0)) } else { Vec::new() };
+        let tap: Vec2 = mouse_position().into();
+        let tapped = is_mouse_button_pressed(MouseButton::Left);
         if asking {
             // the consent card below takes this tap
         } else if welcome && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some()) {
             welcome = false;
+        } else if let Some(&(_, what)) = story_btns.iter().find(|b| tapped && b.0.contains(tap)) {
+            if what == 0 { world.story_next() } else { world.story_skip() }
+        } else if tapped && story_marker.is_some_and(|r| r.contains(tap)) {
+            // to the scene: the camera follows Wren again and the scene starts
+            camctl.set_free(false);
+            tour = false;
+            story_marker = None;
+            world.story_begin();
+        } else if story_now.is_some() && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter)) {
+            world.story_next();
         } else if is_mouse_button_pressed(MouseButton::Left) && tab.contains(mouse_position().into()) {
             hud_open = !hud_open;
         } else if is_mouse_button_pressed(MouseButton::Left) && cam_btn.contains(mouse_position().into()) {
@@ -188,12 +209,21 @@ async fn main() {
         if is_key_pressed(KeyCode::V) { camctl.toggle(); if camctl.free { tour = false; } }
         if !pan_mode && is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
 
-        // a story scene plays at 1x at most, so its lines can be read (the chosen speed comes back after it)
-        let run = if world.story.active.is_some() { speed.min(1.0) } else { speed };
+        // a story scene stops the clock: the world holds still while its lines are read (each moves on by itself
+        // after a while, or at Next); animations run on at 1x and the chosen speed comes back after it
+        let scene_on = world.story.active.is_some();
+        // a scene that started by itself out of view brings the camera back to Wren
+        if scene_on && !scene_was_on && !wren_in_view { camctl.set_free(false); tour = false; }
+        scene_was_on = scene_on;
+        let run = if scene_on { speed.min(1.0) } else { speed };
         if !paused {
             vt += (get_frame_time().min(0.1) * run) as f64;
-            acc += get_frame_time().min(0.1) * run * sim::TIME_SCALE;
-            while acc >= SIM_STEP { prev_pos = (world.agent.x, world.agent.y); world.step(SIM_STEP); acc -= SIM_STEP; }
+            if scene_on {
+                world.story_tick(get_frame_time().min(0.1) * sim::TIME_SCALE);
+            } else {
+                acc += get_frame_time().min(0.1) * run * sim::TIME_SCALE;
+                while acc >= SIM_STEP { prev_pos = (world.agent.x, world.agent.y); world.step(SIM_STEP); acc -= SIM_STEP; }
+            }
         }
         // where the farmer is drawn: between the last two sim positions (a faint or a load jumps straight there)
         let (rx, ry, walking) = {
@@ -225,7 +255,8 @@ async fn main() {
             let at: Vec2 = mouse_position().into();
             let p = pointer_now();
             let start = p.map_or(at, |p| p.pos);
-            let can_grab = !asking && !welcome && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start);
+            let can_grab = !asking && !welcome && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start)
+                && !story_btns.iter().any(|b| b.0.contains(start)) && !story_marker.is_some_and(|r| r.contains(start));
             let was_free = camctl.free;
             let keys = if camctl.free { pan_keys() } else { (0.0, 0.0) };
             let fast = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
@@ -485,7 +516,11 @@ async fn main() {
         // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
         let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
         for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
-        let villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
+        let mut villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
+        // a story speaker from the village waits at their spot for the scene (Ezra by the post office)
+        if world.story_has(story::Who::Ezra) {
+            if let Some((x, y)) = world.speaker_xy(story::Who::Ezra) { villagers.push((x, y, false, true, 0, 1.0)); }
+        }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
         // a building going up: the farmer is on the way to its site or at work there
@@ -1546,9 +1581,18 @@ async fn main() {
         let (bx, by) = if sleeping_inside {
             ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h + 8. - cam_y)
         } else { (fx + ts * 0.5, fy) };
-        // Wren's own words replace the intent label; other voices and letters show in the caption bar or on paper
+        // Wren's own words replace the intent label; a speaker on the map gets a named bubble over their head,
+        // other voices and stage directions show in the caption bar, letters on paper
+        let su = ui.max(1.0);
+        wren_in_view = bx > 0.0 && bx < screen_width() && by > hud_h && by < screen_height();
         match story_line {
-            Some((sim::story::Who::Wren, text)) => draw_bubble(text, bx, by, ui.max(1.0)),
+            Some((story::Who::Wren, text)) => draw_bubble("Wren", text, bx, by, su),
+            Some((who, text)) if who != story::Who::Card && world.speaker_xy(who).is_some() => {
+                let (x, y) = world.speaker_xy(who).unwrap_or_default();
+                let head = if who == story::Who::Biscuit { 10.0 } else { 20.0 };
+                let (sx, sy) = (x * ts - cam_x, y * ts - head * scale + hud_h - cam_y);
+                draw_bubble(who.name().unwrap_or(""), text, sx, sy, su);
+            }
             _ => {
                 let tw = measure_text(label, None, 18, 1.0).width;
                 draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
@@ -1556,9 +1600,15 @@ async fn main() {
             }
         }
         match story_line {
-            Some((sim::story::Who::Card, text)) => draw_card(text, ui.max(1.0)),
-            Some((who, text)) if who != sim::story::Who::Wren => draw_caption(who.name(), text, ui.max(1.0)),
+            Some((story::Who::Card, text)) => draw_card(text, su),
+            Some((who, text)) if who != story::Who::Wren && world.speaker_xy(who).is_none() => draw_caption(who.name(), text, su),
             _ => {}
+        }
+        if world.story.active.is_some() { draw_story_buttons(&story_btns, story_card, su); }
+        story_marker = None;
+        if world.story.waiting.is_some() && !wren_in_view {
+            let name = world.story_speaker().and_then(|w| w.name()).unwrap_or("Wren");
+            story_marker = Some(draw_edge_marker(name, bx, by, hud_h, su, vt as f32));
         }
 
         let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen, false];

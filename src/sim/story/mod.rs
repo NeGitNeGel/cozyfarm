@@ -12,9 +12,12 @@ pub use scenes_y1::SCENES;
 pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act }
 
 impl Who {
-    /// The name shown before a caption line (none for Wren, Biscuit, cards and stage directions).
+    /// The speaker's name, shown on every line they say (none for cards and stage directions).
     pub fn name(self) -> Option<&'static str> {
-        match self { Who::Pell => Some("Pell"), Who::Ezra => Some("Ezra"), _ => None }
+        match self {
+            Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
+            Who::Pell => Some("Pell, the cart driver"), Who::Card | Who::Act => None,
+        }
     }
 }
 
@@ -62,6 +65,9 @@ pub struct Scene {
 /// The last scene this build plays; later ones wait for their part of the story.
 pub const STORY_UNTIL: u16 = 3;
 
+/// Sim seconds a ready scene waits for the viewer before it starts by itself.
+pub const WAIT_SECS: f32 = 4.0;
+
 /// Sim seconds a line stays up: about five real seconds at 1x for a short line, longer for a letter.
 pub fn line_secs(l: &Line) -> f32 { if l.who == Who::Card { 2.0 + l.text.len() as f32 * 0.012 } else { 0.8 + l.text.len() as f32 * 0.012 } }
 
@@ -74,6 +80,9 @@ pub struct Story {
     pub done: [u32; 4],
     /// The scene playing now: id, line index, seconds left on that line, voice A?
     pub active: Option<(u16, usize, f32, bool)>,
+    /// A scene whose moment has come, waiting for the viewer (a tap, or Wren in view) with sim seconds left
+    /// before it starts anyway. Wren waits on the spot. Not saved: a loaded game finds it again.
+    pub waiting: Option<(u16, f32)>,
     /// Biscuit: bond with Wren (0-10), evenings Wren left food, the last day food was left.
     pub bond: u8, pub fed: u32, pub fed_day: u32, pub feeding: bool,
     /// Today's plan, said at dawn and written first in the journal.
@@ -164,7 +173,7 @@ impl World {
 
     /// Where Wren wants to walk for the story today, if anywhere: the place of the next scene, once its time has come.
     pub(super) fn story_goal(&self) -> Option<(usize, usize)> {
-        if !self.story.on || self.story.active.is_some() { return None; }
+        if !self.story.on || self.story.active.is_some() || self.story.waiting.is_some() { return None; }
         let s = self.next_scene()?;
         if !s.when.iter().all(|&c| !matches!(c, Cond::FromPhase(_)) || self.cond_ok(c)) { return None; }
         s.when.iter().find_map(|&c| if let Cond::Near(p, _) = c { Some(self.place_xy(p)) } else { None })
@@ -195,23 +204,15 @@ impl World {
             self.story.said_day = self.day();
             self.plan_today();
         }
-        if let Some((id, i, t, a)) = self.story.active {
-            let Some(s) = scene(id) else { self.story.active = None; return };
+        if self.story.active.is_some() { self.story_tick(dt); return; }
+        if let Some((id, t)) = self.story.waiting {
             let t = t - dt;
-            if t > 0.0 { self.story.active = Some((id, i, t, a)); return; }
-            match next_line(s, i + 1, a) {
-                Some(j) => self.story.active = Some((id, j, line_secs(&s.lines[j]), a)),
-                None => self.finish_scene(s, a),
-            }
+            if t <= 0.0 { self.story_begin(); } else { self.story.waiting = Some((id, t)); }
             return;
         }
         if let Some(s) = self.next_scene().filter(|s| s.when.iter().all(|&c| self.cond_ok(c))) {
-            let a = self.voice_a();
             self.story.musing = None;
-            match next_line(s, 0, a) {
-                Some(j) => self.story.active = Some((s.id, j, line_secs(&s.lines[j]), a)),
-                None => self.finish_scene(s, a),
-            }
+            self.story.waiting = Some((s.id, WAIT_SECS));
             return;
         }
         // evening: food in the bowl by the bench, once a day
@@ -221,6 +222,62 @@ impl World {
             self.story.fed_day = day;
             self.story.fed += 1;
             if self.story.fed.is_multiple_of(3) && self.story.bond < 2 { self.story.bond += 1; }
+        }
+    }
+
+    /// Counts down the line on screen and moves on once it has been read. The game calls this with real time while
+    /// a scene holds the clock still; headless runs get it through `step_story`.
+    pub fn story_tick(&mut self, dt: f32) {
+        let Some((id, i, t, a)) = self.story.active else { return };
+        let t = t - dt;
+        if t > 0.0 { self.story.active = Some((id, i, t, a)); } else { self.story_next(); }
+    }
+
+    /// Whether `who` speaks in the scene waiting or playing (the renderer puts them on the map for it).
+    pub fn story_has(&self, who: Who) -> bool {
+        let id = self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0));
+        id.and_then(scene).is_some_and(|s| s.lines.iter().any(|l| l.who == who))
+    }
+
+    /// Starts the waiting scene now (the viewer tapped its name, or Wren is in view).
+    pub fn story_begin(&mut self) {
+        let Some((id, _)) = self.story.waiting.take() else { return };
+        let Some(s) = scene(id) else { return };
+        let a = self.voice_a();
+        match next_line(s, 0, a) {
+            Some(j) => self.story.active = Some((s.id, j, line_secs(&s.lines[j]), a)),
+            None => self.finish_scene(s, a),
+        }
+    }
+
+    /// The next line of the scene playing (the viewer tapped Next, or the line was read); the last one ends it.
+    pub fn story_next(&mut self) {
+        let Some((id, i, _, a)) = self.story.active else { return };
+        let Some(s) = scene(id) else { self.story.active = None; return };
+        match next_line(s, i + 1, a) {
+            Some(j) => self.story.active = Some((id, j, line_secs(&s.lines[j]), a)),
+            None => self.finish_scene(s, a),
+        }
+    }
+
+    /// Skips the rest of the scene playing: it still counts as played and goes in the journal.
+    pub fn story_skip(&mut self) {
+        if let Some((id, _, _, a)) = self.story.active { if let Some(s) = scene(id) { self.finish_scene(s, a); } }
+    }
+
+    /// The scene waiting or playing, for the edge marker: its first speaker with a name.
+    pub fn story_speaker(&self) -> Option<Who> {
+        let id = self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0))?;
+        scene(id)?.lines.iter().map(|l| l.who).find(|w| w.name().is_some())
+    }
+
+    /// Where a speaker stands on the map (tile units), if they are on it.
+    pub fn speaker_xy(&self, who: Who) -> Option<(f32, f32)> {
+        match who {
+            Who::Wren => Some((self.agent.x, self.agent.y)),
+            Who::Biscuit => Some(self.biscuit_xy()),
+            Who::Ezra => { let (x, y) = self.place_xy(Place::PostOffice); Some((x as f32 + 1.8, y as f32 + 0.6)) }
+            Who::Pell | Who::Card | Who::Act => None,
         }
     }
 
