@@ -116,8 +116,8 @@ impl Story {
         let (&n, rest) = rest.split_first()?;
         if rest.len() != n as usize * 4 { return None; }
         let mut s = Story { on: true, ..Story::default() };
-        for (i, c) in rest.chunks_exact(4).enumerate() {
-            let v = u32::from_le_bytes(c.try_into().ok()?);
+        for (i, c) in rest.as_chunks::<4>().0.iter().enumerate() {
+            let v = u32::from_le_bytes(*c);
             match i {
                 0..=3 => s.done[i] = v,
                 4 => if v & 0xffff != 0 { s.active = Some(((v & 0xffff) as u16 - 1, 0, 0.0, v >> 16 != 0)) },
