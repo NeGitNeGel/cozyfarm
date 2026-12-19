@@ -86,6 +86,8 @@ pub struct Options {
     pub speed: Option<u32>,
     /// Hide the welcome card (for screenshots and returning players).
     pub quiet: bool,
+    /// Start with the free camera on this stop of the camera tour (screenshots of a place).
+    pub look: Option<u32>,
 }
 
 impl Options {
@@ -103,6 +105,7 @@ impl Options {
             weather: u("weather").filter(|w| *w <= 3),
             speed: u("speed").filter(|s| [0, 1, 4, 16, 64].contains(s)),
             quiet: get("quiet").is_some_and(|v| v != 0),
+            look: u("look"),
         }
     }
 }

@@ -27,9 +27,15 @@ pub enum Voice { Both, A, B }
 
 pub struct Line { pub who: Who, pub voice: Voice, pub text: &'static str }
 
-/// Story places. Until the Windmere map exists they map onto today's farm and village.
+/// Story places on the Windmere map (`terrain`): where scenes meet and Wren walks to.
+// the Windmere places wait for the scenes of Parts 4-16 (tests already check each one)
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Place { PostOffice, Bench }
+pub enum Place {
+    PostOffice, Bench,
+    /// Windmere's places (the map since Part 3); later scenes meet here.
+    TobiasDoor, Kettle, WarmCrust, RumorBoard, Whistler, StillwaterDock, TwoPenny, GreenhouseRuin,
+}
 
 /// What must hold for a scene to start. All of a scene's conditions must hold.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -148,10 +154,23 @@ impl World {
     /// Where a story place is on today's map.
     pub fn place_xy(&self, p: Place) -> (usize, usize) {
         match p {
-            // the signpost at the village gate stands in for the post office until the Windmere map
-            Place::PostOffice => { let (x, y, _) = terrain::village_spots(self.seed)[0]; (x + 1, y + 1) }
+            Place::PostOffice => self.shop_door(1),
+            Place::Kettle => self.shop_door(2),
+            Place::WarmCrust => self.shop_door(3),
+            Place::RumorBoard => { let (x, y, _) = *terrain::village_spots(self.seed).last().unwrap_or(&(0, 0, 0)); (x, y + 1) }
             Place::Bench => { let (x, y) = decor_site(0); (x, y + 1) }
+            Place::TobiasDoor => (terrain::TOBIAS.0 + 1, terrain::TOBIAS.1 + 1),
+            Place::Whistler => (terrain::WHISTLER.0, terrain::WHISTLER.1 + 1),
+            Place::StillwaterDock => (terrain::STILL_DOCK.0, terrain::STILL_DOCK.1 - 1),
+            Place::TwoPenny => ((terrain::river_x(terrain::TWO_PENNY_Y, self.seed) - 2.5) as usize, terrain::TWO_PENNY_Y),
+            Place::GreenhouseRuin => { let (x, y) = Building::Greenhouse.site(); (x + 1, y) }
         }
+    }
+
+    /// The tile in front of a Millbrook cottage's door (`village_spots` index).
+    fn shop_door(&self, i: usize) -> (usize, usize) {
+        let (x, y, _) = terrain::village_spots(self.seed)[i];
+        (x + 1, y + 1)
     }
 
     /// Biscuit's spot: on the bench until he decides Wren is his.
@@ -276,7 +295,7 @@ impl World {
         match who {
             Who::Wren => Some((self.agent.x, self.agent.y)),
             Who::Biscuit => Some(self.biscuit_xy()),
-            Who::Ezra => { let (x, y) = self.place_xy(Place::PostOffice); Some((x as f32 + 1.8, y as f32 + 0.6)) }
+            Who::Ezra => { let (x, y) = self.place_xy(Place::PostOffice); Some((x as f32 + 1.7, y as f32 + 0.8)) }
             Who::Pell | Who::Card | Who::Act => None,
         }
     }

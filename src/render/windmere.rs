@@ -1,0 +1,141 @@
+//! Windmere's story places, render-only: Tobias's field, the broken Two-Penny Bridge, fog over the Thorne side,
+//! place names on the map, Millbrook's shop signs and rumor board. Tobias's cottage, the Whistler and the
+//! greenhouse ruin are depth-sorted objects drawn in main.rs (they need the sprite atlas).
+
+use crate::*;
+use sim::terrain::{river_x, STILLWATER, THORNE_Y, TOBIAS, TOBIAS_FIELD, TWO_PENNY_Y, WHISTLER};
+
+/// Where the map is on screen: tile size, pixel scale, camera and the map's top edge.
+pub(crate) struct MapView { pub ts: f32, pub scale: f32, pub cam: (f32, f32), pub top: f32 }
+
+impl MapView {
+    fn at(&self, x: f32, y: f32) -> (f32, f32) { (x * self.ts - self.cam.0, y * self.ts + self.top - self.cam.1) }
+    fn visible(&self, x: f32, y: f32, pad: f32) -> bool {
+        let (sx, sy) = self.at(x, y);
+        sx > -pad * self.ts && sx < screen_width() + pad * self.ts && sy > self.top - pad * self.ts && sy < screen_height() + pad * self.ts
+    }
+}
+
+/// Ground-level pieces, drawn over the tiles: Tobias's fenced rows and what is left of the Two-Penny Bridge.
+pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season) {
+    let (ts, s) = (v.ts, v.scale);
+    let f = TOBIAS_FIELD;
+    if v.visible(f.0 as f32 + 3.0, f.1 as f32, 6.0) {
+        let (fx, fy) = v.at(f.0 as f32, f.1 as f32);
+        let (fw, fh) = (f.2 as f32 * ts, f.3 as f32 * ts);
+        let soil = if season == Season::Winter { Color::new(0.62, 0.55, 0.5, 1.0) } else { Color::new(0.45, 0.31, 0.19, 1.0) };
+        draw_rectangle(fx, fy, fw, fh, soil);
+        for row in 0..f.3 * 2 {
+            let ry = fy + (row as f32 + 0.5) * ts * 0.5;
+            draw_rectangle(fx + s, ry, fw - 2.0 * s, s, Color::new(0.32, 0.21, 0.12, 1.0));
+            // his rows are always a little ahead of Wren's
+            if season != Season::Winter {
+                let green = if season == Season::Autumn { Color::new(0.75, 0.55, 0.2, 1.0) } else { Color::new(0.35, 0.62, 0.25, 1.0) };
+                let mut x = fx + 2.0 * s + (row % 2) as f32 * 2.0 * s;
+                while x < fx + fw - 3.0 * s { draw_rectangle(x, ry - 2.0 * s, 2.0 * s, 2.0 * s, green); x += 4.0 * s; }
+            }
+        }
+        // a low fence of posts and rails round it
+        let wood = Color::new(0.42, 0.28, 0.16, 1.0);
+        for (x0, y0, x1, y1) in [(fx, fy, fx + fw, fy), (fx, fy + fh, fx + fw, fy + fh), (fx, fy, fx, fy + fh), (fx + fw, fy, fx + fw, fy + fh)] {
+            draw_line(x0, y0, x1, y1, 1.5 * s, wood);
+        }
+        let mut px = fx;
+        while px <= fx + fw + 0.5 { draw_rectangle(px - s, fy - 3.0 * s, 2.0 * s, 4.0 * s, wood); draw_rectangle(px - s, fy + fh - 3.0 * s, 2.0 * s, 4.0 * s, wood); px += ts; }
+    }
+    // the Two-Penny Bridge: a stub of planks from each bank and a gap where the middle fell in
+    let rx = river_x(TWO_PENNY_Y, seed);
+    if v.visible(rx, TWO_PENNY_Y as f32, 4.0) {
+        let plank = Color::new(0.5, 0.35, 0.21, 1.0);
+        let gap = Color::new(0.3, 0.2, 0.11, 1.0);
+        let y = TWO_PENNY_Y as f32 + 0.18;
+        for (a, b) in [(rx - 2.4, rx - 0.7), (rx + 0.8, rx + 2.4)] {
+            let (x0, y0) = v.at(a, y);
+            let (x1, _) = v.at(b, y);
+            draw_rectangle(x0, y0, x1 - x0, 0.64 * ts, plank);
+            let mut k = x0;
+            while k < x1 { draw_rectangle(k, y0, s, 0.64 * ts, gap); k += 0.25 * ts; }
+            // a broken end: ragged plank tips
+            let tip = if a < rx { x1 } else { x0 };
+            for j in 0..3 { draw_rectangle(tip - s, y0 + j as f32 * 0.22 * ts, 2.0 * s, 0.12 * ts, plank); }
+            // posts in the water
+            draw_rectangle(x0 + 0.1 * ts, y0 + 0.64 * ts, 2.0 * s, 0.3 * ts, gap);
+            draw_rectangle(x1 - 0.1 * ts - 2.0 * s, y0 + 0.64 * ts, 2.0 * s, 0.3 * ts, gap);
+        }
+    }
+}
+
+/// Fog over the Thorne side: thick past the river bank, drifting slowly (vt is the render clock). Drawn as a
+/// mesh with the fog's thickness at every tile corner, so it shades smoothly instead of in squares.
+pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32) {
+    use macroquad::models::{draw_mesh, Mesh, Vertex};
+    let ts = v.ts;
+    let x0 = (v.cam.0 / ts).floor().max(0.0) as usize;
+    let y0 = ((v.cam.1 / ts).floor().max(0.0) as usize).max(THORNE_Y.saturating_sub(2));
+    let x1 = (((v.cam.0 + screen_width()) / ts).ceil() as usize + 1).min(MAP_W);
+    let y1 = (((v.cam.1 + screen_height() - v.top) / ts).ceil() as usize + 1).min(MAP_H);
+    if y1 <= y0 || x1 <= x0 { return; }
+    let thick = |x: usize, y: usize| -> f32 {
+        let bank = river_x(y.min(MAP_H - 1), seed) + 1.2;
+        let depth = (y as f32 + 1.0 - THORNE_Y as f32).min(x as f32 - bank);
+        let drift = ((x as f32 * 0.35 + vt * 0.12).sin() * (y as f32 * 0.4 - vt * 0.09).cos()) * 0.07;
+        (((depth + 1.5) / 4.5).clamp(0.0, 1.0) * 0.85 + drift * (depth > 0.0) as u8 as f32).clamp(0.0, 0.9)
+    };
+    let cols = x1 - x0;
+    let mut vertices = Vec::with_capacity((cols + 1) * (y1 - y0 + 1));
+    for y in y0..=y1 { for x in x0..=x1 {
+        let (sx, sy) = v.at(x as f32, y as f32);
+        let c = Color::new(0.88, 0.9, 0.93, thick(x, y));
+        vertices.push(Vertex::new(sx, sy, 0.0, 0.0, 0.0, c));
+    } }
+    let mut indices: Vec<u16> = Vec::new();
+    let w = cols + 1;
+    for j in 0..y1 - y0 { for i in 0..cols {
+        let a = (j * w + i) as u16;
+        let (b, c, d) = (a + 1, a + w as u16, a + w as u16 + 1);
+        indices.extend_from_slice(&[a, b, c, b, d, c]);
+    } }
+    if vertices.len() < u16::MAX as usize { draw_mesh(&Mesh { vertices, indices, texture: None }); }
+}
+
+/// A place name on the map: small cream letters with a shadow, centred on (x, y) in tiles.
+fn label(v: &MapView, text: &str, x: f32, y: f32) {
+    if !v.visible(x, y, 3.0) { return; }
+    let size = 7.0 * v.scale;
+    let (sx, sy) = v.at(x, y);
+    let w = measure_text(text, None, size as u16, 1.0).width;
+    draw_text(text, sx - w / 2.0 + v.scale, sy + v.scale, size, Color::new(0.1, 0.08, 0.06, 0.8));
+    draw_text(text, sx - w / 2.0, sy, size, Color::new(1.0, 0.96, 0.84, 1.0));
+}
+
+/// The names of Windmere's places outside Millbrook.
+pub(crate) fn draw_place_names(v: &MapView, seed: u32) {
+    label(v, "Tobias's farm", TOBIAS.0 as f32 - 1.5, TOBIAS.1 as f32 - 3.4);
+    label(v, "The Whistler", WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 - 3.6);
+    label(v, "Stillwater", STILLWATER.0 as f32 + STILLWATER.2 as f32 / 2.0, STILLWATER.1 as f32 + STILLWATER.3 as f32 / 2.0 + 0.3);
+    label(v, "Two-Penny Bridge", river_x(TWO_PENNY_Y, seed), TWO_PENNY_Y as f32 - 0.4);
+    let ty = THORNE_Y as f32 + 7.0;
+    label(v, "Thorne side", river_x(ty as usize, seed) + 9.0, ty);
+}
+
+/// A shop's sign above its cottage roof (`left`, `top` = the cottage picture's top-left on screen).
+pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
+    let size = 6.0 * scale;
+    let w = measure_text(name, None, size as u16, 1.0).width + 6.0 * scale;
+    let (x, y) = (left + 24.0 * scale - w / 2.0, top - 2.0 * scale);
+    draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.38, 0.24, 0.14, 1.0));
+    draw_rectangle_lines(x, y - size, w, size + 3.0 * scale, scale, Color::new(0.22, 0.13, 0.07, 1.0));
+    draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(1.0, 0.94, 0.78, 1.0));
+}
+
+/// The rumor board on Millbrook's square: a board on two posts with notes pinned to it (bottom-left at x, y).
+pub(crate) fn draw_rumor_board(x: f32, y: f32, scale: f32) {
+    let wood = Color::new(0.4, 0.26, 0.15, 1.0);
+    draw_rectangle(x + 3.0 * scale, y - 8.0 * scale, 2.0 * scale, 8.0 * scale, wood);
+    draw_rectangle(x + 11.0 * scale, y - 8.0 * scale, 2.0 * scale, 8.0 * scale, wood);
+    draw_rectangle(x + scale, y - 17.0 * scale, 14.0 * scale, 10.0 * scale, Color::new(0.55, 0.38, 0.22, 1.0));
+    draw_rectangle_lines(x + scale, y - 17.0 * scale, 14.0 * scale, 10.0 * scale, scale, wood);
+    for (nx, ny, c) in [(3.0, 15.0, Color::new(0.97, 0.95, 0.88, 1.0)), (8.0, 14.0, Color::new(0.92, 0.88, 0.7, 1.0)), (5.0, 11.0, Color::new(0.85, 0.9, 0.97, 1.0))] {
+        draw_rectangle(x + nx * scale, y - ny * scale, 4.0 * scale, 3.0 * scale, c);
+    }
+}

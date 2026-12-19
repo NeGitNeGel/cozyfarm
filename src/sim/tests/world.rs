@@ -1,6 +1,7 @@
 //! The generated map, the village, wild caps, building sites and bounds.
 
 use super::*;
+use super::super::terrain::{river_x, STILLWATER, STILL_DOCK, TOBIAS, TWO_PENNY_Y, WHISTLER};
 
 /// Over a full year on two seeds the farmer stays on the map, targets stay on the map and the needs stay finite and in range.
 #[test]
@@ -219,6 +220,7 @@ fn the_village_stands_at_the_end_of_the_road() {
     }
     // an older save (layout 1): the village is laid onto the map on load, the farm stays as it was
     let mut w = World::new(3);
+    w.story.on = false;
     let (vx, vy, _) = village_spots(3)[1];
     w.set((vx, vy), Tile::Tree);
     w.set((HOUSE.0 + 5, HOUSE.1 + 5), Tile::Soil);
@@ -252,4 +254,39 @@ fn wild_rocks_trees_and_flowers_stop_at_their_cap() {
         // rocks still come back, so stone never runs out for good
         assert!(w.wild_counts()[0] >= 10, "seed {seed}: {:?}", w.wild_counts());
     }
+}
+
+#[test]
+fn windmere_has_its_story_places_on_every_seed() {
+    use super::super::story::Place;
+    for seed in [7, 1, 42, 3] {
+        let w = World::new(seed);
+        assert_eq!(w.tile(TOBIAS.0, TOBIAS.1), Tile::Wall, "seed {seed}: Tobias's cottage");
+        assert_eq!(w.tile(WHISTLER.0, WHISTLER.1), Tile::Wall, "seed {seed}: the Whistler");
+        assert_eq!(w.tile(STILL_DOCK.0, STILL_DOCK.1), Tile::Path, "seed {seed}: the dock");
+        assert_eq!(w.tile(STILLWATER.0 + STILLWATER.2 / 2, STILLWATER.1 + STILLWATER.3 / 2), Tile::Pond, "seed {seed}: Stillwater");
+        let x = river_x(TWO_PENNY_Y, seed) as usize;
+        assert_eq!(w.tile(x, TWO_PENNY_Y), Tile::Pond, "seed {seed}: the Two-Penny Bridge is broken, the river runs under it");
+        // every place is on the map and Wren can stand there
+        for p in [Place::PostOffice, Place::Bench, Place::TobiasDoor, Place::Kettle, Place::WarmCrust, Place::RumorBoard,
+                  Place::Whistler, Place::StillwaterDock, Place::TwoPenny, Place::GreenhouseRuin] {
+            let (x, y) = w.place_xy(p);
+            assert!(x < MAP_W && y < MAP_H && !matches!(w.tile(x, y), Tile::Wall | Tile::Pond | Tile::Tree | Tile::Rock),
+                "seed {seed}: {p:?} at ({x}, {y}) is {:?}", w.tile(x, y));
+        }
+        // nothing of it lands in the home area, where the farm's balance lives
+        assert!(!in_home(TOBIAS.0 + 2, TOBIAS.1) && !in_home(STILLWATER.0, STILLWATER.1) && !in_home(WHISTLER.0, WHISTLER.1));
+    }
+}
+
+#[test]
+fn story_farms_from_before_windmere_get_it_on_load_classic_farms_do_not() {
+    let mut w = World::new(7);
+    w.set(TOBIAS, Tile::Tree);
+    w.layout = 2;
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Wall, 3));
+    w.story.on = false;
+    let l = World::load(&w.save()).unwrap();
+    assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Tree, 2));
 }

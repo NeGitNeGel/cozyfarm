@@ -27,7 +27,7 @@ const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
-enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Building(Building), Reveller(usize), Stall(usize) }
+enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Place(u8), Building(Building), Reveller(usize), Stall(usize) }
 
 fn window_conf() -> Conf {
     Conf {
@@ -129,8 +129,9 @@ async fn main() {
     let mut wren_in_view = true;
     let mut scene_was_on = false;
     let mut tour = false; // C: the camera tours the land (at night it stays on the sleeping farm, where the life is)
-    let tour_pts = tour_points(world.seed);
+    let tour_pts = tour_points(world.seed, world.layout >= 3);
     let mut camctl = CamCtl::default(); // V or the camera button: follow the farmer, or pan freely over the map
+    if let Some(&p) = opts.look.and_then(|i| tour_pts.get(i as usize)) { cam = p; camctl.set_free(true); }
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
 
@@ -415,6 +416,10 @@ async fn main() {
             for k in 1..4 { draw_rectangle(qx + k as f32 * ts * 0.25, qy + ts * 0.2, scale * 0.6, ts * 0.6, Color::new(0.38, 0.25, 0.13, 1.0)); }
         }
         draw_rectangle((DOCK.0 - 2) as f32 * ts - cam_x, DOCK.1 as f32 * ts + hud_h - cam_y + ts * 0.15, scale * 1.5, ts * 0.7, Color::new(0.3, 0.2, 0.1, 1.0));
+        // Windmere's places (story farms): Tobias's rows, the broken bridge
+        let windmere = world.layout >= 3;
+        let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
+        if windmere { draw_windmere_ground(&mv, seed, world.season()); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
@@ -513,6 +518,14 @@ async fn main() {
         for (i, c) in critters.iter().enumerate() { objs.push((c.y, Obj::Critter(i))); }
         let in_view = |x: f32, y: f32| x > view.0 - 4.0 && x < view.2 + 4.0 && y > view.1 - 1.0 && y < view.3 + 4.0;
         for (i, &(vx, vy, _)) in village.iter().enumerate() { if in_view(vx as f32, vy as f32) { objs.push((vy as f32 + 0.6, Obj::Village(i))); } }
+        if windmere {
+            // Tobias's cottage, the Whistler, and the greenhouse ruin until Wren rebuilds it
+            let gh = Building::Greenhouse.site();
+            for (k, (x, y)) in [(0u8, sim::terrain::TOBIAS), (1, sim::terrain::WHISTLER), (2, gh)] {
+                if k == 2 && (!world.story.on || world.has(Building::Greenhouse)) { continue; }
+                if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); }
+            }
+        }
         // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
         let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
         for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
@@ -777,6 +790,7 @@ async fn main() {
                 Obj::Village(i) => {
                     let (vx, vy, kind) = village[i];
                     let (px, py) = (vx as f32 * ts - cam_x, (vy + 1) as f32 * ts + hud_h - cam_y);
+                    if kind == 4 { if windmere { draw_rumor_board(px, py, scale); } continue; }
                     let (idx, wide) = match kind { 0 | 1 => (S_LIFE + sprites_life::VHOUSE + kind as usize, 3.0), 2 => (S_BLD + sprites_bld::WELL, 1.0), _ => (S_LIFE + sprites_life::SIGN, 1.0) };
                     draw_ellipse(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     let r = rects[idx];
@@ -786,8 +800,65 @@ async fn main() {
                     }
                     if kind == 3 {
                         let size = 6.0 * scale;
-                        let tw = measure_text("Village", None, size as u16, 1.0).width;
-                        draw_text("Village", px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
+                        let name = if windmere { "Millbrook" } else { "Village" };
+                        let tw = measure_text(name, None, size as u16, 1.0).width;
+                        draw_text(name, px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
+                    }
+                    if let Some(name) = sim::terrain::shop(i).filter(|_| windmere) { draw_shop_sign(name, px, py - r.h * scale, scale); }
+                }
+                Obj::Place(k) => {
+                    // tinted like an old picture: the Whistler weathered grey, the greenhouse ruin faded
+                    let tinted = |idx: usize, x: f32, y: f32, c: Color| {
+                        let r = rects[idx];
+                        draw_texture_ex(atlas, x, y, c, DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), ..Default::default() });
+                    };
+                    match k {
+                        0 => {
+                            let (x, y) = sim::terrain::TOBIAS;
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
+                            let idx = S_LIFE + sprites_life::VHOUSE + 1;
+                            draw_ellipse(px + 1.5 * ts, py - ts * 0.12, 1.5 * ts, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            draw(idx, px, py - rects[idx].h * scale, false);
+                        }
+                        1 => {
+                            let (x, y) = sim::terrain::WHISTLER;
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
+                            let idx = S_BLD + sprites_bld::WINDMILL;
+                            let top = py - rects[idx].h * scale;
+                            tinted(idx, px, top, Color::new(0.72, 0.7, 0.68, 1.0));
+                            // sails stopped long ago: bare lattice, one arm snapped short; the door boarded up
+                            let (hx, hy) = (px + sprites_bld::MILL_HUB.0 * scale, top + sprites_bld::MILL_HUB.1 * scale);
+                            let wood = Color::new(0.33, 0.26, 0.2, 1.0);
+                            let rag = Color::new(0.72, 0.68, 0.6, 1.0);
+                            for kk in 0..4 {
+                                let a = 0.35 + kk as f32 * std::f32::consts::FRAC_PI_2;
+                                let len = if kk == 2 { 9.0 } else { 21.0 };
+                                let (c, s) = (a.cos(), a.sin());
+                                // a torn scrap of sailcloth still hangs on two arms
+                                if kk % 2 == 1 {
+                                    let at = |r: f32, side: f32| vec2(hx + (c * r - s * side) * scale, hy + (s * r + c * side) * scale);
+                                    draw_triangle(at(6.0, 0.5), at(15.0, 0.5), at(10.0, 4.5), rag);
+                                }
+                                draw_line(hx, hy, hx + c * len * scale, hy + s * len * scale, scale * 1.6, wood);
+                                for r in [9.0f32, 15.0, 21.0] { if r <= len { let (p, q) = ((hx + (c * r) * scale, hy + (s * r) * scale), (hx + (c * r - s * 4.0) * scale, hy + (s * r + c * 4.0) * scale)); draw_line(p.0, p.1, q.0, q.1, scale * 0.5, wood); } }
+                            }
+                            draw_circle(hx, hy, scale * 1.5, Color::new(0.22, 0.16, 0.12, 1.0));
+                            let (dx, dy) = (px + ts - 3.0 * scale, py - 9.0 * scale);
+                            draw_line(dx, dy, dx + 6.0 * scale, dy + 6.0 * scale, scale * 1.2, wood);
+                            draw_line(dx + 6.0 * scale, dy, dx, dy + 6.0 * scale, scale * 1.2, wood);
+                        }
+                        _ => {
+                            let (x, y) = Building::Greenhouse.site();
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
+                            let idx = S_BLD + sprites_bld::GREENHOUSE;
+                            let top = py - rects[idx].h * scale;
+                            tinted(idx, px, top, Color::new(0.62, 0.66, 0.6, 0.85));
+                            // broken panes and a sagging ridge
+                            for (bx, by, w, h) in [(6.0, 14.0, 7.0, 5.0), (22.0, 10.0, 6.0, 7.0), (33.0, 16.0, 5.0, 4.0)] {
+                                draw_rectangle(px + bx * scale, top + by * scale, w * scale, h * scale, Color::new(0.16, 0.2, 0.17, 0.75));
+                            }
+                            draw_line(px + 4.0 * scale, top + 8.0 * scale, px + 44.0 * scale, top + 12.0 * scale, scale, Color::new(0.3, 0.27, 0.22, 1.0));
+                        }
                     }
                 }
                 Obj::Villager(i) => {
@@ -1156,6 +1227,8 @@ async fn main() {
                 }
             }
         }
+        // the Thorne side waits under fog; Windmere's place names
+        if windmere { draw_thorne_fog(&mv, seed, vt as f32); draw_place_names(&mv, seed); }
         draw_light_layer(veil, &lights, (cam_x, cam_y), ts, hud_h, screen_width(), screen_height() - hud_h);
 
         // storms: now and then lightning lights up the whole view

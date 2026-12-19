@@ -26,7 +26,8 @@ const RIVER_DX: f32 = 36.0;
 pub const VILLAGE_DX: (usize, usize) = (50, 72);
 
 /// What stands in the village (looks only; the tiles under them are walls): (x, y of the bottom-left tile, kind).
-/// Kinds: 0 slate-roofed cottage (3x2), 1 wooden cottage (3x2), 2 well, 3 signpost by the road.
+/// Kinds: 0 slate-roofed cottage (3x2), 1 wooden cottage (3x2), 2 well, 3 signpost by the road, 4 the rumor board.
+/// Millbrook's shops are cottages too (see `shop`): villagers still live and work in them.
 pub fn village_spots(seed: u32) -> Vec<(usize, usize, u8)> {
     // the road's rows at column x (it steps between its own row and the last column's)
     let band = |x0: usize, x1: usize| (x0 - 1..=x1).map(|x| road_y(x, seed)).fold((usize::MAX, 0), |(a, b), y| (a.min(y), b.max(y)));
@@ -40,7 +41,70 @@ pub fn village_spots(seed: u32) -> Vec<(usize, usize, u8)> {
     }
     let wx = HOUSE.0 + 63;
     v.push((wx, band(wx, wx).1 + 2, 2));
+    // the rumor board stands by the well, on the square (new kinds go at the end: the list is read by index)
+    let rx = HOUSE.0 + 60;
+    v.push((rx, band(rx, rx).1 + 2, 4));
     v
+}
+
+/// Millbrook's shops: which of `village_spots` they are (by index) and their names on the sign.
+pub const SHOPS: [(usize, &str); 3] = [(1, "Post office"), (2, "The Kettle"), (3, "Warm Crust")];
+
+/// The shop name for a village spot, if it is one.
+pub fn shop(i: usize) -> Option<&'static str> { SHOPS.iter().find(|s| s.0 == i).map(|s| s.1) }
+
+// Windmere's places outside Millbrook, fixed around the house so every seed has them where the story says.
+/// Tobias's cottage next door, to the west (bottom-left tile; 3x2 like a village cottage).
+pub const TOBIAS: (usize, usize) = (HOUSE.0 - 31, HOUSE.1 + 1);
+/// Tobias's field beside his cottage (x, y, w, h): fenced rows, not Wren's to work.
+pub const TOBIAS_FIELD: (usize, usize, usize, usize) = (HOUSE.0 - 38, HOUSE.1 - 1, 6, 3);
+/// The Whistler, the valley's old mill, locked up on the hill north of Millbrook (site = bottom-left; 2x2).
+pub const WHISTLER: (usize, usize) = (HOUSE.0 + 46, HOUSE.1 - 19);
+/// Stillwater, the quiet lake south of the farm (x, y, w, h of its box), with a little dock on the north shore.
+pub const STILLWATER: (usize, usize, usize, usize) = (HOUSE.0 + 4, HOUSE.1 + 19, 14, 8);
+pub const STILL_DOCK: (usize, usize) = (STILLWATER.0 + 6, STILLWATER.1 + 1);
+/// The row where the broken Two-Penny Bridge once crossed the river to the Thorne side.
+pub const TWO_PENNY_Y: usize = HOUSE.1 + 23;
+/// The Thorne side: across the river south of this row, under fog until the story lifts it.
+pub const THORNE_Y: usize = HOUSE.1 + 17;
+
+fn in_stillwater(x: usize, y: usize) -> bool {
+    let (cx, cy) = (STILLWATER.0 as f32 + STILLWATER.2 as f32 / 2.0, STILLWATER.1 as f32 + STILLWATER.3 as f32 / 2.0);
+    let (dx, dy) = ((x as f32 + 0.5 - cx) / (STILLWATER.2 as f32 / 2.0), (y as f32 + 0.5 - cy) / (STILLWATER.3 as f32 / 2.0));
+    dx * dx + dy * dy < 1.0
+}
+
+/// Ground kept clear around a story place (no trees, rocks or wild lakes on it).
+fn windmere_clear(x: usize, y: usize) -> bool {
+    let near = |(px, py): (usize, usize), r: usize| x.abs_diff(px) <= r && y.abs_diff(py) <= r;
+    (x + 1 >= TOBIAS_FIELD.0 && x <= TOBIAS.0 + 4 && y + 3 >= HOUSE.1 && y <= TOBIAS.1 + 3)
+        || near((WHISTLER.0 + 1, WHISTLER.1), 3)
+        || (x + 2 >= STILLWATER.0 && x <= STILLWATER.0 + STILLWATER.2 + 1 && y + 2 >= STILLWATER.1 && y <= STILLWATER.1 + STILLWATER.3 + 1)
+}
+
+/// The tile a story place puts at (x, y), if any.
+fn windmere_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
+    let f = TOBIAS_FIELD;
+    if x >= f.0 && x < f.0 + f.2 && y >= f.1 && y < f.1 + f.3 { return Some(Tile::Wall); }
+    if x >= TOBIAS.0 && x < TOBIAS.0 + 3 && (y == TOBIAS.1 || y + 1 == TOBIAS.1) { return Some(Tile::Wall); }
+    // the lane from Wren's gate to Tobias's door
+    if y == TOBIAS.1 + 1 && x > TOBIAS.0 && x < HOME.0 { return Some(Tile::Path); }
+    if x >= WHISTLER.0 && x < WHISTLER.0 + 2 && (y == WHISTLER.1 || y + 1 == WHISTLER.1) { return Some(Tile::Wall); }
+    // the dock: planks from the shore out over the water
+    if x == STILL_DOCK.0 && y + 1 >= STILL_DOCK.1 && y <= STILL_DOCK.1 + 1 { return Some(Tile::Path); }
+    if in_stillwater(x, y) { return Some(Tile::Pond); }
+    // the bridge's west end: open bank, so Wren can stand and look across
+    let bank = river_x(TWO_PENNY_Y, seed) - 2.5;
+    if (x as f32 + 0.5 - bank).abs() < 2.5 && y.abs_diff(TWO_PENNY_Y) <= 2 && !is_river(x, y, seed) { return Some(Tile::Grass); }
+    if windmere_clear(x, y) { return Some(Tile::Grass); }
+    None
+}
+
+/// Lays Windmere's places onto a story farm's saved map (games started before they existed get them on load).
+pub fn build_windmere(map: &mut [Tile], seed: u32) {
+    for y in 0..MAP_H { for x in 0..MAP_W {
+        if !in_home(x, y) && windmere_tile(x, y, seed).is_some() { map[y * MAP_W + x] = tile_at(x, y, seed); }
+    } }
 }
 
 /// The village's own area (kept clear of woods and water).
@@ -183,6 +247,9 @@ pub fn tile_at(x: usize, y: usize, seed: u32) -> Tile {
     let in_pond = x >= POND.0 && x < POND.0 + POND.2 && y >= POND.1 && y < POND.1 + POND.3;
     if in_pond { return Tile::Pond; }
     if (x, y) == HOUSE { return Tile::House; }
+    if !in_home(x, y) {
+        if let Some(t) = windmere_tile(x, y, seed) { return if t == Tile::Grass && h.is_multiple_of(9) { Tile::Flower } else { t }; }
+    }
     if in_home(x, y) {
         // the pond's rim: a ragged ring of extra water, except on the dock side
         let rim = x + 1 >= POND.0 && x <= POND.0 + POND.2 && y + 1 >= POND.1 && y <= POND.1 + POND.3;
