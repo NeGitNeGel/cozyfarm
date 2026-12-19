@@ -21,7 +21,8 @@ fn feeding_biscuit_each_evening_builds_the_bond() {
     let mut w = World::new(7);
     run_days(&mut w, 6.0);
     assert!(w.story.fed >= 4, "fed {} evenings", w.story.fed);
-    assert_eq!(w.story.bond, 2);
+    // two from the bowl by the bench, one more from the climb to the Whistler (scene 7)
+    assert!((2..=3).contains(&w.story.bond), "bond {}", w.story.bond);
 }
 
 #[test]
@@ -155,4 +156,33 @@ fn story_farms_do_not_buy_the_greenhouse_classic_farms_still_do() {
     assert!(w.next_building().is_none(), "nothing left to buy on a story farm until the greenhouse is mended");
     c.place(Building::Chest);
     assert_eq!(c.next_building(), Some(Building::Greenhouse));
+}
+
+#[test]
+fn millbrook_scenes_play_in_spring_and_the_folk_keep_their_posts() {
+    use super::super::story::{Who, JOB_MITTEN};
+    for seed in [7, 1, 42] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 13];
+        let mut seen_out = [false; 4];
+        while w.day() <= SEASON_DAYS {
+            w.step(0.05);
+            for id in 4..=12 { if w.story.played(id) && day_of[id as usize] == 0 { day_of[id as usize] = w.day(); } }
+            // once met, Bea stands at the Kettle by day and is indoors at night
+            if w.story.played(5) {
+                let day_spot = w.folk_xy(Who::Bea);
+                if w.daytime() && w.story.active.is_none() && !w.storm_now() { seen_out[0] |= day_spot.is_some(); }
+                if w.is_night() { seen_out[1] |= day_spot.is_some(); }
+            }
+        }
+        println!("seed {seed}: scenes 5-8, 10 on days {:?}", [day_of[5], day_of[6], day_of[7], day_of[8], day_of[10]]);
+        for id in [5, 6, 7, 8, 10] { assert!(w.story.played(id), "seed {seed}: scene {id} has not played in spring"); }
+        assert!(seen_out[0] && !seen_out[1], "seed {seed}: Bea is at the Kettle by day, home at night");
+        assert_eq!(w.story.open_jobs(), 0, "seed {seed}: the mitten job is done");
+        assert!(w.story.board & (1 << JOB_MITTEN) != 0 && w.story.flag(super::super::story::FLAG_MARBLE));
+        assert!(w.story.friend(Who::Bea) >= 1 && w.story.friend(Who::Pip) >= 1 && w.story.friend(Who::Nell) >= 1);
+        assert_eq!(w.agent.faints, 0, "seed {seed}");
+        let l = World::load(&w.save()).expect("loads");
+        assert_eq!((l.story.board, l.story.folk), (w.story.board, w.story.folk));
+    }
 }

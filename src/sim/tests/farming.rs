@@ -135,7 +135,9 @@ fn lays_out_flower_beds_one_per_day() {
 
 #[test]
 fn endgame_idles_less_with_beds() {
+    // the bed rhythm of a Classic farm: the story's errands (a walk to the village or the hill) cost a few days
     let mut w = World::new(7);
+    w.story.on = false;
     run_days(&mut w, 60.0);
     assert!(w.agent.beds >= 20, "beds={}", w.agent.beds);
     assert_eq!(w.agent.faints, 0);

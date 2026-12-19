@@ -9,7 +9,7 @@ pub use scenes_y1::SCENES;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
@@ -17,7 +17,8 @@ impl Who {
         match self {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
             Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
-            Who::Pip => Some("Pip"), Who::Card | Who::Act => None,
+            Who::Pip => Some("Pip"), Who::Rosalind => Some("Rosalind, the baker"), Who::Hollis => Some("Hollis"),
+            Who::Nell => Some("Nell"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -75,6 +76,12 @@ pub const FLAG_FROST_SENSE: u32 = 1; // Biscuit curls by the stove before a fros
 pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold more closely
 /// Squares of the Community Quilt (bits of `Story::quilt`).
 pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
+pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
+/// Rumor-board jobs (bit numbers in `Story::board`).
+pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
+
+/// Millbrook's people, in the order their bond is packed in `Story::folk` (4 bits each).
+pub const FOLK: [Who; 6] = [Who::Ezra, Who::Bea, Who::Rosalind, Who::Pip, Who::Hollis, Who::Nell];
 
 /// What a finished scene changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,6 +98,12 @@ pub enum Effect {
     CoverCrops,
     /// Sets a `FLAG_*` mark.
     Flag(u32),
+    /// Pins a job on the rumor board (`JOB_*`).
+    PostJob(u8),
+    /// Wren finishes a rumor-board job: its note comes down.
+    DoneJob(u8),
+    /// A villager (one of `FOLK`) warms to Wren by this much.
+    Friend(Who, u8),
     /// Adds a quilt square.
     Quilt(u32),
     /// The greenhouse ruin is mended and stands again.
@@ -135,6 +148,10 @@ pub struct Story {
     pub tobias: u8,
     /// `FLAG_*` marks and quilt squares.
     pub flags: u32, pub quilt: u32,
+    /// The rumor board: jobs pinned (low 16 bits) and done (high 16 bits).
+    pub board: u32,
+    /// Bonds with `FOLK`, 4 bits each.
+    pub folk: u32,
     /// Today's plan, said at dawn and written first in the journal.
     pub today: String,
     /// The day's story lines for the journal (not saved: written each night).
@@ -147,6 +164,10 @@ pub struct Story {
 
 impl Story {
     pub fn flag(&self, f: u32) -> bool { self.flags & f != 0 }
+    /// Jobs on the board now: pinned and not yet done.
+    pub fn open_jobs(&self) -> u32 { (self.board & 0xffff & !(self.board >> 16)).count_ones() }
+    /// A villager's bond with Wren (0-10).
+    pub fn friend(&self, who: Who) -> u8 { FOLK.iter().position(|w| *w == who).map_or(0, |i| ((self.folk >> (i * 4)) & 15) as u8) }
     pub fn played(&self, id: u16) -> bool { self.done.get(id as usize / 32).is_some_and(|w| w & (1 << (id % 32)) != 0) }
     fn mark(&mut self, id: u16) { if let Some(w) = self.done.get_mut(id as usize / 32) { *w |= 1 << (id % 32); } }
 
@@ -164,7 +185,7 @@ impl Story {
         out.push(1);
         let act = self.active.map_or([0; 3], |(id, i, t, a)| [(id as u32 + 1) | ((a as u32) << 16), i as u32, t.to_bits()]);
         let fields = [self.done[0], self.done[1], self.done[2], self.done[3], act[0], act[1], act[2],
-            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt];
+            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk];
         out.push(fields.len() as u8);
         for v in fields { out.extend_from_slice(&v.to_le_bytes()); }
     }
@@ -184,7 +205,7 @@ impl Story {
                 5 => if let Some(a) = s.active.as_mut() { a.1 = v as usize },
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
-                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v,
+                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v,
                 _ => {}
             }
         }
@@ -220,6 +241,38 @@ impl World {
         (x + 1, y + 1)
     }
 
+    /// The scene waiting or playing, if any.
+    fn scene_now(&self) -> Option<u16> { self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0)) }
+
+    /// Where one of Millbrook's people stands: at their post by day once Wren has met them, and for any scene of
+    /// theirs, wherever it is. Indoors (None) at night and in storms. Each has a home door and a day spot.
+    pub fn folk_xy(&self, who: Who) -> Option<(f32, f32)> {
+        if !self.story.on { return None; }
+        let (met, first) = match who {
+            Who::Ezra => (2, 2), Who::Bea => (5, 5), Who::Rosalind | Who::Pip => (6, 6), Who::Hollis => (7, 7), Who::Nell => (8, 8),
+            _ => return None,
+        };
+        let meeting = self.scene_now() == Some(first) && self.story_has(who);
+        // Seed Swap: Bea and Pip run the tables on the square
+        if self.scene_now() == Some(10) && self.story_has(who) && matches!(who, Who::Bea | Who::Pip) {
+            let (x, y, _) = terrain::village_spots(self.seed)[6];
+            return Some((x as f32 + if who == Who::Bea { -1.2 } else { 1.8 }, y as f32 + 0.8));
+        }
+        if !meeting && (!self.story.played(met) || !self.daytime() || self.storm_now()) { return None; }
+        let (x, y) = match who {
+            Who::Ezra => self.place_xy(Place::PostOffice),
+            Who::Bea => self.place_xy(Place::Kettle),
+            Who::Rosalind | Who::Pip => self.place_xy(Place::WarmCrust),
+            Who::Hollis => self.place_xy(Place::Whistler),
+            _ => self.place_xy(Place::StillwaterDock),
+        };
+        let (dx, dy) = match who {
+            Who::Ezra | Who::Bea => (1.7, 0.8), Who::Rosalind => (-0.7, 0.8), Who::Pip => (1.7, 0.9),
+            Who::Hollis => (2.6, 0.6), _ => (0.5, 1.4),
+        };
+        Some((x as f32 + dx, y as f32 + dy))
+    }
+
     /// Where Tobias is: beside Wren for a scene of his, else in his field by day; indoors at night (None).
     pub fn tobias_xy(&self) -> Option<(f32, f32)> {
         if !self.story.on { return None; }
@@ -229,8 +282,12 @@ impl World {
         Some((f.0 as f32 + f.2 as f32 * 0.5, (f.1 + f.3) as f32 + 0.6))
     }
 
-    /// Biscuit's spot: on the bench until he decides Wren is his.
-    pub fn biscuit_xy(&self) -> (f32, f32) { let (x, y) = decor_site(0); (x as f32 + 0.5, y as f32 + 0.6) }
+    /// Biscuit's spot: on the bench until he decides Wren is his (he follows her up to the Whistler for scene 7).
+    pub fn biscuit_xy(&self) -> (f32, f32) {
+        if self.scene_now() == Some(7) { return (self.agent.x - 1.4, self.agent.y + 0.3); }
+        let (x, y) = decor_site(0);
+        (x as f32 + 0.5, y as f32 + 0.6)
+    }
 
     fn cond_ok(&self, c: Cond) -> bool {
         match c {
@@ -254,18 +311,24 @@ impl World {
         }
     }
 
-    /// The next scene still to play whose earlier scenes have played (its place may still be far).
+    /// Scenes still to play whose moment has come: everything but their place holds. One with a fixed day (a
+    /// festival) comes first, since it can't wait; the rest go in script order.
+    fn due_scenes(&self) -> Vec<&'static Scene> {
+        let mut due: Vec<_> = SCENES.iter().filter(|s| s.id <= STORY_UNTIL && !self.story.played(s.id)
+            && s.when.iter().all(|&c| matches!(c, Cond::Near(..)) || self.cond_ok(c))).collect();
+        due.sort_by_key(|s| !s.when.iter().any(|c| matches!(c, Cond::DayOfYear(_))));
+        due
+    }
+
+    /// The scene Wren walks toward: the first due one that has a place.
     fn next_scene(&self) -> Option<&'static Scene> {
-        SCENES.iter().filter(|s| s.id <= STORY_UNTIL && !self.story.played(s.id))
-            .find(|s| s.when.iter().all(|&c| !matches!(c, Cond::After(_)) || self.cond_ok(c)))
+        self.due_scenes().into_iter().find(|s| s.when.iter().any(|c| matches!(c, Cond::Near(..))))
     }
 
     /// Where Wren wants to walk for the story today, if anywhere: the place of the next scene, once its time has come.
     pub(super) fn story_goal(&self) -> Option<(usize, usize)> {
         if !self.story.on || self.story.active.is_some() || self.story.waiting.is_some() { return None; }
         let s = self.next_scene()?;
-        // its moment has come: everything but the place holds
-        if !s.when.iter().all(|&c| matches!(c, Cond::Near(..) | Cond::After(_)) || self.cond_ok(c)) { return None; }
         s.when.iter().find_map(|&c| if let Cond::Near(p, _) = c { Some(self.place_xy(p)) } else { None })
     }
 
@@ -300,7 +363,8 @@ impl World {
             if t <= 0.0 { self.story_begin(); } else { self.story.waiting = Some((id, t)); }
             return;
         }
-        if let Some(s) = self.next_scene().filter(|s| s.when.iter().all(|&c| self.cond_ok(c))) {
+        let ready = self.due_scenes().into_iter().find(|s| s.when.iter().all(|&c| self.cond_ok(c)));
+        if let Some(s) = ready {
             self.story.musing = None;
             self.story.waiting = Some((s.id, WAIT_SECS));
             return;
@@ -366,13 +430,8 @@ impl World {
         match who {
             Who::Wren => Some((self.agent.x, self.agent.y)),
             Who::Biscuit => Some(self.biscuit_xy()),
-            Who::Ezra => { let (x, y) = self.place_xy(Place::PostOffice); Some((x as f32 + 1.7, y as f32 + 0.8)) }
             Who::Tobias => self.tobias_xy(),
-            // Millbrook's people gather by the well on the square
-            Who::Bea | Who::Pip => {
-                let (x, y, _) = terrain::village_spots(self.seed)[6];
-                Some((x as f32 + if who == Who::Bea { -1.2 } else { 1.8 }, y as f32 + 0.8))
-            }
+            Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell => self.folk_xy(who),
             Who::Pell | Who::Card | Who::Act => None,
         }
     }
@@ -389,6 +448,12 @@ impl World {
                 // the frost check runs once per day number: the night after midnight belongs to tomorrow
                 Effect::CoverCrops => self.frost_day = self.day() + u32::from(self.phase() >= 0.5),
                 Effect::Flag(f) => self.story.flags |= f,
+                Effect::PostJob(j) => self.story.board |= 1 << j,
+                Effect::DoneJob(j) => self.story.board |= 1 << (16 + j),
+                Effect::Friend(who, n) => if let Some(i) = FOLK.iter().position(|w| *w == who) {
+                    let b = (self.story.friend(who) + n).min(10) as u32;
+                    self.story.folk = self.story.folk & !(15 << (i * 4)) | b << (i * 4);
+                },
                 Effect::Quilt(q) => self.story.quilt |= q,
                 Effect::RepairGreenhouse => if !self.has(Building::Greenhouse) {
                     self.place(Building::Greenhouse);

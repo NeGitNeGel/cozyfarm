@@ -535,9 +535,9 @@ async fn main() {
         // each keeps one look (Tobias's straw hat), whoever else is out
         let folk_from = villagers.len();
         let mut folk_looks = Vec::new();
-        for (who, look) in [(story::Who::Ezra, 0), (story::Who::Bea, 2), (story::Who::Pip, 0), (story::Who::Tobias, 1)] {
-            let here = if who == story::Who::Tobias { world.tobias_xy() } else { world.story_has(who).then(|| world.speaker_xy(who)).flatten() };
-            if let Some((x, y)) = here { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
+        for (who, look) in [(story::Who::Ezra, 0), (story::Who::Bea, 2), (story::Who::Rosalind, 2), (story::Who::Pip, 0),
+                            (story::Who::Hollis, 1), (story::Who::Nell, 2), (story::Who::Tobias, 1)] {
+            if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
@@ -795,7 +795,7 @@ async fn main() {
                 Obj::Village(i) => {
                     let (vx, vy, kind) = village[i];
                     let (px, py) = (vx as f32 * ts - cam_x, (vy + 1) as f32 * ts + hud_h - cam_y);
-                    if kind == 4 { if windmere { draw_rumor_board(px, py, scale); } continue; }
+                    if kind == 4 { if windmere { draw_rumor_board(px, py, scale, 2 + world.story.open_jobs() as usize); } continue; }
                     let (idx, wide) = match kind { 0 | 1 => (S_LIFE + sprites_life::VHOUSE + kind as usize, 3.0), 2 => (S_BLD + sprites_bld::WELL, 1.0), _ => (S_LIFE + sprites_life::SIGN, 1.0) };
                     draw_ellipse(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     let r = rects[idx];
