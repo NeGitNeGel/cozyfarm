@@ -150,7 +150,7 @@ fn basic_priorities_hold() {
     let t = w.decide();
     assert_eq!((t.act, t.target), (Act::Sleep, HOUSE), "an exhausted farmer goes home to sleep");
     let mut w = fresh();
-    w.time = DAY * 21.4; // day 22 = first winter day
+    w.time = DAY * (3 * SEASON_DAYS) as f64 + DAY * 0.4; // first winter day
     w.set((10, 5), Tile::Soil);
     w.agent.seeds = 3;
     assert_eq!(w.season(), Season::Winter);
@@ -216,7 +216,8 @@ fn pure_helpers_behave() {
     assert_eq!((fish_price(1), fish_price(3), fish_price(9)), (3, 4, 6));
     assert_eq!((level(0.0), level(10.0), level(1e9)), (1, 2, MAX_LEVEL));
     assert!(skill_speed(1) == 1.0 && skill_speed(MAX_LEVEL) < skill_speed(2), "higher levels work faster");
-    assert_eq!((season_of(0), season_of(1), season_of(8), season_of(15), season_of(22), season_of(29)),
+    let s = SEASON_DAYS;
+    assert_eq!((season_of(0), season_of(1), season_of(s + 1), season_of(2 * s + 1), season_of(3 * s + 1), season_of(4 * s + 1)),
                (Season::Spring, Season::Spring, Season::Summer, Season::Autumn, Season::Winter, Season::Spring));
     let costs: Vec<_> = (0..MAX_UPGRADES).map(upgrade_cost).collect();
     assert!(costs.windows(2).all(|c| c[1].0 > c[0].0), "coin price rises with every goal");

@@ -26,7 +26,11 @@ pub const DAY: f64 = 120.0; // sim seconds per in-game day
 pub const GROW_SECS: f32 = 8.0; // per growth stage at normal speed; ripe after 2 stages
 pub const RIPE: f32 = 2.0; // growth value when a crop is ripe
 pub const WITHER: f32 = 5.0; // ripe crops left this long (in stages) rot away
-pub const SEASON_DAYS: u32 = 7;
+/// Days in a season: 28, so the story's festivals fit (Seed Swap on spring day 14, Kite Day on summer day 21,
+/// the Harvest Fair on autumn day 20). A year is 112 days, about 15 hours at 1x.
+pub const SEASON_DAYS: u32 = 28;
+/// The yearly festivals by day of the year (1-based): (label, day).
+pub const FESTIVALS: [(&str, u32); 3] = [("Flower", 14), ("Fishing", SEASON_DAYS + 21), ("Harvest", 2 * SEASON_DAYS + 20)];
 pub const EGG_FOOD: f32 = 25.0;
 pub const MAX_CHICKENS: u32 = 6;
 pub const HOUSE: (usize, usize) = (MAP_W / 2, MAP_H / 2);
@@ -397,14 +401,14 @@ pub struct Agent {
     pub scores: Vec<(Act, f32)>, // last decision, for the HUD
 }
 
-/// Days left in the current season, counting today (7 on its first day, 1 on its last).
+/// Days left in the current season, counting today (28 on its first day, 1 on its last).
 pub fn season_days_left(day: u32) -> u32 { SEASON_DAYS - (day.max(1) - 1) % SEASON_DAYS }
 
 /// The next yearly festival strictly after `day`: (ASCII label, days until it).
 pub fn next_festival(day: u32) -> (&'static str, u32) {
     let year = 4 * SEASON_DAYS;
     let pos = (day - 1) % year + 1; // 1..=year
-    let list = [("Flower", SEASON_DAYS), ("Fishing", 2 * SEASON_DAYS), ("Harvest", 3 * SEASON_DAYS)];
+    let list = FESTIVALS;
     for (n, d) in list { if d > pos { return (n, d - pos); } }
     (list[0].0, year - pos + list[0].1)
 }
@@ -548,14 +552,16 @@ impl World {
     pub fn heat_wave(&self) -> bool {
         self.season() == Season::Summer && hash(self.day() as usize, 3).is_multiple_of(4)
     }
-    /// The harvest festival falls on the last day of autumn.
-    /// The flower festival falls on the last day of spring and rewards a laid-out garden.
-    pub fn flower_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == SEASON_DAYS }
+    /// Day of the year, 1..=112.
+    pub fn day_of_year(&self) -> u32 { (self.day() - 1) % (4 * SEASON_DAYS) + 1 }
+    /// The flower festival falls mid-spring (day 14) and rewards a laid-out garden.
+    pub fn flower_festival_today(&self) -> bool { self.day_of_year() == FESTIVALS[0].1 }
     /// A travelling trader visits the market every fifth day and pays 1.5x.
     pub fn trader_today(&self) -> bool { self.day().is_multiple_of(5) }
-    /// The fishing contest falls on the last day of summer and pays for the catch in the basket.
-    pub fn fishing_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 2 * SEASON_DAYS }
-    pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
+    /// The fishing contest falls on summer day 21 and pays for the catch in the basket.
+    pub fn fishing_festival_today(&self) -> bool { self.day_of_year() == FESTIVALS[1].1 }
+    /// The harvest festival falls on autumn day 20.
+    pub fn festival_today(&self) -> bool { self.day_of_year() == FESTIVALS[2].1 }
     /// A cold day: the stove is lit (and burns a log); below 8 deg C mean.
     pub fn cold_day(&self) -> bool { self.day_temp() < 8.0 }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
@@ -929,7 +935,7 @@ impl World {
             let msg = format!("{} has begun.", self.season().label());
             self.say(&msg);
         }
-        // Harvest festival on the last day of autumn: a full larder wins a purse of coins.
+        // Harvest festival on autumn day 20: a full larder wins a purse of coins.
         if self.festival_today() && self.agent.harvested > 0 {
             let prize = 5 + self.agent.stock() / 10;
             self.agent.coins += prize;
@@ -941,13 +947,13 @@ impl World {
                 self.say(&format!("Won {prize} coins in the pumpkin contest."));
             }
         }
-        // Flower festival on the last day of spring: every flower bed laid out earns a little.
+        // Flower festival on spring day 14: every flower bed laid out earns a little.
         if self.flower_festival_today() && self.agent.beds > 0 {
             let prize = 3 + self.agent.beds / 3;
             self.agent.coins += prize;
             self.say(&format!("Won a {prize}-coin prize at the flower festival."));
         }
-        // Fishing contest on the last day of summer: the basket is weighed and paid.
+        // Fishing contest on summer day 21: the basket is weighed and paid.
         if self.fishing_festival_today() && self.agent.fish > 0 {
             let prize = 4 + self.agent.fish.min(10) / 2;
             self.agent.coins += prize;

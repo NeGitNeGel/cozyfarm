@@ -84,7 +84,7 @@ fn crows_raid_until_the_scarecrow_stands() {
 fn bees_make_honey_that_sells() {
     let mut w = World::new(5);
     w.set(Building::Beehive.site(), Tile::Beehive);
-    w.time = DAY * 2.0; // spring
+    w.time = DAY * 13.0; // mid-spring
     run_days(&mut w, 3.0);
     assert!(w.agent.honey >= 2, "bees should make honey in spring: {}", w.agent.honey);
     w.agent.honey = 3;

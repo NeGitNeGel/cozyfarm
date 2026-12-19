@@ -1,40 +1,47 @@
-//! Season-end festivals, special days and the trader.
+//! The yearly festivals (on the story's dates), special days and the trader.
 
 use super::*;
 
 #[test]
-fn harvest_festival_pays_a_prize_on_the_last_autumn_day() {
+fn harvest_festival_pays_a_prize_on_autumn_day_20() {
     let mut w = World::new(7);
     w.agent.harvested = 5;
-    run_days(&mut w, 19.5);
+    w.time = DAY * (FESTIVALS[2].1 - 2) as f64 + DAY * 0.5;
+    w.last_day = w.day();
+    run_days(&mut w, 0.3);
     assert!(!w.log.iter().any(|l| l.contains("harvest festival")), "too early");
-    while w.day() < 21 { w.step(0.05); } // day 21 starts; check before the 6-line log scrolls
+    while w.day() < FESTIVALS[2].1 { w.step(0.05); } // day 21 starts; check before the 6-line log scrolls
     let hit = w.log.iter().filter(|l| l.contains("harvest festival")).count();
     assert_eq!(hit, 1);
 }
 
 #[test]
-fn flower_festival_pays_for_beds_on_the_last_spring_day() {
+fn flower_festival_pays_for_beds_on_spring_day_14() {
     let mut w = World::new(7);
+    w.story.on = false;
     assert!(!w.flower_festival_today());
+    w.time = DAY * (FESTIVALS[0].1 - 2) as f64;
+    w.last_day = w.day();
     w.agent.beds = 12;
-    run_days(&mut w, 5.5);
+    run_days(&mut w, 0.5);
     assert!(!w.log.iter().any(|l| l.contains("flower festival")), "too early");
     let coins = w.agent.coins;
-    run_days(&mut w, 1.0); // day 7 starts
+    run_days(&mut w, 1.0); // day 14 starts
     assert!(w.flower_festival_today());
     assert!(w.log.iter().any(|l| l.contains("flower festival") && l.contains("7-coin")), "{:?}", w.log);
     assert!(w.agent.coins >= coins + 7);
     // without any bed there is no prize
     let mut bare = World::new(7);
-    run_days(&mut bare, 6.5);
+    bare.time = DAY * (FESTIVALS[0].1 - 2) as f64;
+    bare.last_day = bare.day();
+    run_days(&mut bare, 1.5);
     assert!(!bare.log.iter().any(|l| l.contains("flower festival")));
 }
 
 #[test]
-fn fishing_contest_pays_for_the_basket_on_the_last_summer_day() {
+fn fishing_contest_pays_for_the_basket_on_summer_day_21() {
     let mut w = World::new(7);
-    w.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0; // second to last summer day
+    w.time = DAY * (FESTIVALS[1].1 - 2) as f64 + 1.0; // the day before the contest
     assert!(!w.fishing_festival_today());
     w.agent.fish = 8;
     w.agent.energy = 100.0;
@@ -44,7 +51,7 @@ fn fishing_contest_pays_for_the_basket_on_the_last_summer_day() {
     assert!(w.log.iter().any(|l| l.contains("fishing contest")), "{:?}", w.log);
     assert!(w.agent.coins >= coins + 4);
     let mut bare = World::new(7);
-    bare.time = DAY * (2 * SEASON_DAYS - 2) as f64 + 1.0;
+    bare.time = DAY * (FESTIVALS[1].1 - 2) as f64 + 1.0;
     bare.agent.fish = 0;
     run_days(&mut bare, 1.0);
     assert!(!bare.log.iter().any(|l| l.contains("fishing contest")));

@@ -10,7 +10,7 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - Cozy 16x16 pixel art, one shared palette. The map grows roughly weekly (Leo, 2026-12-10).
 
 ## Open
-- [ ] Wren's story, Year 1, 16 parts ([plan](https://claude.ai/artifact/TcQhkBfBmXWemGkQVoPvgb)): part 1 engine + prologue in review; next part 2, 28-day seasons
+- [ ] Wren's story, Year 1, 16 parts ([plan](https://claude.ai/artifact/TcQhkBfBmXWemGkQVoPvgb)): part 1 merged (PR 27); part 2, 28-day seasons, in review
 - [ ] Weekly map update (recurring, `weekly-cycle` skill): grow the map or add a place/thing each week
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 

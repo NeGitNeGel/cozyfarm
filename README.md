@@ -7,7 +7,7 @@ sleep and what to build. You just watch (and speed up time if you like).
 
 ## What happens on the farm
 
-- Four seasons (7 days each), rain, snow, storms and heat waves; crows and foxes.
+- Four seasons (28 days each), rain, snow, storms and heat waves; crows and foxes.
 - Carrots, potatoes, chickens, bees, an orchard and a cow in the barn; fishing at the lake.
 - Ten buildings, house upgrades, steel tools, a flag, a weather vane, garden ornaments and donations to the village square.
 - Village orders, kitchen meals, festivals and a traveling trader.

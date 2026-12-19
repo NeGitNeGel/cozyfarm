@@ -5,8 +5,10 @@ use super::*;
 #[test]
 fn the_diary_tells_the_days_events_and_a_year_ends_with_a_summary() {
     let mut w = World::new(7);
-    run_days(&mut w, 29.5);
+    run_days(&mut w, 3.5);
     assert!(w.diary.iter().any(|d| d.contains("Most of my day")), "what the day went to");
+    w.time = DAY * (4 * SEASON_DAYS) as f64 - 1.0; // the last moment of year 1
+    run_days(&mut w, 0.5);
     assert!(w.diary.iter().any(|d| d.starts_with("Year 1 is over:")), "year summary in the diary");
     for d in &w.diary { assert!(drawable(d), "{d}"); }
 }
@@ -142,10 +144,12 @@ fn season_countdown_counts_down_to_one() {
 
 #[test]
 fn next_festival_counts_to_the_following_one() {
-    assert_eq!(next_festival(1), ("Flower", SEASON_DAYS - 1));
-    assert_eq!(next_festival(SEASON_DAYS), ("Fishing", SEASON_DAYS));
-    assert_eq!(next_festival(3 * SEASON_DAYS), ("Flower", 2 * SEASON_DAYS));
-    assert_eq!(next_festival(4 * SEASON_DAYS), ("Flower", SEASON_DAYS));
+    let (flower, fishing, harvest) = (FESTIVALS[0].1, FESTIVALS[1].1, FESTIVALS[2].1);
+    assert_eq!(next_festival(1), ("Flower", flower - 1));
+    assert_eq!(next_festival(flower), ("Fishing", fishing - flower));
+    assert_eq!(next_festival(fishing), ("Harvest", harvest - fishing));
+    assert_eq!(next_festival(harvest), ("Flower", 4 * SEASON_DAYS - harvest + flower));
+    assert_eq!(next_festival(4 * SEASON_DAYS), ("Flower", flower));
     for d in 1..200 {
         let (_, n) = next_festival(d);
         assert!((1..=4 * SEASON_DAYS).contains(&n));
