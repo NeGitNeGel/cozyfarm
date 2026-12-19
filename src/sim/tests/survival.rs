@@ -127,8 +127,8 @@ fn rain_and_snow_tire_the_farmer() {
 #[test]
 fn heat_waves_hit_some_summer_days() {
     let mut w = World::new(1);
-    let hot: Vec<u32> = (1..=28).filter(|&d| { w.time = (d - 1) as f64 * DAY; w.heat_wave() }).collect();
-    assert!(!hot.is_empty() && hot.len() < 7, "heat days {hot:?}");
+    let hot: Vec<u32> = (1..=2 * SEASON_DAYS).filter(|&d| { w.time = (d - 1) as f64 * DAY; w.heat_wave() }).collect();
+    assert!(!hot.is_empty() && hot.len() < (SEASON_DAYS / 2) as usize, "heat days {hot:?}");
     assert!(hot.iter().all(|&d| season_of(d) == Season::Summer));
     w.time = (hot[0] - 1) as f64 * DAY;
 }

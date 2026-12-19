@@ -10,6 +10,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+YEAR = 112  # days in a game year (sim::SEASON_DAYS * 4)
+
 ACTS = ["eat", "sleep", "harvest", "plant", "till", "forage", "shelter", "chop", "mine", "craft", "build", "wander", "fish", "sell", "upgrade", "garden", "orchard", "cook", "mill", "whittle"]
 
 
@@ -68,12 +70,12 @@ def main():
         stock = rs[-1]["carrots"] + rs[-1]["potatoes"] + rs[-1]["eggs"] + rs[-1].get("fish", 0)
         print(f"  {season:<9} days={n:<3} harvest/day={harvest:5.1f} rot/day={rot:4.1f} min_food={minf:3.0f} end_stock={stock:.0f}")
 
-    # Year by year (28 days): shows whether later years stall (coins, buildings, harvest pace).
+    # Year by year (YEAR days, 4 seasons of 28): shows whether later years stall (coins, buildings, harvest pace).
     print("\n## By year")
-    for y in range(0, len(rows), 28):
-        ys = rows[y:y + 28]
+    for y in range(0, len(rows), YEAR):
+        ys = rows[y:y + YEAR]
         h = sum(r["harvested_today"] for r in ys) / len(ys)
-        print(f"  Yil {y // 28 + 1}: days={len(ys):<3} harvest/day={h:5.1f} end_coins={ys[-1]['coins']:.0f} buildings={ys[-1]['buildings']:.0f} min_food={min(r['min_food'] for r in ys):.0f}")
+        print(f"  Year {y // YEAR + 1}: days={len(ys):<3} harvest/day={h:5.1f} end_coins={ys[-1]['coins']:.0f} buildings={ys[-1]['buildings']:.0f} min_food={min(r['min_food'] for r in ys):.0f}")
 
     # Variety: how evenly awake time spreads over actions (1.0 = perfectly even), and the goal timeline.
     awake = {a: t for a, t in tot.items() if a != "sleep" and t > 0}
@@ -121,20 +123,20 @@ def main():
     if idle_days > 10 and last["coins"] > 150:
         findings.append(f"No coin goal since day {last_goal_day:.0f} ({idle_days:.0f} days) and {last['coins']:.0f} coins unspent: add a coin sink.")
     # Year-2 farming stall is a problem, not a note, once orders exist to drive it.
-    for y in range(28, len(rows) - 27, 28):
-        ys = rows[y:y + 28]
+    for y in range(YEAR, len(rows) - YEAR + 1, YEAR):
+        ys = rows[y:y + YEAR]
         if sum(r["harvested_today"] for r in ys) / len(ys) < 1.0 and "orders_done" in ys[-1]:
-            findings.append(f"Yil {y // 28 + 1}: farming stalled although village orders exist.")
+            findings.append(f"Year {y // YEAR + 1}: farming stalled although village orders exist.")
     for f in findings or ["No problems flagged."]:
         print(f"- {f}")
 
     # Notes are informational (not problems): things worth a look when planning the next change.
     notes = []
-    for y in range(28, len(rows) - 27, 28):
-        ys = rows[y:y + 28]
+    for y in range(YEAR, len(rows) - YEAR + 1, YEAR):
+        ys = rows[y:y + YEAR]
         h = sum(r["harvested_today"] for r in ys) / len(ys)
         if h < 1.0:
-            notes.append(f"Yil {y // 28 + 1}: farming has stalled ({h:.1f} harvests/day); the larder stays full.")
+            notes.append(f"Year {y // YEAR + 1}: farming has stalled ({h:.1f} harvests/day); the larder stays full.")
     if notes:
         print("\n## Notes")
         for n in notes:

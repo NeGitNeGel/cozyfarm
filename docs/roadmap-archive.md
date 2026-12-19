@@ -4,6 +4,9 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- 28-day seasons (story part 2, 2026-12-19): year = 112 days; festivals on the story's dates (Flower spring 14,
+  Fishing summer 21, Harvest autumn 20). 230-day telemetry seeds 7/1/42: 0 faints, harvest/day year 1 ~20, year 2 ~25,
+  winter min_food 12 (same as before); analyze.py years are 112 days.
 - Climate and time sync (Leo, 2026-12-13): sim/climate.rs adds temperature (season normal + multi-day spells +
   daily swing), persistent wind (eases over ~1 game hour, calm/breezy spells, diurnal, season, storms), soil water,
   snow and pond ice from temperature, weather that persists day to day, per-crop warmth needs, frost killing tender

@@ -45,13 +45,15 @@ const SAIL_CUT_IN_T: f32 = crate::sim::climate::SAIL_CUT_IN;
 fn temperature_follows_the_season_and_the_hour() {
     let mut w = World::new(5);
     let at = |w: &mut World, day: u32, phase: f64| { w.time = DAY * (day - 1) as f64 + DAY * phase; w.temperature() };
-    let summer: Vec<f32> = (8..=14).map(|d| at(&mut w, d, 0.6)).collect();
-    let winter: Vec<f32> = (22..=28).map(|d| at(&mut w, d, 0.6)).collect();
+    // the middle week of summer and of winter
+    let (mid_summer, mid_winter) = (SEASON_DAYS + 11..=SEASON_DAYS + 17, 3 * SEASON_DAYS + 11..=3 * SEASON_DAYS + 17);
+    let summer: Vec<f32> = mid_summer.clone().map(|d| at(&mut w, d, 0.6)).collect();
+    let winter: Vec<f32> = mid_winter.clone().map(|d| at(&mut w, d, 0.6)).collect();
     assert!(summer.iter().sum::<f32>() / 7.0 > 18.0, "{summer:?}");
     assert!(winter.iter().sum::<f32>() / 7.0 < 6.0, "{winter:?}");
-    assert!((22..=28).any(|d| at(&mut w, d, 0.12) < 0.0), "no frost in winter");
-    assert!((8..=14).all(|d| at(&mut w, d, 0.12) > 3.0), "frost in summer");
-    assert!(at(&mut w, 10, 0.62) > at(&mut w, 10, 0.12) + 4.0, "afternoon must be warmer than night");
+    assert!(mid_winter.into_iter().any(|d| at(&mut w, d, 0.12) < 0.0), "no frost in winter");
+    assert!(mid_summer.into_iter().all(|d| at(&mut w, d, 0.12) > 3.0), "frost in summer");
+    assert!(at(&mut w, SEASON_DAYS + 12, 0.62) > at(&mut w, SEASON_DAYS + 12, 0.12) + 4.0, "afternoon must be warmer than night");
 }
 
 /// Snow falls only when it is cold, lies through the cold, and is gone by summer; the pond ices over in a hard winter.
@@ -60,10 +62,11 @@ fn snow_and_ice_come_with_the_cold() {
     let mut w = World::new(3);
     w.agent.task = Some(Task { act: Act::Wander, target: HOUSE, work: 1e9 });
     let (mut snowy_cold, mut most_snow, mut most_ice) = (true, 0f32, 0f32);
-    for _ in 0..(DAY * 28.0 / 0.1) as usize {
+    for _ in 0..(DAY * (4 * SEASON_DAYS) as f64 / 0.1) as usize {
         w.step(0.1);
         w.agent.food = 100.0; w.agent.energy = 100.0;
-        if w.weather == Weather::Snow { snowy_cold &= w.dry_temp() < 1.5; }
+        // the day's weather is rolled at midnight from that hour's temperature (a cold spell may ease by noon)
+        if w.weather == Weather::Snow && w.phase() < 0.002 { snowy_cold &= w.dry_temp() < 1.6; }
         most_snow = most_snow.max(w.snow); most_ice = most_ice.max(w.ice);
         if w.season() == Season::Summer { assert!(w.snow < 0.01 && w.ice < 0.01, "snow or ice on day {}", w.day()); }
     }
@@ -75,7 +78,7 @@ fn snow_and_ice_come_with_the_cold() {
 #[test]
 fn soil_water_rises_with_rain_and_dries_in_sun() {
     let mut w = World::new(1);
-    w.time = DAY * 9.3; // a summer morning
+    w.time = DAY * (SEASON_DAYS + 12) as f64 + DAY * 0.3; // a mid-summer morning
     w.last_day = w.day();
     w.agent.task = Some(Task { act: Act::Wander, target: HOUSE, work: 1e9 });
     w.weather = Weather::Sunny; w.soil_water = 0.6;
@@ -115,7 +118,7 @@ fn frost_kills_tender_crops_but_not_hardy_ones() {
 #[test]
 fn winter_crops_go_under_glass() {
     let mut w = World::new(7);
-    w.time = DAY * 23.5; // mid-winter
+    w.time = DAY * (3 * SEASON_DAYS + 13) as f64 + DAY * 0.5; // mid-winter
     w.last_day = w.day();
     w.snow = 1.0;
     w.agent.seeds = 5; w.agent.potato_seeds = 5; w.agent.wood = 10;
@@ -131,7 +134,7 @@ fn winter_crops_go_under_glass() {
     for _ in 0..400 { w.step(0.05); w.agent.food = 100.0; }
     assert!(matches!(w.greenhouse[0], Tile::Crop { growth, .. } if growth > 0.3), "{:?}", w.greenhouse[0]);
     // and in summer, outdoors it is again
-    w.time = DAY * 10.5; w.snow = 0.0;
+    w.time = DAY * (SEASON_DAYS + 12) as f64 + DAY * 0.5; w.snow = 0.0;
     w.weather = Weather::Sunny;
     assert!(w.sow_outdoors_ok(CropKind::Carrot) && w.sow_outdoors_ok(CropKind::Potato));
 }

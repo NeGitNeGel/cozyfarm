@@ -170,7 +170,7 @@ fn orchard_grows_bears_fruit_and_feeds() {
     for _ in 0..40 { w.grow_orchard(); }
     assert_eq!(w.count(|t| t == Tile::Sapling), 0, "saplings must mature");
     assert_eq!(w.ripe_apple(), None, "no fruit outside autumn");
-    w.time = DAY * 15.5; // day 16 = autumn
+    w.time = DAY * (2 * SEASON_DAYS + 5) as f64 + DAY * 0.5; // early autumn
     for _ in 0..40 { w.grow_orchard(); }
     let tree = w.ripe_apple().expect("autumn fruit");
     w.perform(Task { act: Act::Orchard, target: tree, work: 0.0 });
@@ -209,8 +209,8 @@ fn stored_carrots_spoil_unless_chest_or_winter() {
         w.start_day();
         w.agent.carrots
     };
-    assert!(spoil(3, false) < 40, "spring carrots spoil");
-    assert_eq!(spoil(3, true), 40, "a chest keeps them");
+    assert!(spoil(18, false) < 40, "spring carrots spoil");
+    assert_eq!(spoil(18, true), 40, "a chest keeps them");
     assert_eq!(spoil(3 * SEASON_DAYS + 4, false), 40, "winter cold preserves them");
 }
 
@@ -273,7 +273,7 @@ fn pumpkins_sown_in_summer_ripen_by_autumn_keep_and_win_the_contest() {
     // stored pumpkins do not spoil overnight, and the harvest festival pays for them
     let mut w = World::new(7);
     w.agent.pumpkins = 5; w.agent.harvested = 1;
-    w.time = DAY * (3 * SEASON_DAYS - 2) as f64 + DAY * 0.9;
+    w.time = DAY * (FESTIVALS[2].1 - 2) as f64 + DAY * 0.9; // the evening before the harvest festival
     w.last_day = w.day();
     let before = w.agent.coins;
     run_days(&mut w, 0.2);
