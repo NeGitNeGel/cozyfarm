@@ -12,6 +12,7 @@ fn field(w: &World) -> usize { w.count(|t| matches!(t, Tile::Soil | Tile::Crop {
 
 mod ai;
 mod animals;
+mod climate;
 mod economy;
 mod farming;
 mod festivals;

@@ -188,11 +188,12 @@ fn weather_matches_the_season() {
     let mut w = World::new(3);
     for day in 1..=(4 * SEASON_DAYS) {
         w.time = DAY * (day - 1) as f64;
-        let winter = w.season() == Season::Winter;
+        let cold = w.dry_temp() < 1.5;
         for _ in 0..40 {
             let wx = w.roll_weather();
-            assert!(!(winter && matches!(wx, Weather::Rain | Weather::Storm)), "day {day}: {wx:?} in winter");
-            assert!(!(!winter && wx == Weather::Snow), "day {day}: snow outside winter");
+            assert!(!(cold && matches!(wx, Weather::Rain | Weather::Storm)), "day {day}: {wx:?} in the cold");
+            assert!(!(!cold && wx == Weather::Snow), "day {day}: snow in the warm");
+            assert!(!(w.season() == Season::Summer && wx == Weather::Snow));
         }
     }
 }

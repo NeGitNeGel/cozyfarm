@@ -9,9 +9,11 @@ use std::collections::VecDeque;
 
 mod actions; // what each action does
 mod ai; // decide(): the utility scores
+pub mod climate; // temperature, wind, soil water, snow and ice, crop needs
 mod diary; // CSV report row and diary entry
 mod save; // binary save / load
 pub mod terrain; // the generated world map
+pub use climate::GH_PLOTS;
 pub use terrain::HOME;
 #[cfg(test)]
 mod tests;
@@ -119,8 +121,6 @@ pub enum Building { Chest, Greenhouse, Coop, Fence, Lantern, Market, Well, Scare
 pub const ALL_BUILDINGS: [Building; 11] = [Building::Chest, Building::Greenhouse, Building::Coop, Building::Fence, Building::Lantern, Building::Market, Building::Well, Building::Scarecrow, Building::Windmill, Building::Beehive, Building::Barn];
 /// Work takes this much longer in the dark without a lantern.
 pub const DARK_PENALTY: f32 = 1.25;
-/// Crops grow this much faster once the well stands.
-pub const WELL_BOOST: f32 = 1.25;
 /// Meals cooked with the windmill's flour restore this much more food.
 pub const WINDMILL_BOOST: f32 = 1.3;
 /// Coins per jar of honey at the market.
@@ -177,7 +177,7 @@ pub const FLOUR_CAP: u32 = 8;
 /// Grain the village gives when the windmill stands and the farmer has none to sow.
 const WHEAT_GIFT: u32 = 3;
 /// Pumpkins grow slowly: sown early in summer they ripen in about a week, around the start of autumn.
-const PUMPKIN_SPEED: f32 = 0.016;
+const PUMPKIN_SPEED: f32 = 0.013;
 pub const PUMPKIN_FOOD: f32 = 80.0;
 /// Pumpkins growing on the second field at most (the rest stays wheat), and kept in store before selling.
 const PUMPKIN_PLOTS: usize = 6;
@@ -290,10 +290,6 @@ pub enum Season { Spring, Summer, Autumn, Winter }
 impl Season {
     pub fn label(self) -> &'static str {
         match self { Season::Spring => "Spring", Season::Summer => "Summer", Season::Autumn => "Autumn", Season::Winter => "Winter" }
-    }
-    /// Crop growth multiplier.
-    pub fn growth(self) -> f32 {
-        match self { Season::Spring => 1.2, Season::Summer => 1.0, Season::Autumn => 0.8, Season::Winter => 0.0 }
     }
 }
 
@@ -488,6 +484,17 @@ pub struct World {
     pub layout: u32,
     /// Bounding box (x0, y0, x1, y1) of every field tile ever tilled; crops only grow inside it.
     field_box: (usize, usize, usize, usize),
+    /// Wind now, 0 calm .. 1 storm (eases towards `wind_target`, see climate.rs).
+    pub wind: f32,
+    /// Water in the field's soil, 0 dust-dry .. 1 soaked.
+    pub soil_water: f32,
+    /// Snow lying on the ground and ice on the pond, 0..1.
+    pub snow: f32, pub ice: f32,
+    /// The greenhouse beds: Soil (empty) or Crop.
+    pub greenhouse: [Tile; GH_PLOTS],
+    /// Tender crops killed by frost so far.
+    pub frost_losses: u32,
+    frost_day: u32,
 }
 
 pub fn hash(x: usize, y: usize) -> u32 {
@@ -514,7 +521,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, crafts: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 2, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0 };
         w.say("Started a new life with 3 seeds and 1 carrot.");
         w
     }
@@ -546,12 +553,23 @@ impl World {
     /// The fishing contest falls on the last day of summer and pays for the catch in the basket.
     pub fn fishing_festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 2 * SEASON_DAYS }
     pub fn festival_today(&self) -> bool { self.day() % (4 * SEASON_DAYS) == 3 * SEASON_DAYS }
+    /// A cold day: the stove is lit (and burns a log); below 8 deg C mean.
+    pub fn cold_day(&self) -> bool { self.day_temp() < 8.0 }
     pub fn raining_now(&self) -> bool { self.weather == Weather::Rain || self.storm_now() }
 
+    /// Tomorrow's weather leans on today's (wet and dry spells last a few days). Precipitation falls as snow when
+    /// the day is cold, as rain otherwise; storms come with the warm, unsettled half of the year.
     fn roll_weather(&mut self) -> Weather {
         let r = self.rand() % 100;
-        if self.season() == Season::Winter { return if r < 50 { Weather::Snow } else { Weather::Sunny }; }
-        match r { 0..=59 => Weather::Sunny, 60..=89 => Weather::Rain, _ => Weather::Storm }
+        let cold = self.dry_temp() < 1.5;
+        let wet = matches!(self.weather, Weather::Rain | Weather::Snow | Weather::Storm);
+        let (rain, storm) = match (self.season(), wet) {
+            (Season::Winter, false) => (40, 0), (Season::Winter, true) => (60, 0),
+            (_, false) => (24, 6), (_, true) => (48, 12),
+        };
+        if r < storm && !cold { Weather::Storm }
+        else if r < storm + rain { if cold { Weather::Snow } else { Weather::Rain } }
+        else { Weather::Sunny }
     }
 
     pub fn tile(&self, x: usize, y: usize) -> Tile { self.map[y * MAP_W + x] }
@@ -753,7 +771,7 @@ impl World {
     /// The mill has grain to grind (one grain is kept back for sowing) and room for the flour.
     fn can_mill(&self) -> bool {
         let a = &self.agent;
-        self.has(Building::Windmill) && a.wheat >= 3 && a.flour < FLOUR_CAP
+        self.has(Building::Windmill) && a.wheat >= 3 && a.flour < FLOUR_CAP && self.sail_speed() > 0.0
     }
 
     /// True when the farmer holds everything for its current goal (the HUD turns the goal green).
@@ -876,7 +894,7 @@ impl World {
         for i in 0..MAX_TREES {
             let site = orchard_site(i);
             let next = match self.tile(site.0, site.1) {
-                Tile::Sapling if self.rand().is_multiple_of(3) => Tile::Apple { ripe: false },
+                Tile::Sapling if season != Season::Winter && self.rand().is_multiple_of(3) => Tile::Apple { ripe: false },
                 Tile::Apple { ripe: false } if season == Season::Autumn && self.rand().is_multiple_of(2) => Tile::Apple { ripe: true },
                 Tile::Apple { ripe: true } if season == Season::Winter => Tile::Apple { ripe: false },
                 t => t,
@@ -935,9 +953,9 @@ impl World {
         self.post_orders();
         self.weather = self.roll_weather();
         self.agent.memory.scared_today = false;
-        if self.weather == Weather::Storm { self.say("A storm is expected today."); self.storm_damage(); }
-        // Stored carrots spoil slowly; the cold of winter preserves them.
-        if self.season() != Season::Winter && !self.has(Building::Chest) {
+        if self.weather == Weather::Storm { self.say("A storm is expected today."); }
+        // Stored carrots spoil slowly in mild weather; cold days preserve them.
+        if self.day_temp() > 6.0 && !self.has(Building::Chest) {
             let lost = self.agent.carrots / 20;
             self.agent.carrots -= lost;
             let lost = self.agent.potatoes / 40; // potatoes keep longer
@@ -948,10 +966,12 @@ impl World {
         if self.season() == Season::Spring && wild[1] < WILD_CAP[1] {
             if let Some(p) = self.random_wild_grass(3.0) { self.set(p, Tile::Tree); wild[1] += 1; }
         }
-        // Winter: the stove burns one log a day; a cold house makes sleep less restful.
-        if self.season() == Season::Winter {
+        // Cold days: the stove burns one log a day; a cold house makes sleep less restful.
+        if self.cold_day() {
             if self.agent.wood > 0 { self.agent.wood -= 1; } else { self.say("Out of wood, the house is cold."); }
         }
+        // The greenhouse stove burns a log on cold days while beds are planted.
+        if self.cold_day() && self.agent.wood > 0 && self.greenhouse.iter().any(|t| matches!(t, Tile::Crop { .. })) { self.agent.wood -= 1; }
         // With the windmill standing and no grain to sow, the village brings a sack of seed wheat.
         // First day of summer: a neighbour brings pumpkin seeds to a farmer who has none (the second field must be dug).
         if self.season() == Season::Summer && (self.day() - 1).is_multiple_of(SEASON_DAYS) && self.agent.pumpkin_seeds == 0 && self.has(Building::Windmill) {
@@ -969,9 +989,9 @@ impl World {
         if self.has(Building::Barn) && self.season() != Season::Winter && self.day().is_multiple_of(2) {
             self.agent.meals = (self.agent.meals + 1).min(MEAL_CAP);
         }
-        // Bees work from spring to autumn, twice as hard in summer.
-        if self.has(Building::Beehive) && self.season() != Season::Winter {
-            self.agent.honey += if self.season() == Season::Summer { 2 } else { 1 };
+        // Bees fly on mild dry days, twice as busy in summer warmth; rain and cold keep them in the hive.
+        if self.has(Building::Beehive) && self.day_temp() >= 9.0 && !self.raining_now() && self.weather != Weather::Storm {
+            self.agent.honey += if self.day_temp() >= 17.0 { 2 } else { 1 };
         }
         // Rocks surface now and then, so stone never runs out for good.
         for _ in 0..2 {
@@ -980,7 +1000,7 @@ impl World {
         }
         self.raid_crows();
         self.tend_chickens();
-        let flowers = if self.season() == Season::Winter { 0 } else { 3 };
+        let flowers = if self.day_temp() < 6.0 || self.snow > 0.3 { 0 } else { 3 };
         for _ in 0..flowers {
             if wild[2] >= WILD_CAP[2] { break; }
             let (x, y) = self.random_tile();
@@ -1019,21 +1039,12 @@ impl World {
 
         if self.day() != self.last_day { self.start_day(); }
 
-        // Crops grow with season and rain; ripe crops left too long rot.
-        let season = if self.season() == Season::Winter && self.has(Building::Greenhouse) { 0.5 } else { self.season().growth() };
-        let rate = dt / GROW_SECS * season * if self.raining_now() { 1.5 } else { 1.0 } * if self.has(Building::Well) { WELL_BOOST } else { 1.0 };
-        // Ripe crops keep ageing even in winter, but only by day: the cool night keeps them fresh until the
-        // farmer is up (nights are 40% of the day; a big field ripening at dusk used to rot before dawn).
-        let age = if self.is_night() { 0.0 } else { dt / GROW_SECS };
-        let mut rotted = 0;
-        let (x0, y0, x1, y1) = self.field_box;
-        let rows = if x0 <= x1 { self.map[y0 * MAP_W..(y1 + 1) * MAP_W].chunks_mut(MAP_W) } else { self.map[..0].chunks_mut(MAP_W) };
-        for t in rows.flat_map(|row| row[x0.min(x1)..=x1].iter_mut()) {
-            if let Tile::Crop { growth, kind } = t {
-                *growth += if *growth >= RIPE { age } else { rate * kind.speed() };
-                if *growth >= RIPE + WITHER { *t = Tile::Soil; rotted += 1; }
-            }
-        }
+        // Weather on the ground (wind, soil water, snow, ice, frost), then crops grow by temperature and water.
+        self.step_climate(dt);
+        // a storm hits when it breaks (around midday), not at dawn
+        let p = self.phase();
+        if self.storm_now() && p - (dt as f64 / DAY) < 0.4 { self.storm_damage(); }
+        let rotted = self.grow_crops(dt);
         if rotted > 0 {
             self.withered += rotted;
             self.agent.memory.rot_lessons += rotted;
@@ -1044,13 +1055,16 @@ impl World {
             && dist(self.agent.x, self.agent.y, HOUSE) < 0.2;
 
         // Needs
-        let winter = self.season() == Season::Winter;
-        let cold = if winter { 1.3 } else { 1.0 };
-        // Working in rain or snow is tiring.
-        let wet = if matches!(self.weather, Weather::Rain | Weather::Snow) { WET_DRAIN } else if self.heat_wave() { if self.has(Building::Well) { 1.0 + (HEAT_DRAIN - 1.0) / 2.0 } else { HEAT_DRAIN } } else { 1.0 };
+        // Cold burns more food: outdoors by the air temperature, in bed by whether the stove is lit.
+        let air = self.temperature();
+        let warm_house = self.agent.wood > 0 || !self.cold_day();
+        let cold = if sleeping { if warm_house { 1.05 } else { 1.3 } } else { 1.0 + ((8.0 - air) / 30.0).clamp(0.0, 0.4) };
+        // Working in rain or snow is tiring, and so is the heat of a hot afternoon (the well's cool water halves it).
+        let heat = ((air - 26.0) / 30.0).clamp(0.0, HEAT_DRAIN - 1.0) * if self.has(Building::Well) { 0.5 } else { 1.0 };
+        let wet = if matches!(self.weather, Weather::Rain | Weather::Snow) { WET_DRAIN } else { 1.0 + heat };
         let a = &mut self.agent;
         a.food = (a.food - cold * dt * 100.0 / (DAY as f32 * 1.3)).max(0.0);
-        let chill = if winter && a.wood == 0 { COLD_HOUSE_REST } else { 1.0 };
+        let chill = if !warm_house { COLD_HOUSE_REST } else { 1.0 };
         if sleeping { a.energy = (a.energy + dt * chill * (1.0 + BED_BOOST * a.house_lvl as f32 + GARDEN_BOOST * a.beds as f32 / MAX_BEDS as f32) * 100.0 / (DAY as f32 * 0.25)).min(100.0); }
         else { a.energy = (a.energy - wet * dt * 100.0 / (DAY as f32 * AWAKE_DAYS)).max(0.0); }
         if a.food <= 0.0 || a.energy <= 0.0 { a.health -= dt * 3.0; } else { a.health = (a.health + dt * 0.5).min(100.0); }

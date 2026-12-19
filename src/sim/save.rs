@@ -80,7 +80,7 @@ impl World {
         w.u8(self.diary.len() as u8);
         for d in &self.diary { w.u8(d.len().min(255) as u8); w.0.extend_from_slice(&d.as_bytes()[..d.len().min(255)]); }
         // extension: count, then u32 fields (fish); older saves end earlier, newer ones may add more
-        w.u8(32);
+        w.u8(32 + 4 + GH_PLOTS as u8);
         w.u32(a.fish);
         w.u32(a.coins);
         w.u32(a.house_lvl);
@@ -117,6 +117,10 @@ impl World {
         w.u32(a.pumpkin_seeds);
         w.u32(a.pumpkins);
         w.u32(a.crafts);
+        // climate (32-35): wind, soil water, snow, pond ice as f32 bits; then the greenhouse beds (36..): kind + 1
+        // (0 = empty) in the low byte, growth * 1000 above it
+        for v in [self.wind, self.soil_water, self.snow, self.ice] { w.u32(v.to_bits()); }
+        for t in self.greenhouse { w.u32(match t { Tile::Crop { kind, growth } => (kind as u32 + 1) | (((growth.max(0.0) * 1000.0) as u32) << 8), _ => 0 }); }
         w.0
     }
 
@@ -180,6 +184,11 @@ impl World {
                         24 => if let Some(t) = w.agent.task.as_mut() { t.target = (((v & 0xffff) as usize + ox).min(MAP_W - 1), ((v >> 16) as usize + oy).min(MAP_H - 1)) },
                         25 => if let Some(t) = w.agent.task.as_mut() { t.work = f32::from_bits(v) },
                         26 => w.layout = v,
+                        32 => w.wind = f32::from_bits(v), 33 => w.soil_water = f32::from_bits(v), 34 => w.snow = f32::from_bits(v), 35 => w.ice = f32::from_bits(v),
+                        36.. if (i as usize) < 36 + GH_PLOTS => w.greenhouse[i as usize - 36] = match v & 0xff {
+                            0 => Tile::Soil,
+                            k => Tile::Crop { kind: [CropKind::Carrot, CropKind::Potato, CropKind::Wheat, CropKind::Pumpkin][(k as usize - 1).min(3)], growth: (v >> 8) as f32 / 1000.0 },
+                        },
                         27 => w.agent.wheat = v, 28 => w.agent.flour = v, 29 => w.agent.pumpkin_seeds = v, 30 => w.agent.pumpkins = v, 31 => w.agent.crafts = v,
                         _ => {} }
                 }

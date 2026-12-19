@@ -1,15 +1,6 @@
-//! Wind, the day's colour veil, lamps and lit windows, snow cover and darkness.
+//! The day's colour veil, lamps and lit windows, snow cover and darkness.
 
 use crate::*;
-
-/// The wind now, 0..1 (it always blows from the west): a breeze with slow gusts, stronger in rain and storms.
-/// Trees, the scarecrow, smoke, sails, rain and falling leaves all follow it. Real time, so it stays smooth.
-pub(crate) fn wind_now(world: &World, t: f64) -> f32 {
-    let t = t as f32;
-    let base = if world.storm_now() { 0.95 } else if world.raining_now() { 0.55 } else if world.weather == Weather::Snow { 0.4 } else { 0.3 };
-    let gust = 0.55 + 0.45 * ((t * 0.31).sin() * (t * 0.117 + 1.7).sin()).abs().sqrt();
-    (base * gust).min(1.0)
-}
 
 /// Darkness overlay alpha for the current time of day.
 /// Daylight hours (heat veils are drawn only then).
@@ -99,17 +90,6 @@ pub(crate) fn lit_windows(world: &World, sleeping: bool) -> Vec<LitWindow> {
         if world.has(b) { let (x, y) = b.site(); add(pic, x as f32, (y + 1) as f32, 0.5); }
     }
     v
-}
-
-/// How much snow lies on the ground, 0..1: it settles through the first day of winter and melts through the
-/// first day of spring.
-pub(crate) fn snow_cover(day: u32, phase: f64) -> f32 {
-    let into = ((day.max(1) - 1) % sim::SEASON_DAYS) as f32 + phase as f32;
-    match sim::season_of(day) {
-        Season::Winter => (into / 0.9).min(1.0),
-        Season::Spring => 1.0 - (into / 1.2).min(1.0),
-        _ => 0.0,
-    }
 }
 
 pub(crate) fn darkness(phase: f64) -> f32 {

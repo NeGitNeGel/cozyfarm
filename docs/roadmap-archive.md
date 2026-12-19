@@ -4,6 +4,13 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- Climate and time sync (Leo, 2026-12-13): sim/climate.rs adds temperature (season normal + multi-day spells +
+  daily swing), persistent wind (eases over ~1 game hour, calm/breezy spells, diurnal, season, storms), soil water,
+  snow and pond ice from temperature, weather that persists day to day, per-crop warmth needs, frost killing tender
+  crops, forecast-aware sowing, 6 heated greenhouse beds (the greenhouse no longer warms the whole field), mill needs
+  wind, bees/hens/stove/spoilage follow weather. Render: windmill/flag/sway phases integrated (the old clock x rate
+  made the sails spin wildly), animals/villagers/dog/cow on game-speed time, walk frames by distance. 3 seeds x 60 d:
+  0 faints, winter harvest/day 16 -> 18-21 (greenhouse), autumn 31 -> 24-28 (frost), coin goals 3-5 days later.
 - 1.6 feedback form: HUD button "Geri bildirim" (8th, after Tam ekran) opens Leo's Google Form
   (`platform::FEEDBACK_FORM`): web in a new tab (window.open in web/index.html), desktop in the default browser
   (ShellExecuteA / `xdg-open` / `open`, no std::process: that cost ~34 KB). +0.4 KB binary; CI budget raised 4 KB.
