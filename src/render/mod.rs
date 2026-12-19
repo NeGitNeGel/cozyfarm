@@ -6,6 +6,7 @@ mod light;
 mod camera;
 mod fishing;
 mod villagers;
+mod story;
 
 pub(crate) use sheet::*;
 pub(crate) use critters::*;
@@ -13,3 +14,4 @@ pub(crate) use light::*;
 pub(crate) use camera::*;
 pub(crate) use fishing::*;
 pub(crate) use villagers::*;
+pub(crate) use story::*;

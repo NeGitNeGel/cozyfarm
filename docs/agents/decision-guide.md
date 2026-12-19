@@ -26,7 +26,10 @@ Leo edits this file whenever he likes; changes apply from the next cycle.
 
 ## 2. Leo's standing decisions (do not question)
 
-- The player only watches. All gameplay lives in the AI in `src/sim/`; `main.rs` only draws.
+- The player watches and, as the valley's wind, may send a few gusts a day; Wren decides everything.
+  All gameplay lives in the AI in `src/sim/`; `main.rs` only draws and passes input on (Leo, 2026-12-19).
+- **Wren's story** (Year 1 plan, story book) drives the game: scenes are data in `src/sim/story/`; nobody dies,
+  nothing bad happens to Biscuit, gusts never lock a scene. Saturday map updates follow the story book's page guide.
 - **Very large map that keeps growing.** About **one map update per week**: grow the map or add a new place or
   thing. Old saves always load (a smaller map moves into the middle).
 - **Detailed art style**, refined over time. All art is code (`src/sprites*.rs`), no image files.

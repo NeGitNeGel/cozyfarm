@@ -188,9 +188,11 @@ async fn main() {
         if is_key_pressed(KeyCode::V) { camctl.toggle(); if camctl.free { tour = false; } }
         if !pan_mode && is_key_pressed(KeyCode::D) { show_diary = !show_diary; }
 
+        // a story scene plays at 1x at most, so its lines can be read (the chosen speed comes back after it)
+        let run = if world.story.active.is_some() { speed.min(1.0) } else { speed };
         if !paused {
-            vt += (get_frame_time().min(0.1) * speed) as f64;
-            acc += get_frame_time().min(0.1) * speed * sim::TIME_SCALE;
+            vt += (get_frame_time().min(0.1) * run) as f64;
+            acc += get_frame_time().min(0.1) * run * sim::TIME_SCALE;
             while acc >= SIM_STEP { prev_pos = (world.agent.x, world.agent.y); world.step(SIM_STEP); acc -= SIM_STEP; }
         }
         // where the farmer is drawn: between the last two sim positions (a faint or a load jumps straight there)
@@ -202,7 +204,7 @@ async fn main() {
             if d > 3.0 { prev_pos = (cx, cy); (cx, cy, false) } else { (prev_pos.0 + dx * k, prev_pos.1 + dy * k, d > 1e-4) }
         };
         // animation time this frame: real time x game speed, so people, animals and machines keep pace with the sim
-        let adt = if paused { 0.0 } else { get_frame_time().min(0.1) * speed };
+        let adt = if paused { 0.0 } else { get_frame_time().min(0.1) * run };
         // the walk cycle follows the ground covered (one step per half tile), so the legs match the speed
         if walking && !paused { walk_clock += (rx - last_pos.0).hypot(ry - last_pos.1) / 0.45; }
         // Autosave once per in-game day, and on demand with S.
@@ -404,7 +406,8 @@ async fn main() {
         fishing.update(fish_left, catches, fish_pace, get_time());
         let fv = fishing.view(get_time(), fish_pace);
         // the dog trots after the farmer and waits by the door while they sleep
-        let (gx, gy) = if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
+        // in the story Biscuit keeps to Mira's bench, eyes on the road, until he decides Wren is his
+        let (gx, gy) = if world.story.on { world.biscuit_xy() } else if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
@@ -468,7 +471,8 @@ async fn main() {
                 }
             }
         }
-        for i in 0..world.agent.decor as usize { objs.push((decor_site(i).1 as f32 + 0.6, Obj::Decor(i))); }
+        // the story's farm already has Mira's bench (the first decor spot)
+        for i in 0..(world.agent.decor as usize).max(world.story.on as usize) { objs.push((decor_site(i).1 as f32 + 0.6, Obj::Decor(i))); }
         // wild animals around the view, the village and its people
         let view = (cam_x / ts, cam_y / ts, (cam_x + view_w) / ts, (cam_y + view_h) / ts);
         let night_now = darkness(world.phase()) > 0.35;
@@ -1538,12 +1542,24 @@ async fn main() {
         // intent bubble
         let intent = a.task.map(|t| t.act.label()).unwrap_or("Thinking");
         let label = if sleeping_inside { "Zzz..." } else { intent };
+        let story_line = world.story.showing();
         let (bx, by) = if sleeping_inside {
             ((HOUSE.0 as f32 + 0.5) * ts - cam_x, HOUSE.1 as f32 * ts + hud_h + 8. - cam_y)
         } else { (fx + ts * 0.5, fy) };
-        let tw = measure_text(label, None, 18, 1.0).width;
-        draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
-        draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
+        // Wren's own words replace the intent label; other voices and letters show in the caption bar or on paper
+        match story_line {
+            Some((sim::story::Who::Wren, text)) => draw_bubble(text, bx, by, ui.max(1.0)),
+            _ => {
+                let tw = measure_text(label, None, 18, 1.0).width;
+                draw_rectangle(bx - tw / 2. - 4., by - 18., tw + 8., 18., Color::new(1., 1., 1., 0.85));
+                draw_text(label, bx - tw / 2., by - 4., 18., BLACK);
+            }
+        }
+        match story_line {
+            Some((sim::story::Who::Card, text)) => draw_card(text, ui.max(1.0)),
+            Some((who, text)) if who != sim::story::Who::Wren => draw_caption(who.name(), text, ui.max(1.0)),
+            _ => {}
+        }
 
         let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen, false];
         let icon = |i: usize, x: f32, y: f32, size: f32| {

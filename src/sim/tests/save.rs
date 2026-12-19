@@ -43,6 +43,7 @@ fn late_game_save_keeps_every_extension_field() {
 #[test]
 fn old_saves_without_the_extension_still_load() {
     let mut w = World::new(7);
+    w.story.on = false; // a Classic farm: no story scene interrupts
     run_days(&mut w, 3.0);
     w.agent.fish = 3;
     let bytes = w.save();
@@ -165,6 +166,7 @@ fn old_small_saves_move_into_the_middle_of_the_big_map() {
 #[test]
 fn saves_from_before_the_farmyard_move_their_buildings() {
     let mut w = World::new(9);
+    w.story.on = false; // a Classic farm: no story scene interrupts
     // an old-style farm: buildings on their old one-tile spots, no house walls
     for p in house_tiles() { w.set(p, Tile::Grass); }
     for b in ALL_BUILDINGS { for p in b.tiles() { w.set(p, Tile::Grass); } }

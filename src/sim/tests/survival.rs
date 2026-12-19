@@ -201,6 +201,7 @@ fn weather_matches_the_season() {
 #[test]
 fn sleep_lasts_until_dawn_even_when_rested() {
     let mut w = World::new(3);
+    w.story.on = false; // a Classic farm: no story scene interrupts
     w.last_day = w.day();
     w.time = DAY * 0.9; // deep night
     w.agent.food = 90.0; w.agent.energy = 100.0;

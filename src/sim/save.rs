@@ -121,6 +121,8 @@ impl World {
         // (0 = empty) in the low byte, growth * 1000 above it
         for v in [self.wind, self.soil_water, self.snow, self.ice] { w.u32(v.to_bits()); }
         for t in self.greenhouse { w.u32(match t { Tile::Crop { kind, growth } => (kind as u32 + 1) | (((growth.max(0.0) * 1000.0) as u32) << 8), _ => 0 }); }
+        // the story's own block follows the fields (Classic farms have none)
+        if self.story.on { self.story.write(&mut w.0); }
         w.0
     }
 
@@ -144,6 +146,7 @@ impl World {
         w.layout = 0; // saves without field 26 predate the farmyard layout
         w.log.clear();
         w.agent.traits = 0; // saves from before traits have a plain farmer
+        w.story = Default::default(); // saves from before the story stay Classic farms unless their block says otherwise
         w.time = r.f64()?;
         w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow].get(r.u8()? as usize).copied()?;
         w.withered = r.u32()?; w.chickens = r.u32()?; w.rng = r.u32()?; w.last_day = r.u32()?;
@@ -192,7 +195,8 @@ impl World {
                         27 => w.agent.wheat = v, 28 => w.agent.flour = v, 29 => w.agent.pumpkin_seeds = v, 30 => w.agent.pumpkins = v, 31 => w.agent.crafts = v,
                         _ => {} }
                 }
-                if !r.0.is_empty() { return None; }
+                // after the fields: the story block, or nothing (a Classic farm from before the story)
+                if !r.0.is_empty() { w.story = super::story::Story::read(r.0)?; }
             }
         }
         if w.layout == 0 { w.lay_out_farmyard(); }
