@@ -1044,6 +1044,8 @@ impl World {
     }
 
     pub fn step(&mut self, dt: f32) {
+        // a story scene stops the clock: only its lines move on, as they do on screen
+        if self.story.active.is_some() { self.story_tick(dt); return; }
         self.time += dt as f64;
 
         if self.day() != self.last_day { self.start_day(); }
@@ -1100,8 +1102,8 @@ impl World {
             self.agent.task = None;
         }
 
-        // during a story scene Wren stays put and listens (the task in hand waits)
-        if self.story.active.is_some() { self.agent.moving = false; return; }
+        // during a story scene (and while it waits for the viewer) Wren stays put (the task in hand waits)
+        if self.story.active.is_some() || self.story.waiting.is_some() { self.agent.moving = false; return; }
         let mut task = match self.agent.task { Some(t) => t, None => self.decide() };
         if let Some(i) = ALL_ACTS.iter().position(|a| *a == task.act) { self.act_time[i] += dt; }
         self.min_food = self.min_food.min(self.agent.food);

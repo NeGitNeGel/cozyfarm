@@ -10,7 +10,9 @@ fn the_prologue_plays_by_itself_on_the_first_day() {
         run_days(&mut w, 1.5);
         for id in 1..=3 { assert!(w.story.played(id), "seed {seed}: scene {id} has not played"); }
         assert!(w.story.feeding, "seed {seed}: Wren should leave food for Biscuit");
-        assert!(w.diary.iter().any(|d| d.contains("Biscuit")), "seed {seed}: the journal misses the bench: {:?}", w.diary);
+        let bench = scene(3).unwrap().journal;
+        let wrote = |j: &str| w.diary.iter().any(|d| d.contains(&j[..20]));
+        assert!(wrote(bench.0) || wrote(bench.1), "seed {seed}: the journal misses the bench: {:?}", w.diary);
     }
 }
 
@@ -58,4 +60,53 @@ fn saves_from_before_the_story_stay_classic_farms() {
     run_days(&mut w, 1.0);
     let l = World::load(&w.save()).expect("loads");
     assert!(!l.story.on && !l.story.played(1));
+}
+
+#[test]
+fn a_ready_scene_waits_for_the_viewer_then_starts_by_itself() {
+    let mut w = World::new(7);
+    w.step(0.05);
+    let (id, _) = w.story.waiting.expect("scene 1 waits to start");
+    assert!(w.story.active.is_none() && w.story_speaker().is_some());
+    // Wren holds still while it waits
+    let at = (w.agent.x, w.agent.y);
+    w.step(1.0);
+    assert_eq!(at, (w.agent.x, w.agent.y));
+    // a tap starts it at once; untapped it starts after a while anyway
+    w.story_begin();
+    assert_eq!(w.story.active.map(|a| a.0), Some(id));
+    let mut v = World::new(7);
+    for _ in 0..(super::super::story::WAIT_SECS / 0.05) as usize + 2 { v.step(0.05); }
+    assert!(v.story.active.is_some() || v.story.played(id));
+}
+
+#[test]
+fn next_moves_line_by_line_and_skip_ends_the_scene() {
+    let mut w = World::new(7);
+    w.step(0.05);
+    w.story_begin();
+    let first = w.story.active.unwrap().1;
+    w.story_next();
+    assert!(w.story.active.unwrap().1 > first, "Next goes to a later line");
+    // reading time alone moves on too (the game counts it while the clock stands still)
+    let i = w.story.active.unwrap().1;
+    w.story_tick(30.0);
+    assert!(w.story.active.is_none_or(|a| a.1 > i));
+    w.story_skip();
+    assert!(w.story.active.is_none() && w.story.played(1), "a skipped scene still counts as played");
+    assert!(w.story.journal.len() == 1, "and goes in the journal");
+}
+
+#[test]
+fn every_speaker_has_a_name_and_ezra_stands_by_the_post_office() {
+    for s in SCENES { for l in s.lines {
+        use super::super::story::Who;
+        assert!(matches!(l.who, Who::Card | Who::Act) || l.who.name().is_some(), "scene {}: a speaker without a name", s.id);
+    } }
+    let mut w = World::new(7);
+    while !w.story.played(1) { w.step(0.05); w.story_begin(); w.story_skip(); }
+    while w.story.waiting.is_none() && w.story.active.is_none() { w.step(0.05); }
+    assert!(w.story_has(super::super::story::Who::Ezra));
+    let (ex, ey) = w.speaker_xy(super::super::story::Who::Ezra).unwrap();
+    assert!(((ex - w.agent.x).powi(2) + (ey - w.agent.y).powi(2)).sqrt() < 6.0, "Ezra waits near Wren at the post office");
 }

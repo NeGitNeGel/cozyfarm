@@ -36,6 +36,7 @@ fn potatoes_grow_slower_but_fill_more() {
 fn flower_garden_makes_sleep_more_restful() {
     let rest = |beds: u32| {
         let mut w = World::new(7);
+        w.story.on = false;
         w.agent.beds = beds;
         w.agent.energy = 10.0;
         w.agent.x = HOUSE.0 as f32 + 0.5; w.agent.y = HOUSE.1 as f32 + 0.5;
