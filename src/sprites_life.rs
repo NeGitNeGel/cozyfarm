@@ -254,16 +254,554 @@ pub fn fox(frame: usize) -> Vec<String> {
     r
 }
 
-// ---- villagers: the farmer's shape in other clothes, front and back ----
+// ---- people: everyone has their own look (only Wren wears the big straw hat) ----
 
-pub const VILLAGER_LOOKS: usize = 3;
+/// One person's picture: the top 20 rows from the front (head 0-12, body 13-19), the head from behind, the body
+/// from behind when it differs (an apron's ties, a braid), and the legs.
+pub struct Look {
+    front: [&'static str; 20],
+    back: [&'static str; 13],
+    back_torso: Option<[&'static str; 7]>,
+    /// 0 trousers, 1 a skirt (stockings show below the hem), 2 a child's short legs
+    legs: u8,
+    pants: u8,
+    boots: u8,
+    /// a walking stick down to the ground by the right foot (front only)
+    cane: bool,
+}
 
-/// Villager `look` (0..3), facing front or back, walking frame 0-2.
+/// Legs for each `Look::legs`, three frames each (standing, walking A, walking B); `P` trousers or stockings, `K` shoes.
+const LEGS: [[[&str; 4]; 3]; 3] = [
+    [["...oPPPooPPPo...", "...oPPPooPPPo...", "...oKKKooKKKo...", "...oooo..oooo..."],
+     ["...oPPPooPPPo...", "...oPPPo.oKKKo..", "...oKKKo..ooo...", "...oooo........."],
+     ["...oPPPooPPPo...", "..oKKKo.oPPPo...", "...ooo..oKKKo...", ".........oooo..."]],
+    [["....oPPooPPo....", "....oPPooPPo....", "...oKKKooKKKo...", "...oooo..oooo..."],
+     ["....oPPooPPo....", "....oPPo.oKKKo..", "...oKKKo..ooo...", "...oooo........."],
+     ["....oPPooPPo....", "...oKKKo.oPPo...", "...ooo..oKKKo...", ".........oooo..."]],
+    [["....oPPooPPo....", "....oKKooKKo....", "....ooo..ooo....", "................"],
+     ["....oPPo.oKKo...", "....oKKo..oo....", "....ooo.........", "................"],
+     ["...oKKo.oPPo....", "....oo..oKKo....", "........ooo.....", "................"]],
+];
+
+/// Villagers walking to the market wear looks 0..VILLAGER_LOOKS; the story's people follow.
+pub const VILLAGER_LOOKS: usize = 4;
+pub const LOOK_TOBIAS: usize = 4;
+pub const LOOK_EZRA: usize = 5;
+pub const LOOK_BEA: usize = 6;
+pub const LOOK_ROSALIND: usize = 7;
+pub const LOOK_PIP: usize = 8;
+pub const LOOK_HOLLIS: usize = 9;
+pub const LOOK_NELL: usize = 10;
+pub const PEOPLE: usize = 11;
+
+const LOOKS: [Look; PEOPLE] = [
+    // a villager: brown hair, green dress, cream shawl
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....onnnnnno....",
+            "...onnwnnnnno...",
+            "...onnnnnnnno...",
+            "...onsssssssno..",
+            "...onsssssssno..",
+            "...osesssseso...",
+            "...osrssssrso...",
+            "...nnoSssSonn...",
+            "...nnooooooonn..",
+            "....oWWWWWWo....",
+            "...oWWWWWWWWo...",
+            "..oFWWWWWWWWFo..",
+            ".oFFFWWWWWWFFFo.",
+            ".oFFFFFWWFFFFFo.",
+            ".osoFFFFFFFFoso.",
+            "..ooFFFFFFFFoo..",
+            "..oFFMMMMMMFFo..",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....onnnnnno....",
+            "...onnwnnnnno...",
+            "...onnnnnnnno...",
+            "...onnnnnnnnno..",
+            "...onnnnwnnnno..",
+            "...onnnnnnnnno..",
+            "...onnnnnnnnno..",
+            "...nnnnnnnnnnn..",
+            "...nnoooooooonn.",
+            "....oWWWWWWo....",
+        ],
+        back_torso: None,
+        legs: 1, pants: b'w', boots: b'm', cane: false,
+    },
+    // a villager: red knit beanie, blue jumper
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....obbbbbbo....",
+            "...obbcbbcbbo...",
+            "...okkkkkkkko...",
+            "...oessssssseo..",
+            "...osssssssso...",
+            "...osesssseso...",
+            "...osssssssso...",
+            "....oSssssSo....",
+            ".....oSSSSo.....",
+            ".....oooooo.....",
+            "...oaaaaaaaao...",
+            "..oaaaAaaAaaao..",
+            ".oaaaaaaaaaaaao.",
+            ".oaaaaaaaaaaaao.",
+            ".osoaaaaaaaaoso.",
+            "..ooaaaaaaaaoo..",
+            "...o44444444o...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....obbbbbbo....",
+            "...obbcbbcbbo...",
+            "...okkkkkkkko...",
+            "...oeeeeeeeeo...",
+            "...oeeeeeeeeo...",
+            "...oeeeeeeeeo...",
+            "...oSeeeeeeSo...",
+            "....oSSSSSSo....",
+            ".....oSSSSo.....",
+            ".....oooooo.....",
+        ],
+        back_torso: None,
+        legs: 0, pants: b'4', boots: b'e', cane: false,
+    },
+    // a villager: white hair, lilac shawl, a basket on the arm
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oZZZZZZo....",
+            "...oZZqZZZZZo...",
+            "...oZZZZZZZZo...",
+            "...oZsssssssZo..",
+            "...osesssseso...",
+            "...osssssssso...",
+            "...osrssssrso...",
+            "....oSssssSo....",
+            ".....oSSSSo.....",
+            "....oooooooo....",
+            "...opppppppp6o..",
+            "..opppppppp646o.",
+            ".oxxxxxxxxxx44o.",
+            ".oxxxxxxxxxxsoo.",
+            ".osoxxxxxxxxoo..",
+            "..ooxxxxxxxxo...",
+            "..oxxXXXXXXxxo..",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oZZZZZZo....",
+            "...oZZqZZZZZo...",
+            "...oZZZZZZZZo...",
+            "...oZZZZZZZZo...",
+            "...oZZZZqZZZo...",
+            "...oZZZZZZZZo...",
+            "....oZZZZZZo....",
+            ".....oZZZZo.....",
+            ".....oSSSSo.....",
+            "....oooooooo....",
+        ],
+        back_torso: None,
+        legs: 1, pants: b'z', boots: b'm', cane: false,
+    },
+    // a villager: peaked cap, sandy stubble, green waistcoat, red neckerchief
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....o666666o....",
+            "...o66666666o...",
+            "...oo4444444ooo.",
+            "...oHssssssHo...",
+            "...osesssseso...",
+            "...osssssssso...",
+            "...oShsssshSo...",
+            "....ohhhhhho....",
+            ".....ohhhho.....",
+            ".....obbbbo.....",
+            "...oWJJbbJJWo...",
+            "..oWWJJJJJJWWo..",
+            ".oWWWJJJJJJWWWo.",
+            ".oWWWJyJJyJWWWo.",
+            ".osoWJJJJJJWoso.",
+            "..ooWJJJJJJWoo..",
+            "...o((((((((o...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....o666666o....",
+            "...o66666666o...",
+            "...o44444444o...",
+            "...oHHHHHHHHo...",
+            "...oHHHHHHHHo...",
+            "...oHHHHHHHHo...",
+            "...oSHHHHHHSo...",
+            "....oSSSSSSo....",
+            ".....oSSSSo.....",
+            ".....obbbbo.....",
+        ],
+        back_torso: None,
+        legs: 0, pants: b'(', boots: b'n', cane: false,
+    },
+    // Tobias, 74: tweed flat cap, white hair and moustache, brown waistcoat, walking stick
+    Look {
+        front: [
+            "................",
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....ouuuuuuo....",
+            "...ouUuuuuUuo...",
+            "..oUUUUUUUUUUo..",
+            "...oZssssssZo...",
+            "...oZseSSesZo...",
+            "...osSssssSso...",
+            "...oSZZZZZZSo...",
+            "....oSZssZSo....",
+            ".....oooooo.....",
+            "...oWwwWWwwWo...",
+            "..oWwwwWWwwwWo..",
+            ".oWWwwwWWwwwWWo.",
+            ".oWWwwyWWywwWWo.",
+            ".osowwwWWwwwosno",
+            "..oowwwwwwwwoono",
+            "...o))))))))o.no",
+        ],
+        back: [
+            "................",
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....ouuuuuuo....",
+            "...ouuuuuuuuo...",
+            "...oUUUUUUUUo...",
+            "...oZZZZZZZZo...",
+            "...oZZZZZZZZo...",
+            "...oSZZZZZZSo...",
+            "....oSSSSSSo....",
+            ".....oSSSSo.....",
+            ".....oooooo.....",
+        ],
+        back_torso: None,
+        legs: 0, pants: b')', boots: b'm', cane: true,
+    },
+    // Ezra, the postman: navy cap with a brass badge, round glasses, satchel and mail bag
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oNNNNNNo....",
+            "...oNNNyyNNNo...",
+            "...oNNNNNNNNo...",
+            "..ooooooooooooo.",
+            "...onnnnnnnnno..",
+            "...oxXxsSxXxso..",
+            "...oxexsSxexso..",
+            "...osxsssxssso..",
+            "....oSssssSo....",
+            ".....oooooo.....",
+            "...oNNNNNnNNo...",
+            "..oNNNNNnNNNNo..",
+            ".oNNNNNnNNNNNNo.",
+            ".oNNNynNNNyNNNo.",
+            ".osoNnNNNNNNo6o.",
+            "..oonNNNNNNNo64o",
+            "...o]]]]]]]]o44o",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oNNNNNNo....",
+            "...oNNNNNNNNo...",
+            "...oNNNNNNNNo...",
+            "...oooooooooo...",
+            "...onnnnnnnnno..",
+            "...onnnnnnnno...",
+            "...onnnnnnnno...",
+            "....oSnnnnSo....",
+            ".....oSSSSo.....",
+            ".....oooooo.....",
+        ],
+        back_torso: None,
+        legs: 0, pants: b']', boots: b'e', cane: false,
+    },
+    // Bea of the Crooked Kettle: big grey bun, rosy cheeks, plum dress, white apron
+    Look {
+        front: [
+            "................",
+            ".....oooooo.....",
+            "....oxxxxxxo....",
+            "....oxXxxXxo....",
+            "...ooxxxxxxoo...",
+            "..oxxxxxxxxxxo..",
+            "..oxXssssssXxo..",
+            "..oxsssssssssxo.",
+            "...osesssseso...",
+            "...orsssssssro..",
+            "...osrsppssrso..",
+            "....oSssssSo....",
+            "....oooooooo....",
+            "..okkqqqqqqkko..",
+            ".okkkqqqqqqkkko.",
+            "okkkkqqqqqqkkkko",
+            "okkkkqqqqqqkkkko",
+            "osskkqqqqqqkksso",
+            ".ookkqqqqqqkkoo.",
+            "..okkKqqqqKkko..",
+        ],
+        back: [
+            "................",
+            ".....oooooo.....",
+            "....oxxxxxxo....",
+            "....oxXxxXxo....",
+            "...ooxxxxxxoo...",
+            "..oxxxxxxxxxxo..",
+            "..oxxxxxxxxxxo..",
+            "..oxxXxxxxXxxo..",
+            "...oxxxxxxxxo...",
+            "...oxxxxxxxxo...",
+            "....oxxxxxxo....",
+            ".....oSSSSo.....",
+            "....oooooooo....",
+        ],
+        back_torso: Some([
+            "..okkkkkkkkkko..",
+            ".okkkkqkkqkkkko.",
+            "okkkkkkqqkkkkkko",
+            "okkkkkkkkkkkkkko",
+            "osskkkkkkkkkksso",
+            ".ookkkkkkkkkkoo.",
+            "..okkKkkkkKkko..",
+        ]),
+        legs: 1, pants: b'z', boots: b'm', cane: false,
+    },
+    // Rosalind, the baker: ginger bun under a white kerchief, flour-dusted apron
+    Look {
+        front: [
+            "................",
+            "................",
+            "......oooo......",
+            ".....oDDDDo.....",
+            "....oqqqqqqo....",
+            "...oqqqqqqqqo...",
+            "...oDDqqqqDDo...",
+            "...oDsssssssDo..",
+            "...osesssseso...",
+            "...osrssssrso...",
+            "....oSsrrsSo....",
+            "....oDSsssSo....",
+            ".....oooooo.....",
+            "...oiiqqqqiio...",
+            "..oiiiqqqqiiio..",
+            ".osiiqqqqqqiiso.",
+            ".osiiqqvqqqiiso.",
+            ".osoiqqqqvqqoso.",
+            "..ooiqqqqqqioo..",
+            "..oiijjjjjjiio..",
+        ],
+        back: [
+            "................",
+            "................",
+            "......oooo......",
+            ".....oDDDDo.....",
+            "....oqqqqqqo....",
+            "...oqqqqqqqqo...",
+            "...oDDDqqDDDo...",
+            "...oDDDDDDDDo...",
+            "...oDDDODDDDo...",
+            "...oDDDDDDDDo...",
+            "....oDDDDDDo....",
+            ".....oSSSSo.....",
+            ".....oooooo.....",
+        ],
+        back_torso: Some([
+            "...oiiiiiiiio...",
+            "..oiiiqiiqiiio..",
+            ".osiiiiqqiiiiso.",
+            ".osiiiiiiiiiiso.",
+            ".osoiiiiiiiioso.",
+            "..ooiiiiiiiioo..",
+            "..oiijjjjjjiio..",
+        ]),
+        legs: 1, pants: b'S', boots: b'n', cane: false,
+    },
+    // Pip, 9: small, messy ginger hair, freckles, red-and-white stripes
+    Look {
+        front: [
+            "................",
+            "................",
+            "................",
+            "................",
+            ".......oo.......",
+            ".....ooDDoo.....",
+            "....oDDODDDo....",
+            "....oDDDDDDDo...",
+            "....oDsssssDo...",
+            "....osessesso...",
+            "....osDssDsso...",
+            ".....oSssSo.....",
+            "......oooo......",
+            "....obbbbbbo....",
+            "...osqqqqqqso...",
+            "...osbbbbbbso...",
+            "...ooqqqqqqoo...",
+            "....oBBBBBBo....",
+            "....oBBBBBBo....",
+            "....oBBooBBo....",
+        ],
+        back: [
+            "................",
+            "................",
+            "................",
+            "................",
+            ".......oo.......",
+            ".....ooDDoo.....",
+            "....oDDODDDo....",
+            "....oDDDDDDDo...",
+            "....oDDDDDDDo...",
+            "....oDDODDDDo...",
+            "....oDDDDDDo....",
+            ".....oSSSSo.....",
+            "......oooo......",
+        ],
+        back_torso: None,
+        legs: 2, pants: b'B', boots: b'n', cane: false,
+    },
+    // Hollis, the millwright: bald, grey fringe and beard, leather apron, broad
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....osssssso....",
+            "...osssssSsso...",
+            "...oSssssssSo...",
+            "...oXssssssXo...",
+            "...oXseSSesXo...",
+            "...oXssSSssXo...",
+            "...oXXXssXXXo...",
+            "...oXXXXXXXXo...",
+            "....oXXXXXXo....",
+            ".....oXXXXo.....",
+            "..oxxtXXXXtxxo..",
+            ".oxxxttttttxxxo.",
+            "osssxttttttxssso",
+            "osssxttyyttxssso",
+            "ooosxttttttxsooo",
+            "..ooxttttttxoo..",
+            "...oUttttttUo...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....osssssso....",
+            "...osssssSsso...",
+            "...oSssssssSo...",
+            "...oXssssssXo...",
+            "...oXXssssXXo...",
+            "...oXXXXXXXXo...",
+            "...oSXXXXXXSo...",
+            "....oSSSSSSo....",
+            ".....oSSSSo.....",
+            "....oooooooo....",
+        ],
+        back_torso: Some([
+            "..oxxxxxxxxxxo..",
+            ".oxxxxtxxtxxxxo.",
+            "osssxxxttxxxssso",
+            "osssxxxxxxxxssso",
+            "ooosxxxxxxxxsooo",
+            "..ooxxxxxxxxoo..",
+            "...oUUUUUUUUo...",
+        ]),
+        legs: 0, pants: b'U', boots: b'm', cane: false,
+    },
+    // Nell, the fisher: yellow sou'wester and oilskin, dark braid, green boots
+    Look {
+        front: [
+            "................",
+            "................",
+            "......oooo......",
+            ".....oyyyyo.....",
+            "....oyyyyyyo....",
+            "...oyyyyyyyyo...",
+            ".ooLLLLLLLLLLoo.",
+            "...oesssssseo...",
+            "...osesssseso...",
+            "...osssssssso...",
+            "...osSsrrsSso...",
+            "...eoSssssSo....",
+            "...eeoooooo.....",
+            "...oyyyyyyyyo...",
+            "..oyyyyoyyyyyo..",
+            ".oyyyyyoyyyyyyo.",
+            ".oyyyyyoyyyyyyo.",
+            ".osoyyyoyyyyoso.",
+            "..ooyyyoyyyyoo..",
+            "...oLLLLLLLLo...",
+        ],
+        back: [
+            "................",
+            "................",
+            "......oooo......",
+            ".....oyyyyo.....",
+            "....oyyyyyyo....",
+            "...oyyyyyyyyo...",
+            ".ooLLLLLLLLLLoo.",
+            "...oeeeeeeeeo...",
+            "...oeeeeeeeeo...",
+            "...oeeeeeeeeo...",
+            "....oeeeeeeo....",
+            ".....oeeeeo.....",
+            ".....ooeeoo.....",
+        ],
+        back_torso: Some([
+            "...oyyyeeyyyo...",
+            "..oyyyyeeyyyyo..",
+            ".oyyyyyyeyyyyyo.",
+            ".oyyyyyyyyyyyyo.",
+            ".osoyyyyyyyyoso.",
+            "..ooyyyyyyyyoo..",
+            "...oLLLLLLLLo...",
+        ]),
+        legs: 0, pants: b'M', boots: b'P', cane: false,
+    },
+];
+
+/// Person `look` (see the LOOK_ consts), facing front or back, walking frame 0-2.
 pub fn villager(look: usize, back: bool, frame: usize) -> Vec<String> {
-    let src: Vec<String> = if back { farmer_back(frame) } else { farmer(frame).iter().map(|r| r.to_string()).collect() };
-    // hat, hat shade, band, shirt, overalls, overall shade
-    let to: [&[u8; 6]; VILLAGER_LOOKS] = [b"nnyprM", b"hhbgnm", b"vuBLwt"];
-    recolor(&src, b"HhbcBN", to[look % VILLAGER_LOOKS])
+    let l = &LOOKS[look % PEOPLE];
+    let torso = if back { l.back_torso.unwrap_or_else(|| l.front[13..].try_into().unwrap()) } else { l.front[13..].try_into().unwrap() };
+    let head: &[&str] = if back { &l.back } else { &l.front[..13] };
+    let mut rows: Vec<String> = head.iter().chain(torso.iter()).map(|r| r.to_string()).collect();
+    rows.extend(LEGS[l.legs as usize][frame % 3].iter().map(|r| r.bytes().map(|c| match c { b'P' => l.pants, b'K' => l.boots, _ => c } as char).collect::<String>()));
+    if l.cane && !back {
+        for (y, end) in [(20, "no"), (21, "no"), (22, "no"), (23, "oo")] { rows[y].replace_range(14.., end); }
+    }
+    rows
 }
 
 // ---- the village at the end of the road ----
@@ -432,7 +970,7 @@ pub const DUCK: usize = DEER + 2;
 pub const FOX: usize = DUCK + 2;
 /// Villagers: look * 6 + back * 3 + frame.
 pub const VILLAGER: usize = FOX + 2;
-pub const VHOUSE: usize = VILLAGER + VILLAGER_LOOKS * 6;
+pub const VHOUSE: usize = VILLAGER + PEOPLE * 6;
 pub const SIGN: usize = VHOUSE + 2;
 pub const ICON: usize = SIGN + 1;
 #[allow(dead_code)] // the sheet tests check it
@@ -454,7 +992,7 @@ pub fn all() -> Vec<Vec<String>> {
     for f in 0..2 { v.push(deer(f)); }
     for f in 0..2 { v.push(duck(f)); }
     for f in 0..2 { v.push(fox(f)); }
-    for look in 0..VILLAGER_LOOKS { for back in [false, true] { for f in 0..3 { v.push(villager(look, back, f)); } } }
+    for look in 0..PEOPLE { for back in [false, true] { for f in 0..3 { v.push(villager(look, back, f)); } } }
     v.push(village_house(0));
     v.push(village_house(1));
     v.push(signpost());

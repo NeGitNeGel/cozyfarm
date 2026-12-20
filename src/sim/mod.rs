@@ -14,6 +14,7 @@ mod diary; // CSV report row and diary entry
 mod save; // binary save / load
 pub mod terrain; // the generated world map
 pub mod story; // Wren's story: scenes as data, the scene runner, its save state
+pub mod route; // walking routes round water, walls and buildings
 pub use climate::GH_PLOTS;
 pub use terrain::HOME;
 #[cfg(test)]
@@ -503,6 +504,11 @@ pub struct World {
     frost_day: u32,
     /// Wren's story (off for saves from before it).
     pub story: story::Story,
+    /// Wren's walk to the current target: waypoints left (tile centres) and the target they lead to. Not saved:
+    /// planned again after a load.
+    pub walk: Vec<(f32, f32)>, pub walk_to: Option<(usize, usize)>,
+    /// Walks whose target could not be reached by land (for tests).
+    pub walk_fails: u32,
 }
 
 pub fn hash(x: usize, y: usize) -> u32 {
@@ -529,7 +535,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, crafts: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 3, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0, story: story::Story { on: true, ..Default::default() } };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 3, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0, story: story::Story { on: true, ..Default::default() }, walk: Vec::new(), walk_to: None, walk_fails: 0 };
         w.say("Started a new life with 3 seeds and 1 carrot.");
         w
     }
@@ -583,6 +589,42 @@ impl World {
     }
 
     pub fn tile(&self, x: usize, y: usize) -> Tile { self.map[y * MAP_W + x] }
+
+    /// Walks Wren on along the route to the task's target (planned when the target changes; a job aimed at water
+    /// or a wall moves to the bank). True while still walking.
+    fn walk_step(&mut self, task: &mut Task, dt: f32) -> bool {
+        let built_over = matches!(self.tile(task.target.0, task.target.1), Tile::Pond | Tile::Wall);
+        if self.walk_to != Some(task.target) || built_over || self.walk.first().is_some_and(|p| !self.walkable(p.0, p.1) && self.walk.len() > 1) {
+            task.target = self.stand_near(task.target);
+            let (w, reached) = self.plan_walk(task.target);
+            if !reached { self.walk_fails += 1; }
+            self.walk = w;
+            self.walk_to = Some(task.target);
+        }
+        let target = (task.target.0 as f32 + 0.5, task.target.1 as f32 + 0.5);
+        let a = &mut self.agent;
+        let on_path = a.x >= 0.0 && a.y >= 0.0 && self.map[(a.y as usize).min(MAP_H - 1) * MAP_W + (a.x as usize).min(MAP_W - 1)] == Tile::Path;
+        let mut left = WALK_SPEED * if on_path { PATH_SPEED } else { 1.0 } * dt;
+        a.moving = false;
+        loop {
+            // the next waypoint; once the route is walked (or could not reach), the target itself
+            let (nx, ny) = self.walk.first().copied().unwrap_or(target);
+            let (dx, dy) = (nx - a.x, ny - a.y);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d <= 0.05 {
+                if self.walk.is_empty() { return a.moving; }
+                self.walk.remove(0);
+                continue;
+            }
+            a.moving = true;
+            if dx.abs() > 0.01 { a.flip = dx < 0.0; }
+            let step = left.min(d);
+            a.x += dx / d * step;
+            a.y += dy / d * step;
+            left -= step;
+            if left <= 1e-4 { return true; }
+        }
+    }
     /// Tiles of the field (tilled soil and crops), kept in step with every change to the map.
     pub fn field_size(&self) -> usize { self.field_tiles }
     fn set(&mut self, (x, y): (usize, usize), t: Tile) {
@@ -1110,20 +1152,7 @@ impl World {
         let mut task = match self.agent.task { Some(t) => t, None => self.decide() };
         if let Some(i) = ALL_ACTS.iter().position(|a| *a == task.act) { self.act_time[i] += dt; }
         self.min_food = self.min_food.min(self.agent.food);
-        let a = &mut self.agent;
-        let (tx, ty) = (task.target.0 as f32 + 0.5, task.target.1 as f32 + 0.5);
-        let (dx, dy) = (tx - a.x, ty - a.y);
-        let d = (dx * dx + dy * dy).sqrt();
-        a.moving = d > 0.05;
-        if a.moving {
-            let on_path = a.x >= 0.0 && a.y >= 0.0 && self.map[a.y as usize * MAP_W + (a.x as usize).min(MAP_W - 1)] == Tile::Path;
-            let step = (WALK_SPEED * if on_path { PATH_SPEED } else { 1.0 } * dt).min(d);
-            a.x += dx / d * step;
-            a.y += dy / d * step;
-            if dx.abs() > 0.01 { a.flip = dx < 0.0; }
-            self.agent.task = Some(task);
-            return;
-        }
+        if self.walk_step(&mut task, dt) { self.agent.task = Some(task); return; }
 
         if task.act == Act::Shelter {
             let storm = self.storm_now();

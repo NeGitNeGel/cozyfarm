@@ -109,13 +109,15 @@ async fn main() {
     let mut cam = (world.agent.x, world.agent.y); // where the camera looks, in tiles; glides after the farmer
     let mut zoom = 0i32; // whole-number steps away from the automatic pixel scale
     let mut dog_flip = false;
+    // where the farmer has walked: the dog follows that way (round ponds, over the bridge), never straight across water
+    let mut dog_trail: std::collections::VecDeque<(f32, f32)> = std::collections::VecDeque::new();
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
     let mut critters: Vec<Critter> = Vec::new();
     let village = sim::terrain::village_spots(world.seed);
     // how far the farmer has gone in through the door (0 outside .. 1 in bed) and the cow into the barn (render-only)
     let mut farmer_in = if matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && !world.agent.moving { 1.0f32 } else { 0.0 };
     let mut cow_in = if world.season() == Season::Winter || darkness(world.phase()) >= 0.4 { 1.0f32 } else { 0.0 };
-    let mut villagers_out: Vec<Villager> = (0..sprites_life::VILLAGER_LOOKS + 1).map(|i| Villager::new(world.seed, i)).collect();
+    let mut villagers_out: Vec<Villager> = (0..sprites_life::VILLAGER_LOOKS).map(|i| Villager::new(world.seed, i)).collect();
     let mut last_pos = (world.agent.x, world.agent.y);
     // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
     // position before the last step and after it by how far the clock is towards the next one. Render-only.
@@ -443,7 +445,13 @@ async fn main() {
         let fv = fishing.view(get_time(), fish_pace);
         // the dog trots after the farmer and waits by the door while they sleep
         // in the story Biscuit keeps to Mira's bench, eyes on the road, until he decides Wren is his
-        let (gx, gy) = if world.story.on { world.biscuit_xy() } else if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
+        let (mut gx, mut gy) = if world.story.on { world.biscuit_xy() } else if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
+        if !world.walkable(gx, gy) { (gx, gy) = (rx, ry); }
+        if dog_trail.back().is_none_or(|p: &(f32, f32)| (p.0 - rx).hypot(p.1 - ry) > 0.5) { dog_trail.push_back((rx, ry)); }
+        while dog_trail.len() > 40 || dog_trail.front().is_some_and(|p| (p.0 - dog.0).hypot(p.1 - dog.1) < 0.4) { dog_trail.pop_front(); }
+        if !world.story.on && !indoors && (gx - dog.0).hypot(gy - dog.1) > 1.5 {
+            if let Some(&p) = dog_trail.front() { (gx, gy) = p; }
+        } else if (gx - dog.0).hypot(gy - dog.1) <= 1.5 { dog_trail.clear(); }
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
@@ -532,11 +540,12 @@ async fn main() {
         let mut villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
         // a story speaker from the village waits at their spot for the scene (Ezra by the post office)
         // (and Bea and Pip on the square, Tobias in his field or beside Wren): standing, facing Wren
-        // each keeps one look (Tobias's straw hat), whoever else is out
+        // each in their own look
         let folk_from = villagers.len();
         let mut folk_looks = Vec::new();
-        for (who, look) in [(story::Who::Ezra, 0), (story::Who::Bea, 2), (story::Who::Rosalind, 2), (story::Who::Pip, 0),
-                            (story::Who::Hollis, 1), (story::Who::Nell, 2), (story::Who::Tobias, 1)] {
+        use sprites_life::*;
+        for (who, look) in [(story::Who::Ezra, LOOK_EZRA), (story::Who::Bea, LOOK_BEA), (story::Who::Rosalind, LOOK_ROSALIND), (story::Who::Pip, LOOK_PIP),
+                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Tobias, LOOK_TOBIAS)] {
             if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
@@ -1793,12 +1802,34 @@ mod tests {
         }
     }
 
+    /// Villagers walk the road and its bridge to the market: never over the river, a pond or a wall.
+    #[test]
+    fn villagers_keep_to_dry_land() {
+        for seed in [7u32, 1, 42, 13] {
+            let w = World::new(seed);
+            for i in 0..sprites_life::VILLAGER_LOOKS {
+                let v = Villager::new(seed, i);
+                for k in 0..v.route.len() - 1 {
+                    let (a, b) = (v.route[k], v.route[k + 1]);
+                    for t in 0..=20 {
+                        let f = t as f32 / 20.0;
+                        let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                        let tile = w.tile(x as usize, y as usize);
+                        // the first step is out of their own cottage door
+                        if k == 0 && t < 10 { continue; }
+                        assert!(!matches!(tile, Tile::Pond | Tile::Wall), "seed {seed} villager {i} walks over {tile:?} at {x:.1},{y:.1}");
+                    }
+                }
+            }
+        }
+    }
+
     /// At dusk villagers never blink out on the road: each walks home and fades out through their own cottage door.
     #[test]
     fn villagers_walk_home_at_dusk_and_go_in_at_their_door() {
         for seed in [7u32, 1, 42] {
             let homes: Vec<_> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
-            for i in 0..sprites_life::VILLAGER_LOOKS + 1 {
+            for i in 0..sprites_life::VILLAGER_LOOKS {
                 let mut v = Villager::new(seed, i);
                 let door = (homes[i % homes.len()].0 as f32 + 1.5, homes[i % homes.len()].1 as f32 + 1.2);
                 assert!((v.route[0].0 - door.0).abs() < 0.01 && (v.route[0].1 - door.1).abs() < 0.01);
