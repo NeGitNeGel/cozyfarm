@@ -445,11 +445,14 @@ async fn main() {
         let fv = fishing.view(get_time(), fish_pace);
         // the dog trots after the farmer and waits by the door while they sleep
         // in the story Biscuit keeps to Mira's bench, eyes on the road, until he decides Wren is his
-        let (mut gx, mut gy) = if world.story.on { world.biscuit_xy() } else if indoors { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
+        let following = !world.story.on || world.biscuit_follows();
+        let (mut gx, mut gy) = if indoors && following { (HOUSE.0 as f32 + 0.3, HOUSE.1 as f32 + 1.4) } else if world.story.on { world.biscuit_xy() } else { (rx - if a.flip { -0.9 } else { 0.9 }, ry + 0.2) };
         if !world.walkable(gx, gy) { (gx, gy) = (rx, ry); }
+        // trotting after Wren he keeps to her trail, so he goes round ponds and over the bridge (never across water)
+        let trailing = following && !indoors && world.scene_now().is_none();
         if dog_trail.back().is_none_or(|p: &(f32, f32)| (p.0 - rx).hypot(p.1 - ry) > 0.5) { dog_trail.push_back((rx, ry)); }
         while dog_trail.len() > 40 || dog_trail.front().is_some_and(|p| (p.0 - dog.0).hypot(p.1 - dog.1) < 0.4) { dog_trail.pop_front(); }
-        if !world.story.on && !indoors && (gx - dog.0).hypot(gy - dog.1) > 1.5 {
+        if trailing && (gx - dog.0).hypot(gy - dog.1) > 1.5 {
             if let Some(&p) = dog_trail.front() { (gx, gy) = p; }
         } else if (gx - dog.0).hypot(gy - dog.1) <= 1.5 { dog_trail.clear(); }
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
@@ -529,7 +532,7 @@ async fn main() {
         if windmere {
             // Tobias's cottage, the Whistler, and the greenhouse ruin until Wren rebuilds it
             let gh = Building::Greenhouse.site();
-            for (k, (x, y)) in [(0u8, sim::terrain::TOBIAS), (1, sim::terrain::WHISTLER), (2, gh)] {
+            for (k, (x, y)) in [(0u8, sim::terrain::TOBIAS), (1, sim::terrain::WHISTLER), (2, gh), (3, sim::terrain::NORTH_SHORE)] {
                 if k == 2 && (!world.story.on || world.has(Building::Greenhouse)) { continue; }
                 if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); }
             }
@@ -860,6 +863,39 @@ async fn main() {
                             let (dx, dy) = (px + ts - 3.0 * scale, py - 9.0 * scale);
                             draw_line(dx, dy, dx + 6.0 * scale, dy + 6.0 * scale, scale * 1.2, wood);
                             draw_line(dx + 6.0 * scale, dy, dx, dy + 6.0 * scale, scale * 1.2, wood);
+                        }
+                        3 => {
+                            // the north shore: reeds, an overturned boat, a rusty washing line between two posts
+                            let (x, y) = sim::terrain::NORTH_SHORE;
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
+                            let (green, dry) = (Color::new(0.34, 0.5, 0.26, 1.0), Color::new(0.64, 0.56, 0.32, 1.0));
+                            for (i, (dx, h)) in [(-0.8f32, 0.9f32), (-0.65, 1.25), (-0.5, 0.8), (3.3, 1.0), (3.45, 1.3), (3.6, 0.85)].into_iter().enumerate() {
+                                let bx = px + (0.5 + dx) * ts;
+                                let sway = ((vt as f32 * 0.9 + i as f32).sin()) * 0.04 * ts;
+                                draw_line(bx, py - 0.1 * ts, bx + sway + (i as f32 - 2.5) * 0.02 * ts, py - h * ts, scale * 1.1, if i % 2 == 0 { green } else { dry });
+                            }
+                            // hull: a half-dome of planks, keel up
+                            let cx = px + 1.2 * ts;
+                            draw_ellipse(cx, py - 0.08 * ts, 1.1 * ts, 0.12 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            for k in 0..7 {
+                                let f = k as f32 / 7.0;
+                                let w = 2.0 * ts * (1.0 - f * f).sqrt();
+                                let c = if k % 2 == 0 { Color::new(0.4, 0.3, 0.22, 1.0) } else { Color::new(0.34, 0.25, 0.19, 1.0) };
+                                draw_rectangle(cx - w / 2.0, py - (f * 0.5 + 0.1) * ts - 0.07 * ts, w, 0.075 * ts, c);
+                            }
+                            draw_rectangle(cx - 1.0 * ts, py - 0.12 * ts, 2.0 * ts, 0.05 * ts, Color::new(0.22, 0.16, 0.12, 1.0));
+                            // the washing line, sagging, with one grey rag
+                            let (a, b) = ((px + 4.1 * ts, py - 1.05 * ts), (px + 6.4 * ts, py - 1.0 * ts));
+                            for (p, h) in [(a, 1.05f32), (b, 1.0)] { draw_line(p.0, py - 0.05 * ts, p.0, py - h * ts, scale * 1.5, Color::new(0.3, 0.22, 0.17, 1.0)); }
+                            let line = Color::new(0.5, 0.36, 0.3, 1.0);
+                            let mut prev = a;
+                            for k in 1..=8 {
+                                let f = k as f32 / 8.0;
+                                let q = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f + (f * (1.0 - f)) * 0.5 * ts);
+                                draw_line(prev.0, prev.1, q.0, q.1, scale * 0.6, line);
+                                prev = q;
+                            }
+                            draw_rectangle(px + 5.1 * ts, py - 0.97 * ts, 0.28 * ts, 0.32 * ts, Color::new(0.72, 0.7, 0.66, 1.0));
                         }
                         _ => {
                             let (x, y) = Building::Greenhouse.site();

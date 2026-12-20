@@ -1,7 +1,7 @@
 //! Wren's story: the prologue plays on its own, voices, saves, Biscuit's bench.
 
 use super::*;
-use super::super::story::{scene, Voice, SCENES, STORY_UNTIL};
+use super::super::story::{all_scenes, scene, Voice, ATLAS_FIRST, ATLAS_OPEN, ATLAS_SCENES, STORY_UNTIL};
 
 #[test]
 fn the_prologue_plays_by_itself_on_the_first_day() {
@@ -28,7 +28,7 @@ fn feeding_biscuit_each_evening_builds_the_bond() {
 #[test]
 fn scene_ids_are_unique_and_lines_fit_the_font() {
     let mut ids = std::collections::HashSet::new();
-    for s in SCENES {
+    for s in all_scenes() {
         assert!(ids.insert(s.id) && s.id < 128, "scene id {} repeats or is out of range", s.id);
         let texts = s.lines.iter().map(|l| l.text).chain([s.title, s.journal.0, s.journal.1]);
         for t in texts { for c in t.chars() { assert!(c == '\n' || (' '..='~').contains(&c), "scene {}: '{c}' is not plain ASCII", s.id); } }
@@ -37,6 +37,9 @@ fn scene_ids_are_unique_and_lines_fit_the_font() {
         assert_eq!(has(Voice::A), has(Voice::B), "scene {} has only one voice", s.id);
     }
     assert!(scene(STORY_UNTIL).is_some());
+    // the weekly pages: ids in order from ATLAS_FIRST, one per open page
+    for (k, s) in ATLAS_SCENES.iter().enumerate() { assert_eq!(s.id, ATLAS_FIRST + k as u16, "atlas pages are numbered in order"); }
+    assert!(ATLAS_OPEN as usize <= ATLAS_SCENES.len(), "more pages open than written");
 }
 
 #[test]
@@ -100,7 +103,7 @@ fn next_moves_line_by_line_and_skip_ends_the_scene() {
 
 #[test]
 fn every_speaker_has_a_name_and_ezra_stands_by_the_post_office() {
-    for s in SCENES { for l in s.lines {
+    for s in all_scenes() { for l in s.lines {
         use super::super::story::Who;
         assert!(matches!(l.who, Who::Card | Who::Act) || l.who.name().is_some(), "scene {}: a speaker without a name", s.id);
     } }
@@ -186,3 +189,45 @@ fn millbrook_scenes_play_in_spring_and_the_folk_keep_their_posts() {
         assert_eq!((l.story.board, l.story.folk), (w.story.board, w.story.folk));
     }
 }
+
+/// First Rain and The First Page: Biscuit comes in out of the rain and follows Wren from then on; the last
+/// Saturday of spring Wren draws the atlas's first page at the north shore.
+#[test]
+fn biscuit_follows_after_the_first_rain_and_the_first_atlas_page_is_drawn() {
+    use super::super::story::{FLAG_FOLLOWS, FLAG_SCENT};
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 14];
+        let mut followed_before_rain = false;
+        while w.day() <= SEASON_DAYS {
+            w.step(0.05);
+            for id in [9u16, 13] { if w.story.played(id) && day_of[id as usize] == 0 { day_of[id as usize] = w.day(); } }
+            if !w.story.played(9) { followed_before_rain |= w.biscuit_follows(); }
+        }
+        println!("seed {seed}: scenes 9 / 13 on days {:?}", [day_of[9], day_of[13]]);
+        assert!(!followed_before_rain, "seed {seed}: Biscuit waits on his bench until the first rain");
+        assert!(w.story.played(9), "seed {seed}: First Rain has not played in spring");
+        assert!(w.story.played(13), "seed {seed}: The First Page has not played in spring");
+        assert!(day_of[13] % 7 == 0 && day_of[13] >= 21, "seed {seed}: scene 13 is a late-spring Saturday, was day {}", day_of[13]);
+        assert!(day_of[13] > day_of[9], "seed {seed}");
+        assert!(w.story.bond >= 3 && w.story.flag(FLAG_FOLLOWS) && w.story.flag(FLAG_SCENT) && w.story.atlas == 1);
+        // he now trots beside Wren, on dry land
+        let (x, y) = w.biscuit_xy();
+        assert!((x - w.agent.x).hypot(y - w.agent.y) < 2.5 && w.walkable(x, y), "seed {seed}: Biscuit at {x},{y}");
+        let l = World::load(&w.save()).expect("loads");
+        assert_eq!((l.story.atlas, l.story.flags), (1, w.story.flags));
+        assert!(l.biscuit_follows());
+    }
+}
+
+/// The north shore place is dry, open ground on every seed (the boat and the reeds stand there).
+#[test]
+fn the_north_shore_is_open_dry_ground() {
+    for seed in [7, 1, 42, 13, 99] {
+        let w = World::new(seed);
+        let (x, y) = terrain::NORTH_SHORE;
+        for dx in 0..3 { assert!(!super::super::route::hard(w.tile(x + dx, y)) && w.tile(x + dx, y) != Tile::Tree, "seed {seed}: tile {} blocked", x + dx); }
+        assert!(w.find_route(HOUSE, (x, y)).1, "seed {seed}: no way to the north shore");
+    }
+}
+
