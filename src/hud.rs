@@ -87,12 +87,27 @@ pub fn top_scores(scores: &[(Act, f32)]) -> [Option<&(Act, f32)>; 4] {
 }
 
 /// Clickable HUD buttons along the bottom of the HUD; a tap on a phone works like a click.
-pub const BUTTONS: [&str; 8] = ["1x", "4x", "16x", "64x", "Pause", "Diary", "Fullscreen", "Feedback"];
+pub const BUTTONS: [&str; 9] = ["1x", "4x", "16x", "64x", "Pause", "Diary", "Fullscreen", "Feedback", "New Game"];
 
 /// Where button `i` sits, in HUD pixels.
 pub fn button_rect(i: usize) -> Rect {
-    let x = 10. + (0..i).map(|j| if j < 4 { 52. } else { 96. }).sum::<f32>();
-    Rect::new(x, HUD_H - 26., [48., 92., 120.][(i >= 4) as usize + (i >= 7) as usize], 22.)
+    let w = |j: usize| [40., 92., 76.][(j >= 4) as usize + (j >= 7) as usize];
+    let x = 10. + (0..i).map(|j| w(j) + 4.).sum::<f32>();
+    Rect::new(x, HUD_H - 26., w(i), 22.)
+}
+
+/// The New Game card's two answers, in this order: Yes (wipes the farm) on the left, No on the right.
+pub const CONFIRM_LABELS: [&str; 2] = ["Yes, start over (Y)", "No, keep it (N)"];
+
+/// Where the New Game card's Yes and No buttons sit on a `w` x `h` screen: big enough for a thumb, apart, and
+/// below the card's text, so a tap anywhere else does nothing.
+pub fn confirm_buttons(w: f32, h: f32) -> [Rect; 2] {
+    let bw = (w * 0.45).min(300.);
+    let bh = if w >= 900. { 56. } else { 44. };
+    let gap = (w * 0.05).min(60.);
+    let y = h * 0.35 + if w >= 900. { 28. } else { 16. } * 5.5;
+    let x0 = (w - 2. * bw - gap) / 2.;
+    [Rect::new(x0, y, bw, bh), Rect::new(x0 + bw + gap, y, bw, bh)]
 }
 
 /// The HUD button under a point given in HUD pixels.
@@ -101,7 +116,7 @@ pub fn button_at(x: f32, y: f32) -> Option<usize> { (0..BUTTONS.len()).find(|&i|
 /// Draw the HUD in its own pixels, scaled by `ui` (1.0 on wide screens, smaller on narrow ones).
 /// `icon(i, x, y, size)` draws HUD icon `i` (`sprites_life::ICON_*`).
 /// `up` slides the panel that many HUD pixels up off the screen (0 = fully shown).
-pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 8], ui: f32, up: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
+pub fn draw_hud(world: &World, speed: f32, paused: bool, active: [bool; 9], ui: f32, up: f32, icon: &dyn Fn(usize, f32, f32, f32)) {
     let (lw, lh) = (screen_width() / ui, screen_height() / ui);
     set_camera(&Camera2D::from_display_rect(Rect::new(0., lh + up, lw, -lh)));
     draw_hud_panel(world, speed, paused, lw, icon);
