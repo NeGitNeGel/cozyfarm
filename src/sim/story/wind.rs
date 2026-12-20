@@ -12,6 +12,8 @@
 //!   paths stay in the script; trust never gates a scene, the finale included.
 //! - 42 and the scenes where gusts are locked (the storm, Tobias's silence, Ezra's letter, Agnes's first step)
 //!   need nothing from the viewer.
+//! - 17 the bottle reaches the far shore sooner, 18 the atlas page turns to Thorne Side, 19 the hearth for Bea's song
+//!   and 21 Kite Day's doubled gusts: each is flavour on a scene that plays the same without it.
 
 use super::*;
 
@@ -35,11 +37,13 @@ pub enum Gust {
     Followed,
     /// It blew through a scene that is playing: the rest of it is spoken in the lighter voice.
     Warmed,
+    /// A storm is louder than the wind: nothing is spent and nothing is sent.
+    Drowned,
 }
 
 impl World {
     /// The valley's Breath (0-5): rises with each community repair later in the story.
-    pub fn breath(&self) -> u32 { 0 }
+    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) }
 
     /// Gusts the wind has left today (1 at Breath 0, one more per level).
     pub fn gusts_left(&self) -> u32 {
@@ -56,6 +60,7 @@ impl World {
     /// The viewer sends a gust to (x, y) in tiles.
     pub fn gust(&mut self, x: f32, y: f32) -> Gust {
         if self.gusts_left() == 0 { return Gust::NoneLeft; }
+        if self.storm_now() { self.wind_journal("The storm drowned out the little wind."); return Gust::Drowned; }
         let day = self.day();
         if self.story.gust_day != day { self.story.gust_day = day; self.story.gusts_used = 0; }
         self.story.gusts_used += 1;

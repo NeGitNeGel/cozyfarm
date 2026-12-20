@@ -1,8 +1,8 @@
 //! Year 1, "While the wind comes back": scenes in script order. Text is the script's English dialogue in plain
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_DIG, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
-    FLAG_GAUGE, FLAG_GUARD, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_TOBIAS};
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
+    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_PIP, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -224,7 +224,7 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("The first page I've drawn myself: the north shore. Biscuit found it. Tobias blinked his lamp at me.",
                   "North shore. Biscuit found it first. Tobias blinked his lamp at me across the fields.") },
-    // Summer: The Five Gears (Part 8). Scenes 17-19 and 21 come with Part 9.
+    // Summer: The Five Gears (Part 8), the bottle, the bridge, the storm and Kite Day (Part 9).
     // Wind (no-gust fallback): a gust at the kite may start this sooner; without one it opens on summer's first windy afternoon.
     Scene { id: 14, title: "The Kite in the Scarecrow", when: &[After(9), InSeason(Season::Summer), Windy(WINDY), Daytime, FromPhase(0.5), Near(House, 8.0)],
         effects: &[Flag(FLAG_GAUGE), Friend(Marisol, 1)],
@@ -285,6 +285,68 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Biscuit walked me Mira's morning path. Gear one of five, under a stone by the old well.",
                   "Gear one of five, by the old well. Biscuit knew the way. Maybe she meant him.") },
+    // Wind: a gust can carry the bottle further, so Nell's answer comes a week early; the scene is the same without one.
+    Scene { id: 17, title: "A Bottle for Nellie", when: &[After(15), InSeason(Season::Summer), Fished(10), Clear, Evening, Near(StillwaterDock, 3.0)],
+        effects: &[Friend(Nell, 1), Flag(FLAG_FISHPAL)],
+        lines: &[
+            l(Act, Both, "(Wren casts. At the end of the dock Biscuit stares at the water and begins to wag his tail. Wren reels in: not a fish, but an old bottle furred with weed.)"),
+            l(Card, Both, "New: Fishing friend. When Biscuit wags at the water, something special is close."),
+            l(Act, Both, "(Inside, a rolled paper in faded ink: For Nellie.)"),
+            l(Nell, Both, "That's Abe's hand. My brother. He used to send these when we were small. Across the lake. Silly things."),
+            l(Nell, Both, "He left twenty years ago. We said things. Then we didn't say anything for a very long time."),
+            l(Act, Both, "(Nell reads. She laughs while she reads, and then she goes quiet.)"),
+            l(Nell, Both, "He says he's sorry about the boat. The boat! I'd forgotten the boat. I hadn't forgotten him."),
+            l(Wren, A, "You could write back."),
+            l(Nell, A, "To where? He could be anywhere. That bottle could have been out there for years."),
+            l(Wren, A, "So could yours."),
+            l(Act, B, "(Wren tears a blank leaf from the back of the atlas and holds it out.)"),
+            l(Act, Both, "(Nell looks at the paper a long time, then writes a long answer. Together they seal the bottle and set it on the water from the end of the dock.)"),
+            l(Nell, Both, "There. Now the lake has something to do."),
+            l(Nell, Both, "Don't tell Bea. She'll make it a festival."),
+            l(Card, Both, "Next day, on the rumor board: Nell Marrow smiled at someone. Twice. Anonymous (it was Bea)."),
+        ],
+        journal: ("A bottle on my line, not a fish: a note for Nell from her brother. We sent one back.",
+                  "Pulled a bottle out of the lake. Nell wrote back to her brother. I tore her a page.") },
+    // Wind: a gust can turn the atlas to the blank Thorne Side page and Wren sees Agnes herself; Biscuit waits regardless.
+    Scene { id: 18, title: "The Closed Bridge", when: &[After(16), InSeason(Season::Summer), BiscuitBond(4), Evening, Near(TwoPenny, 5.0)],
+        effects: &[Bond(1), Friend(Bea, 1)],
+        lines: &[
+            l(Act, Both, "(On the evening walk Biscuit leaves Wren's side and goes down to the river. Two-Penny Bridge is half fallen; he stands at the end of the boards that are left, looks across, sits down, and waits.)"),
+            l(Wren, A, "Biscuit? What are you waiting for?"),
+            l(Biscuit, Both, "[ Biscuit looks back at Wren, then across again. ]"),
+            l(Act, Both, "(Bea comes up the bank with a basket.)"),
+            l(Bea, Both, "She stood right there. Every evening, that last year. Just stood and looked."),
+            l(Bea, Both, "Never crossed. Never said why. Biscuit stood with her."),
+            l(Act, Both, "(On the far bank, at the edge of the fog, a tall figure appears with a shepherd's crook and a dog at her side. Agnes Thorne. She looks at the bridge a moment, turns, and walks back into the fog.)"),
+            l(Wren, B, "Who was that?"),
+            l(Bea, B, "Agnes Thorne. Sheep, wool, the other side of everything. We don't talk about the Thornes."),
+            l(Bea, B, "Well. We talk about them constantly. We don't talk to them."),
+            l(Biscuit, Both, "[ Biscuit barks once, softly. From very far off, a dog answers. ]"),
+            l(Card, Both, "In the atlas the bridge is marked with a question mark."),
+        ],
+        journal: ("Biscuit waited at the broken bridge. Across the river, a woman with a crook, and a dog that answered him.",
+                  "Biscuit sat at the bridge and a far-off dog answered. Bea says we don't talk to the Thornes.") },
+    // Wind: in the Kettle one gust at the hearth starts Bea's song sooner; the storm itself is louder than any gust.
+    Scene { id: 19, title: "Storm at the Kettle", when: &[After(14), InSeason(Season::Summer), StormyOrFromDay(54), Evening, Near(House, 10.0)],
+        effects: &[Flag(FLAG_HERD), Friend(Marisol, 1), Friend(Bea, 1), Friend(Pip, 1)],
+        lines: &[
+            l(Act, Both, "(The first storm of summer, or near enough: thunder grumbles up the valley. Biscuit herds the chickens toward the barn and stands guard at its door.)"),
+            l(Card, Both, "Biscuit hates storms. He'll herd what he can."),
+            l(Act, Both, "(The Kettle is full: half the village has crowded in out of the weather. Pip is trying not to cry over a broken kite.)"),
+            l(Pip, Both, "It's not broken. It's resting. Very badly."),
+            l(Bea, Both, "Right. Everyone sit. Storm nights are story nights. House rules."),
+            l(Bea, Both, "Long ago, before the mill, before the village, the valley had a song. The wind played it on the reeds by the lake, on the cracks in the hills."),
+            l(Bea, Both, "When people came, they built the mill to keep the song going. Every turn of the sails, one note. Every harvest, one verse."),
+            l(Bea, Both, "They say if the mill turns at full speed on the first morning of the year, you hear the whole song. Nobody alive has heard it."),
+            l(Tobias, Both, "Because it's nonsense."),
+            l(Bea, Both, "Because you've never stayed up late enough, Tobias."),
+            l(Act, Both, "(Laughter. Marisol turns to Wren.)"),
+            l(Marisol, Both, "Kite frames are just small mills. Want to fix it?"),
+            l(Act, Both, "(Wren and Marisol build a new kite by the fire: three willow sticks, one piece of cloth, one length of string. Pip ties the blue mitten to its tail.)"),
+            l(Pip, Both, "Now it'll always find its way home. Mittens do. Eventually."),
+        ],
+        journal: ("The storm drowned out the little wind. At the Kettle Bea told us about the valley's song, and we mended Pip's kite.",
+                  "Storm night at the Kettle. Bea told the story of the valley's song. Marisol and I fixed Pip's kite.") },
     // Wind: a gust can lift the Valentines box lid (the gear is found at once) or shake the bean poles; same finds without.
     Scene { id: 20, title: "Cogs in Strange Places", when: &[After(16), Gears(1), FromDay(38), Daytime, Near(PostOffice, 3.0)],
         effects: &[Gear, Friend(Ezra, 1)],
@@ -320,8 +382,33 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Gear three was under Tobias's beans. Twelve years he grew beans around it. Biscuit guards the field now.",
                   "Gear three, in Tobias's terrible soil. Biscuit chased the crows off after.") },
+    // Wind: Kite Day, the viewer's first big day. Every kite shines and the day's gusts double (Breath 1). No gust is needed:
+    // the wind comes up by itself, the first note the valley has played in twelve years.
+    Scene { id: 21, title: "Kite Day", when: &[After(48), Gears(3), FromDay(49), Daytime, Near(Whistler, 8.0)],
+        effects: &[Quilt(QUILT_PIP), Friend(Pip, 1), Friend(Marisol, 1), Friend(Bea, 1)],
+        lines: &[
+            l(Act, Both, "(The hill is crowded. Everyone has brought a kite and most of them lie on the grass. There is no wind.)"),
+            l(Bea, Both, "Well, it's the thought that counts."),
+            l(Pip, Both, "The thought doesn't fly, Bea."),
+            l(Act, Both, "(Wren and Pip hold a kite between them. For a while nothing happens.)"),
+            l(Act, Both, "[ Silence ]"),
+            l(Act, Both, "(Then the grass leans. Dust lifts off the mill's sails. Every kite on the hill rises at the same moment.)"),
+            l(Marisol, Both, "There it is. There it is! Wren, look at the gauge!"),
+            l(Act, Both, "(The valley's Breath rises to 1. The mill still doesn't turn, but now there is a little wind every day.)"),
+            l(Act, Both, "(Tobias hasn't come up the hill. Down in his own garden he stands holding his hat on.)"),
+            l(Act, Both, "(Ezra comes through the crowd with a sealed envelope.)"),
+            l(Ezra, Both, "When the wind comes back. Her words. I've been carrying this in my coat for a month, just in case."),
+            l(Card, Both, "Wren,\nIf the wind has moved even a little, you've met the people who matter, and Biscuit has shown you where I walked.\nThe mill isn't broken. I put it to sleep. The gears are where I could visit them.\nWake it only if the village wants bread from it again.\nM."),
+            l(Wren, A, "The village wants it. I think."),
+            l(Ezra, A, "The village wants a lot of things. Ask it."),
+            l(Act, B, "(Wren shows the letter to Pip.)"),
+            l(Pip, B, "So she wasn't mad at the mill. She was mad at something else."),
+            l(Card, Both, "A new square for the Community Quilt: Pip's kite."),
+        ],
+        journal: ("Kite Day. The wind came up and every kite rose together. Mira left a letter: wake the mill only if the village wants bread from it.",
+                  "Kite Day: wind at last. Mira's letter says to wake the mill only if the village wants it.") },
     // Wind: a gust can sweep the sawdust off the box lid (Wren asks to open it now); Wren is more patient without.
-    Scene { id: 22, title: "The Box Hollis Kept", when: &[After(48), Gears(3), FolkBond(Hollis, 3), FromDay(50), Daytime, Near(Whistler, 4.0)],
+    Scene { id: 22, title: "The Box Hollis Kept", when: &[After(21), DaysAfter(21, 3), Gears(3), FolkBond(Hollis, 3), Daytime, Near(Whistler, 4.0)],
         effects: &[Gear, Flag(FLAG_MILL_OPEN), Friend(Hollis, 1)],
         lines: &[
             l(Act, Both, "(Hollis's workshop smells of sawdust and varnish. On the walls, careful drawings of every part of the mill.)"),

@@ -293,6 +293,7 @@ async fn main() {
                 story::wind::Gust::NoneLeft => "No wind left today",
                 story::wind::Gust::Unnoticed => "Too far for Wren to notice",
                 story::wind::Gust::Ignored => "Wren let it go",
+                story::wind::Gust::Drowned => "The storm drowns the wind",
                 story::wind::Gust::Followed | story::wind::Gust::Warmed => "",
             };
             gust_fx = Some((gx, gy, get_time(), note));
