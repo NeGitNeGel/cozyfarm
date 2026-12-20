@@ -314,3 +314,32 @@ fn the_bottle_the_bridge_the_storm_and_kite_day_play_in_summer() {
     assert_eq!(w.gust(w.agent.x, w.agent.y), Gust::Drowned);
     assert_eq!(w.gusts_left(), left);
 }
+
+/// Part 10: Wake the Whistler (bearings, sails, cap), Marisol leaves, the first flour (Breath 2), Rosalind's recipe
+/// and Bread Day all play in autumn on every seed, with no gust sent.
+#[test]
+fn the_whistler_wakes_and_bread_day_comes_in_autumn() {
+    use super::super::story::{Who, FLAG_LOAF, QUILT_ROSALIND};
+    let ids = [24u16, 49, 50, 51, 52, 25, 26, 27];
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 8];
+        while w.day() <= 3 * SEASON_DAYS && !w.story.played(27) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+            for (k, &id) in ids.iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: scenes {ids:?} on days {day_of:?} wood {} stone {} flour {}", w.agent.wood, w.agent.stone, w.agent.flour);
+        for (k, &id) in ids.iter().enumerate() {
+            assert!(day_of[k] > 2 * SEASON_DAYS && day_of[k] <= 3 * SEASON_DAYS, "seed {seed}: scene {id} on day {}", day_of[k]);
+        }
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 5), (5, 6), (6, 7)] { assert!(day_of[a] <= day_of[b], "seed {seed}: {} before {}", ids[b], ids[a]); }
+        assert_eq!(w.breath(), 2, "seed {seed}");
+        assert!(w.story.flag(FLAG_LOAF) && w.story.quilt & QUILT_ROSALIND != 0, "seed {seed}");
+        assert!(w.folk_xy(Who::Marisol).is_none(), "seed {seed}: Marisol has gone south");
+        assert_eq!(w.story.trust, 0, "no gust was sent");
+        let l = World::load(&w.save()).expect("loads");
+        assert_eq!((l.story.quilt, l.story.flags), (w.story.quilt, w.story.flags));
+    }
+}

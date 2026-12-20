@@ -871,7 +871,23 @@ async fn main() {
                             let (hx, hy) = (px + sprites_bld::MILL_HUB.0 * scale, top + sprites_bld::MILL_HUB.1 * scale);
                             let wood = Color::new(0.33, 0.26, 0.2, 1.0);
                             let rag = Color::new(0.72, 0.68, 0.6, 1.0);
-                            for kk in 0..4 {
+                            // mended (Wake the Whistler): four full arms with gingham sails; turning once the first flour is ground
+                            let mended = world.story.on && world.story.played(51);
+                            let (gingham, gingham2) = (Color::new(0.93, 0.9, 0.82, 1.0), Color::new(0.8, 0.45, 0.42, 1.0));
+                            if mended {
+                                let turn = if world.story.played(25) { sail_ang } else { 0.35 };
+                                for kk in 0..4 {
+                                    let a = turn + kk as f32 * std::f32::consts::FRAC_PI_2;
+                                    let (c, s) = (a.cos(), a.sin());
+                                    let at = |r: f32, side: f32| vec2(hx + (c * r - s * side) * scale, hy + (s * r + c * side) * scale);
+                                    let cloth = if kk % 2 == 0 { gingham } else { gingham2 };
+                                    draw_triangle(at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), cloth);
+                                    draw_triangle(at(5.0, 0.5), at(21.0, 5.0), at(5.0, 4.0), cloth);
+                                    let (p, q) = (at(0.0, 0.0), at(22.0, 0.0));
+                                    draw_line(p.x, p.y, q.x, q.y, scale * 1.2, wood);
+                                }
+                            }
+                            for kk in 0..4 { if mended { break; }
                                 let a = 0.35 + kk as f32 * std::f32::consts::FRAC_PI_2;
                                 let len = if kk == 2 { 9.0 } else { 21.0 };
                                 let (c, s) = (a.cos(), a.sin());

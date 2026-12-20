@@ -99,6 +99,14 @@ pub enum Cond {
     Fished(u32),
     /// A storm day, or this day of the year or later (a summer without a storm still gets its storm night).
     StormyOrFromDay(u32),
+    /// The village's Sunday: the day after its Saturday.
+    Sunday,
+    /// The air is calm: the wind is at most this much (0-1), for work that can't be done up a ladder in a breeze.
+    Calm(f32),
+    /// The stores hold this much wood and stone, or it is this day of the year or later (the village lends a hand).
+    Stocked(u32, u32, u32),
+    /// At least this much wheat in the barn, or this day of the year or later.
+    WheatOrFromDay(u32, u32),
 }
 
 /// Lasting marks the story leaves (bits of `Story::flags`); append-only like scene ids.
@@ -107,6 +115,7 @@ pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold 
 /// Squares of the Community Quilt (bits of `Story::quilt`).
 pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 pub const QUILT_PIP: u32 = 2; // Pip's kite
+pub const QUILT_ROSALIND: u32 = 4; // Rosalind's ear of wheat
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -116,6 +125,7 @@ pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field
 pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
 pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
 pub const FLAG_FISHPAL: u32 = 1024; // Biscuit wags at the water when something special is close (Fishing friend)
+pub const FLAG_LOAF: u32 = 4096; // Rosalind's mother's recipe, baked again: the Millbrook Loaf
 pub const FLAG_HERD: u32 = 2048; // Biscuit herds the chickens in before a storm (a first taste of Herding)
 /// Rumor-board jobs (bit numbers in `Story::board`).
 pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
@@ -152,6 +162,10 @@ pub enum Effect {
     RepairGreenhouse,
     /// One of the Whistler's five gears is found.
     Gear,
+    /// The mill's repair takes this much wood and stone from the stores (what is there, if less).
+    Spend(u32, u32),
+    /// Flour from the Whistler's stones.
+    Flour(u32),
 }
 
 pub struct Scene {
@@ -166,7 +180,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 23;
+pub const STORY_UNTIL: u16 = 27;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -186,7 +200,7 @@ pub(crate) fn scene_open(id: u16) -> bool {
 
 /// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
 /// number), and opens with it.
-pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20)];
+pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24)];
 
 /// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
 pub const DAY_SLOTS: usize = 16;
@@ -338,6 +352,8 @@ impl World {
             Who::Marisol => (14, 14),
             _ => return None,
         };
+        // Marisol leaves with the swallows (scene 52) and is back in spring, in the second year
+        if who == Who::Marisol && self.story.played(52) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
         let meeting = self.scene_now() == Some(first) && self.story_has(who);
         // Seed Swap: Bea and Pip run the tables on the square
         if self.scene_now() == Some(10) && self.story_has(who) && matches!(who, Who::Bea | Who::Pip) {
@@ -422,6 +438,10 @@ impl World {
             Cond::BiscuitBond(n) => self.story.bond >= n,
             Cond::Gears(n) => self.story.gears >= n,
             Cond::Fished(n) => self.agent.fish_xp >= n as f32,
+            Cond::Sunday => self.day_of_year() % 7 == 1,
+            Cond::Calm(w) => self.wind <= w,
+            Cond::Stocked(wood, stone, d) => (self.agent.wood >= wood && self.agent.stone >= stone) || self.day_of_year() >= d,
+            Cond::WheatOrFromDay(n, d) => self.agent.wheat >= n || self.day_of_year() >= d,
             Cond::StormyOrFromDay(d) => self.weather == Weather::Storm || self.day_of_year() >= d,
         }
     }
@@ -575,6 +595,8 @@ impl World {
                 Effect::Quilt(q) => self.story.quilt |= q,
                 Effect::AtlasPage => self.story.atlas += 1,
                 Effect::Gear => self.story.gears = (self.story.gears + 1).min(5),
+                Effect::Spend(wood, stone) => { self.agent.wood = self.agent.wood.saturating_sub(wood); self.agent.stone = self.agent.stone.saturating_sub(stone); }
+                Effect::Flour(n) => self.agent.flour += n,
                 Effect::RepairGreenhouse => if !self.has(Building::Greenhouse) {
                     self.place(Building::Greenhouse);
                     self.say("The greenhouse stands again. Tender crops can grow here on cold days.");
