@@ -56,12 +56,19 @@ pub(crate) fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32)
     let mut upper: Vec<Vertex> = (0..=cols).map(|i| corner(i, 0)).collect();
     for j in 1..=rows {
         let lower: Vec<Vertex> = (0..=cols).map(|i| corner(i, j)).collect();
-        let mut vertices = upper.clone();
-        vertices.extend_from_slice(&lower);
-        let n = (cols + 1) as u16;
-        let mut indices = Vec::with_capacity(cols * 6);
-        for i in 0..cols as u16 { indices.extend_from_slice(&[i, i + 1, n + i + 1, i, n + i + 1, n + i]); }
-        draw_mesh(&Mesh { vertices, indices, texture: None });
+        // macroquad's batch holds ~5000 indices: a zoomed-out row can be wider, so draw it in pieces
+        const PIECE: usize = 300;
+        let mut c0 = 0;
+        while c0 < cols {
+            let c1 = (c0 + PIECE).min(cols);
+            let mut vertices = upper[c0..=c1].to_vec();
+            vertices.extend_from_slice(&lower[c0..=c1]);
+            let n = (c1 - c0 + 1) as u16;
+            let mut indices = Vec::with_capacity((c1 - c0) * 6);
+            for i in 0..(c1 - c0) as u16 { indices.extend_from_slice(&[i, i + 1, n + i + 1, i, n + i + 1, n + i]); }
+            draw_mesh(&Mesh { vertices, indices, texture: None });
+            c0 = c1;
+        }
         upper = lower;
     }
 }
