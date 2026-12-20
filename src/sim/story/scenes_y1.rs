@@ -1,7 +1,7 @@
 //! Year 1, "While the wind comes back": scenes in script order. Text is the script's English dialogue in plain
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_FROST_BOOK, FLAG_FROST_SENSE, FLAG_MARBLE, JOB_MITTEN, QUILT_TOBIAS};
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE, FLAG_MARBLE, FLAG_SCENT, JOB_MITTEN, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -139,6 +139,19 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Fished at Stillwater with Nell. \"Bite when you've stopped wanting.\" A lantern hangs for boats that haven't come in twenty years.",
                   "Nell says Mira fished badly and talked the whole time. I caught one fish by forgetting to care.") },
+    // the first rain after Wren has left food by the bench three evenings: the door opens, Biscuit comes in
+    Scene { id: 9, title: "First Rain", when: &[After(3), FedEvenings(3), Rainy, Evening, Near(House, 10.0)],
+        effects: &[Bond(1), Flag(FLAG_FOLLOWS)],
+        lines: &[
+            l(Act, Both, "(Night. Rain drums on the roof. Through the window the bench is a dark shape: Biscuit, soaked, and not moving.)"),
+            l(Act, A, "(Wren opens the door and steps aside.)"),
+            l(Act, B, "(Wren leaves a dry blanket on the porch and the door ajar.)"),
+            l(Biscuit, Both, "[ Biscuit stays out in the rain a while longer. Then he gets up, comes in slowly, shakes himself and soaks everything. ]"),
+            l(Act, Both, "(He turns once in front of the stove, then lies down at the foot of Wren's bed. Neither of them says a word.)"),
+            l(Card, Both, "In the morning Biscuit waits at the door. Not on the bench: beside Wren.\nBiscuit has decided you're his. Follow his nose."),
+        ],
+        journal: ("Biscuit came in out of the rain tonight and slept at my feet. I think I'm his now.",
+                  "Left the door open in the rain. The dog came in, shook off over everything, and stayed.") },
     Scene { id: 10, title: "Seed Swap Day", when: &[After(6), DayOfYear(14), Daytime, Near(RumorBoard, 4.0)], effects: &[Warms(1), Seeds(6)],
         lines: &[
             l(Act, Both, "(Tables on the square, jars, little hand-labelled seed packets. Bea runs everything; nobody listens.)"),
@@ -194,4 +207,20 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Mended Mira's greenhouse. Tobias supervised. Tender crops can live here on cold days now.",
                   "Tobias built the greenhouse; Mira painted it yellow. It stands again.") },
+    // the last Saturday of spring: Biscuit's nose finds the atlas's first new page
+    Scene { id: 13, title: "The First Page", when: &[After(9), Saturday, FromDay(21), InSeason(Season::Spring), Harvested(1), Daytime, BeforePhase(0.5), Near(NorthShore, 3.5)],
+        effects: &[AtlasPage, Flag(FLAG_SCENT)],
+        lines: &[
+            l(Act, Both, "(Saturday morning. Ezra's post bell rings across the village. Biscuit's ears go up and he runs for the lake's north shore.)"),
+            l(Act, Both, "(Wren follows. The mist is lifting off the shore: old reeds, an overturned boat, a rusty washing line between two trees.)"),
+            l(Biscuit, Both, "[ Biscuit stops beside the overturned boat and barks. ]"),
+            l(Card, Both, "Under the boat, in a tin box, Mira's note:\nNorth shore. Nell's brother kept his boat here. She hasn't walked this far since. M."),
+            l(Act, Both, "(That evening Wren opens the atlas and draws a page with their own hand. The blue ink from Mira's drawer never seems to run low.)"),
+            l(Wren, A, "North shore. Reeds, a boat, a quiet I didn't expect."),
+            l(Wren, B, "North shore. Biscuit found it first."),
+            l(Act, Both, "(Across the fields the light in Tobias's window goes out once, and comes back on. Wren lights their own lamp.)"),
+            l(Card, Both, "Spring. The valley is still holding its breath. But someone has started counting the days."),
+        ],
+        journal: ("The first page I've drawn myself: the north shore. Biscuit found it. Tobias blinked his lamp at me.",
+                  "North shore. Biscuit found it first. Tobias blinked his lamp at me across the fields.") },
 ];

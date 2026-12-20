@@ -3,7 +3,9 @@
 
 use super::*;
 
+mod scenes_atlas;
 mod scenes_y1;
+pub use scenes_atlas::ATLAS_SCENES;
 pub use scenes_y1::SCENES;
 
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
@@ -39,6 +41,8 @@ pub enum Place {
     House,
     /// Windmere's places (the map since Part 3); later scenes meet here.
     TobiasDoor, Kettle, WarmCrust, RumorBoard, Whistler, StillwaterDock, TwoPenny, GreenhouseRuin,
+    /// The reeds on Stillwater's north shore, with Nell's brother's old boat (the atlas's first new page).
+    NorthShore,
 }
 
 /// What must hold for a scene to start. All of a scene's conditions must hold.
@@ -69,6 +73,14 @@ pub enum Cond {
     ColdClearNight(f32),
     /// Tobias's bond with Wren is at least this.
     TobiasBond(u8),
+    /// Rain (or a storm) is falling.
+    Rainy,
+    /// Wren has left food by Biscuit's bench on at least this many evenings.
+    FedEvenings(u32),
+    /// The village's Saturday: every seventh day of the year.
+    Saturday,
+    /// Wren has brought in at least this many harvests.
+    Harvested(u32),
 }
 
 /// Lasting marks the story leaves (bits of `Story::flags`); append-only like scene ids.
@@ -77,6 +89,8 @@ pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold 
 /// Squares of the Community Quilt (bits of `Story::quilt`).
 pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
+pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
+pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
 /// Rumor-board jobs (bit numbers in `Story::board`).
 pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
 
@@ -106,6 +120,8 @@ pub enum Effect {
     Friend(Who, u8),
     /// Adds a quilt square.
     Quilt(u32),
+    /// A new page in Mira's atlas (counted in `Story::atlas`).
+    AtlasPage,
     /// The greenhouse ruin is mended and stands again.
     RepairGreenhouse,
 }
@@ -122,7 +138,18 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 12;
+pub const STORY_UNTIL: u16 = 13;
+
+/// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
+/// order. Each Saturday update adds one scene and raises this by one.
+pub const ATLAS_FIRST: u16 = 64;
+pub const ATLAS_OPEN: u16 = 0;
+
+/// Every scene this build knows: the story, then the Atlas pages.
+pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chain(ATLAS_SCENES) }
+
+/// Whether this build plays the scene yet: the story up to `STORY_UNTIL`, and the Atlas pages opened so far.
+fn scene_open(id: u16) -> bool { id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN) }
 
 /// Sim seconds a ready scene waits for the viewer before it starts by itself.
 pub const WAIT_SECS: f32 = 4.0;
@@ -152,6 +179,8 @@ pub struct Story {
     pub board: u32,
     /// Bonds with `FOLK`, 4 bits each.
     pub folk: u32,
+    /// Pages of Mira's atlas Wren has drawn or found.
+    pub atlas: u32,
     /// Today's plan, said at dawn and written first in the journal.
     pub today: String,
     /// The day's story lines for the journal (not saved: written each night).
@@ -185,7 +214,7 @@ impl Story {
         out.push(1);
         let act = self.active.map_or([0; 3], |(id, i, t, a)| [(id as u32 + 1) | ((a as u32) << 16), i as u32, t.to_bits()]);
         let fields = [self.done[0], self.done[1], self.done[2], self.done[3], act[0], act[1], act[2],
-            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk];
+            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas];
         out.push(fields.len() as u8);
         for v in fields { out.extend_from_slice(&v.to_le_bytes()); }
     }
@@ -205,7 +234,7 @@ impl Story {
                 5 => if let Some(a) = s.active.as_mut() { a.1 = v as usize },
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
-                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v,
+                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v,
                 _ => {}
             }
         }
@@ -215,7 +244,7 @@ impl Story {
     }
 }
 
-pub fn scene(id: u16) -> Option<&'static Scene> { SCENES.iter().find(|s| s.id == id) }
+pub fn scene(id: u16) -> Option<&'static Scene> { all_scenes().find(|s| s.id == id) }
 
 impl World {
     /// Where a story place is on today's map.
@@ -228,6 +257,7 @@ impl World {
             Place::Bench => { let (x, y) = decor_site(0); (x, y + 1) }
             Place::House => (HOUSE.0, HOUSE.1 + 1),
             Place::TobiasDoor => (terrain::TOBIAS.0 + 1, terrain::TOBIAS.1 + 1),
+            Place::NorthShore => terrain::NORTH_SHORE,
             Place::Whistler => (terrain::WHISTLER.0, terrain::WHISTLER.1 + 1),
             Place::StillwaterDock => (terrain::STILL_DOCK.0, terrain::STILL_DOCK.1 - 1),
             Place::TwoPenny => ((terrain::river_x(terrain::TWO_PENNY_Y, self.seed) - 2.5) as usize, terrain::TWO_PENNY_Y),
@@ -242,7 +272,7 @@ impl World {
     }
 
     /// The scene waiting or playing, if any.
-    fn scene_now(&self) -> Option<u16> { self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0)) }
+    pub fn scene_now(&self) -> Option<u16> { self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0)) }
 
     /// Where one of Millbrook's people stands: at their post by day once Wren has met them, and for any scene of
     /// theirs, wherever it is. Indoors (None) at night and in storms. Each has a home door and a day spot.
@@ -282,9 +312,15 @@ impl World {
         Some((f.0 as f32 + f.2 as f32 * 0.5, (f.1 + f.3) as f32 + 0.6))
     }
 
+    /// Biscuit has decided Wren is his (after the first rain) and goes where she goes.
+    pub fn biscuit_follows(&self) -> bool { self.story.on && self.story.flag(FLAG_FOLLOWS) }
+
     /// Biscuit's spot: on the bench until he decides Wren is his (he follows her up to the Whistler for scene 7).
     pub fn biscuit_xy(&self) -> (f32, f32) {
+        // up the hill after Wren (scene 7), and out ahead of her to the north shore (scene 13)
         if self.scene_now() == Some(7) { return self.beside_wren(-1.4, 0.3); }
+        if self.scene_now() == Some(13) { let (x, y) = terrain::NORTH_SHORE; return (x as f32 + 1.4, y as f32 + 0.6); }
+        if self.biscuit_follows() { return self.beside_wren(-1.4, 0.3); }
         let (x, y) = decor_site(0);
         (x as f32 + 0.5, y as f32 + 0.6)
     }
@@ -308,13 +344,17 @@ impl World {
                 self.weather == Weather::Sunny && self.forecast_temp(dawn - DAY * 0.05) < t
             }
             Cond::TobiasBond(n) => self.story.tobias >= n,
+            Cond::Rainy => self.raining_now(),
+            Cond::FedEvenings(n) => self.story.fed >= n,
+            Cond::Saturday => self.day_of_year().is_multiple_of(7),
+            Cond::Harvested(n) => self.agent.harvested >= n,
         }
     }
 
     /// Scenes still to play whose moment has come: everything but their place holds. One with a fixed day (a
     /// festival) comes first, since it can't wait; the rest go in script order.
     fn due_scenes(&self) -> Vec<&'static Scene> {
-        let mut due: Vec<_> = SCENES.iter().filter(|s| s.id <= STORY_UNTIL && !self.story.played(s.id)
+        let mut due: Vec<_> = all_scenes().filter(|s| scene_open(s.id) && !self.story.played(s.id)
             && s.when.iter().all(|&c| matches!(c, Cond::Near(..)) || self.cond_ok(c))).collect();
         due.sort_by_key(|s| !s.when.iter().any(|c| matches!(c, Cond::DayOfYear(_))));
         due
@@ -455,6 +495,7 @@ impl World {
                     self.story.folk = self.story.folk & !(15 << (i * 4)) | b << (i * 4);
                 },
                 Effect::Quilt(q) => self.story.quilt |= q,
+                Effect::AtlasPage => self.story.atlas += 1,
                 Effect::RepairGreenhouse => if !self.has(Building::Greenhouse) {
                     self.place(Building::Greenhouse);
                     self.say("The greenhouse stands again. Tender crops can grow here on cold days.");

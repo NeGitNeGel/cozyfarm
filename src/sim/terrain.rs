@@ -63,6 +63,8 @@ pub const WHISTLER: (usize, usize) = (HOUSE.0 + 46, HOUSE.1 - 19);
 /// Stillwater, the quiet lake south of the farm (x, y, w, h of its box), with a little dock on the north shore.
 pub const STILLWATER: (usize, usize, usize, usize) = (HOUSE.0 + 4, HOUSE.1 + 19, 14, 8);
 pub const STILL_DOCK: (usize, usize) = (STILLWATER.0 + 6, STILLWATER.1 + 1);
+/// The reeds on Stillwater's north shore, east of the dock: an overturned boat and a rusty washing line.
+pub const NORTH_SHORE: (usize, usize) = (STILLWATER.0 + 10, STILLWATER.1 - 1);
 /// The row where the broken Two-Penny Bridge once crossed the river to the Thorne side.
 pub const TWO_PENNY_Y: usize = HOUSE.1 + 23;
 /// The Thorne side: across the river south of this row, under fog until the story lifts it.
