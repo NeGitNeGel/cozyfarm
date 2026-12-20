@@ -129,3 +129,44 @@ pub(crate) fn draw_card(text: &str, ui: f32) {
         draw_text(l, bx + 18.0 * ui, by + 16.0 * ui + (i as f32 + 0.8) * lh, size, Color::new(0.18, 0.2, 0.42, 1.0));
     }
 }
+
+/// The wind button, left of the arrow tab (the camera button is on its right): how many gusts are left today;
+/// lit while a gust is armed (the next tap on the map sends it there).
+pub(crate) fn gust_button(tab: Rect) -> Rect { Rect::new(tab.x - 8.0 - 96.0, tab.y, 96.0, tab.h) }
+
+pub(crate) fn draw_gust_button(r: Rect, left: u32, armed: bool) {
+    let bg = if armed { Color::from_rgba(150, 200, 220, 235) } else if left == 0 { Color::from_rgba(40, 30, 35, 150) } else { Color::from_rgba(40, 30, 35, 220) };
+    draw_rectangle(r.x, r.y, r.w, r.h, bg);
+    draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::from_rgba(150, 120, 110, 255));
+    let label = if armed { "Tap map".to_string() } else { format!("Wind {left}") };
+    let tw = measure_text(&label, None, 18, 1.0).width;
+    let fg = if armed { BLACK } else if left == 0 { Color::from_rgba(200, 190, 185, 255) } else { WHITE };
+    draw_text(&label, r.x + (r.w - tw) / 2.0, r.y + r.h / 2.0 + 6.0, 18.0, fg);
+}
+
+/// A gust where the viewer tapped: three pale curls that spin out and fade over two seconds, with a short note
+/// on what came of it ("" when Wren went to look: walking there says it).
+pub(crate) fn draw_gust_swirl(x: f32, y: f32, age: f32, note: &str, ui: f32) {
+    if age >= 2.0 { return; }
+    let fade = (1.0 - age / 2.0).clamp(0.0, 1.0);
+    for k in 0..3 {
+        let turn = k as f32 * std::f32::consts::TAU / 3.0 + age * 3.0;
+        // each curl is a short spiral of dots that drifts outward
+        for i in 0..7 {
+            let t = i as f32 / 6.0;
+            let r = (12.0 + 30.0 * age + 18.0 * t) * ui;
+            let a = turn + t * 1.8;
+            let s = (5.0 - t * 2.5) * ui;
+            let (px, py) = (x + a.cos() * r - s / 2.0, y + a.sin() * r * 0.6 - s / 2.0);
+            // a faint shadow keeps the pale curls readable on snow and bright grass
+            draw_rectangle(px + ui, py + ui, s, s, Color::new(0.1, 0.15, 0.25, 0.35 * fade));
+            draw_rectangle(px, py, s, s, Color::new(0.95, 0.98, 1.0, fade * (1.0 - t * 0.4)));
+        }
+    }
+    if !note.is_empty() {
+        let size = 18.0 * ui;
+        let tw = measure_text(note, None, size as u16, 1.0).width;
+        draw_rectangle(x - tw / 2.0 - 4.0 * ui, y + 30.0 * ui, tw + 8.0 * ui, size + 6.0 * ui, Color::new(0.08, 0.07, 0.1, 0.7 * fade));
+        draw_text(note, x - tw / 2.0, y + 30.0 * ui + size * 0.95, size, Color::new(1.0, 0.95, 0.8, fade));
+    }
+}
