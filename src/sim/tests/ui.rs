@@ -71,7 +71,9 @@ fn daily_rows_stay_in_range_over_60_days() {
     let (first_t, food, energy, health, min_food) = (col("t_eat"), col("food"), col("energy"), col("health"), col("min_food"));
     let mut w = World::new(3);
     let mut rows = 0;
-    for _ in 0..(DAY * 60.0 / 0.05) as usize {
+    // by the clock: a story scene holds it still while its lines play
+    let end = w.time + DAY * 60.0;
+    while w.time < end {
         w.step(0.05);
         if let Some(r) = w.report.take() {
             let v: Vec<&str> = r.split(',').collect();

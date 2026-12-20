@@ -13,7 +13,8 @@ pub(crate) fn tour_points(seed: u32, windmere: bool) -> Vec<(f32, f32)> {
     if windmere {
         p.extend([(TOBIAS.0 as f32 - 2.0, TOBIAS.1 as f32), ((STILLWATER.0 + STILLWATER.2 / 2) as f32, (STILLWATER.1 + 2) as f32),
             (river_x(TWO_PENNY_Y, seed), TWO_PENNY_Y as f32 + 2.0), (WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 + 1.0),
-            (sim::terrain::NORTH_SHORE.0 as f32 + 3.0, sim::terrain::NORTH_SHORE.1 as f32)]);
+            (sim::terrain::NORTH_SHORE.0 as f32 + 3.0, sim::terrain::NORTH_SHORE.1 as f32),
+            (sim::terrain::OLD_WELL.0 as f32 + 0.5, sim::terrain::OLD_WELL.1 as f32 + 1.0)]);
     }
     p
 }

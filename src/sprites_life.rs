@@ -292,7 +292,8 @@ pub const LOOK_ROSALIND: usize = 7;
 pub const LOOK_PIP: usize = 8;
 pub const LOOK_HOLLIS: usize = 9;
 pub const LOOK_NELL: usize = 10;
-pub const PEOPLE: usize = 11;
+pub const LOOK_MARISOL: usize = 11;
+pub const PEOPLE: usize = 12;
 
 const LOOKS: [Look; PEOPLE] = [
     // a villager: brown hair, green dress, cream shawl
@@ -788,6 +789,56 @@ const LOOKS: [Look; PEOPLE] = [
             "...oLLLLLLLLo...",
         ]),
         legs: 0, pants: b'M', boots: b'P', cane: false,
+    },
+    // Marisol, who measures wind: auburn curls, brass goggles up on her brow, a kite-red scarf, teal coat, satchel of tubes
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oKiiiiKo....",
+            "...oKiiiiiiKo...",
+            "...oKhhhhhhKo...",
+            "..oKihAAhAAhiKo.",
+            "..oKiesssseiKo..",
+            "..oKisssssssKo..",
+            "...oiSsrrsSio...",
+            "...oKossssoKo...",
+            "....obbbbbbo....",
+            "...obyybbyybo...",
+            "..oCCCbbCCnCCo..",
+            ".oCCCCbCCnCCCCo.",
+            ".oCCCCCCnCCCCCo.",
+            ".oCCCCCnXXXCCCo.",
+            ".osoCCnnXXXnoso.",
+            "..ooCCCnnnnnoo..",
+            "...oCCCCCCCCo...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oKiiiiKo....",
+            "...oKiiiiiiKo...",
+            "...oKhhhhhhKo...",
+            "..oKiiiiiiiiKo..",
+            "..oKiKiiiiKiKo..",
+            "..oKiiiiiiiiKo..",
+            "...oKiKiiKiKo...",
+            "...oKiiiiiiKo...",
+            "....obbbbbbo....",
+            "...obbbbbbbbo...",
+        ],
+        back_torso: Some([
+            "..oCCnCCCCCCo...",
+            ".oCCCCnCCCCCCo..",
+            ".oCCCCCnCCCCCCo.",
+            ".oCCCCCCnCCCCCo.",
+            ".osoCCCCCnCCoso.",
+            "..ooCCCCCCCCoo..",
+            "...oCCCCCCCCo...",
+        ]),
+        legs: 0, pants: b'w', boots: b'm', cane: false,
     },
 ];
 

@@ -12,7 +12,7 @@ pub use scenes_y1::SCENES;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
@@ -21,7 +21,7 @@ impl Who {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
             Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
             Who::Pip => Some("Pip"), Who::Rosalind => Some("Rosalind, the baker"), Who::Hollis => Some("Hollis"),
-            Who::Nell => Some("Nell"), Who::Card | Who::Act => None,
+            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -44,6 +44,8 @@ pub enum Place {
     TobiasDoor, Kettle, WarmCrust, RumorBoard, Whistler, StillwaterDock, TwoPenny, GreenhouseRuin,
     /// The reeds on Stillwater's north shore, with Nell's brother's old boat (the atlas's first new page).
     NorthShore,
+    /// Mira's old well at the end of her walk behind the farm.
+    OldWell,
 }
 
 /// What must hold for a scene to start. All of a scene's conditions must hold.
@@ -62,7 +64,7 @@ pub enum Cond {
     Evening,
     /// The time of day is before this (from dawn): a scene for the next morning, not the same evening.
     BeforePhase(f64),
-    /// What Wren is doing right now (her first time with the hoe, say).
+    /// What Wren is doing right now (their first time with the hoe, say).
     Doing(Act),
     /// This day of the year (a festival).
     DayOfYear(u32),
@@ -83,6 +85,16 @@ pub enum Cond {
     Saturday,
     /// Wren has brought in at least this many harvests.
     Harvested(u32),
+    /// The air moves at least this much (0-1): a windy day in a valley that rarely breathes.
+    Windy(f32),
+    /// At least this many days since another scene played (that scene must have played).
+    DaysAfter(u16, u32),
+    /// A villager's bond with Wren (one of `FOLK`) is at least this.
+    FolkBond(Who, u8),
+    /// Biscuit's bond with Wren is at least this.
+    BiscuitBond(u8),
+    /// Wren has found at least this many of the Whistler's five gears.
+    Gears(u32),
 }
 
 /// Lasting marks the story leaves (bits of `Story::flags`); append-only like scene ids.
@@ -93,11 +105,16 @@ pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
+pub const FLAG_GAUGE: u32 = 32; // Marisol's wind gauge shows on the panel
+pub const FLAG_DIG: u32 = 64; // Biscuit digs where something's buried (Fetch and dig)
+pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field guard)
+pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
+pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
 /// Rumor-board jobs (bit numbers in `Story::board`).
 pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
 
 /// Millbrook's people, in the order their bond is packed in `Story::folk` (4 bits each).
-pub const FOLK: [Who; 6] = [Who::Ezra, Who::Bea, Who::Rosalind, Who::Pip, Who::Hollis, Who::Nell];
+pub const FOLK: [Who; 7] = [Who::Ezra, Who::Bea, Who::Rosalind, Who::Pip, Who::Hollis, Who::Nell, Who::Marisol];
 
 /// What a finished scene changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -126,6 +143,8 @@ pub enum Effect {
     AtlasPage,
     /// The greenhouse ruin is mended and stands again.
     RepairGreenhouse,
+    /// One of the Whistler's five gears is found.
+    Gear,
 }
 
 pub struct Scene {
@@ -140,7 +159,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 13;
+pub const STORY_UNTIL: u16 = 23;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -153,7 +172,17 @@ pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chai
 /// Whether this build plays the scene yet: the story up to `STORY_UNTIL`, and the Atlas pages opened so far.
 // ATLAS_OPEN is zero until the first weekly page is written
 #[allow(clippy::absurd_extreme_comparisons)]
-pub(crate) fn scene_open(id: u16) -> bool { id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN) }
+pub(crate) fn scene_open(id: u16) -> bool {
+    let id = SECOND_DAYS.iter().find(|h| h.0 == id).map_or(id, |h| h.1);
+    id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN)
+}
+
+/// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
+/// number), and opens with it.
+pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20)];
+
+/// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
+pub const DAY_SLOTS: usize = 16;
 
 /// Sim seconds a ready scene waits for the viewer before it starts by itself.
 pub const WAIT_SECS: f32 = 4.0;
@@ -185,6 +214,10 @@ pub struct Story {
     pub folk: u32,
     /// Pages of Mira's atlas Wren has drawn or found.
     pub atlas: u32,
+    /// The Whistler's gears found (of five).
+    pub gears: u32,
+    /// The day each of the last few scenes played (id, day), newest last, for `Cond::DaysAfter`.
+    pub days: Vec<(u16, u32)>,
     /// The wind: gusts Wren has followed (her trust in it), and today's gusts used (on `gust_day`).
     pub trust: u32, pub gust_day: u32, pub gusts_used: u32,
     /// The day Wren last followed a gust (scenes that day start in her lighter voice) and wrote of the wind.
@@ -224,9 +257,12 @@ impl Story {
         out.push(1);
         let act = self.active.map_or([0; 3], |(id, i, t, a)| [(id as u32 + 1) | ((a as u32) << 16), i as u32, t.to_bits()]);
         let fields = [self.done[0], self.done[1], self.done[2], self.done[3], act[0], act[1], act[2],
-            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas, self.trust, self.gust_day, self.gusts_used, self.wind_day];
-        out.push(fields.len() as u8);
-        for v in fields { out.extend_from_slice(&v.to_le_bytes()); }
+            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas, self.trust, self.gust_day, self.gusts_used, self.wind_day, self.gears];
+        // then DAY_SLOTS scene days (id << 16 | day, 0 when empty)
+        let days = (0..DAY_SLOTS).map(|i| self.days.get(i).map_or(0, |&(id, d)| (id as u32) << 16 | d.min(0xffff)));
+        let all: Vec<u32> = fields.into_iter().chain(days).collect();
+        out.push(all.len() as u8);
+        for v in all { out.extend_from_slice(&v.to_le_bytes()); }
     }
 
     /// Read a save tail written by `write`; `None` if it is not one.
@@ -244,7 +280,8 @@ impl Story {
                 5 => if let Some(a) = s.active.as_mut() { a.1 = v as usize },
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
-                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v, 17 => s.trust = v, 18 => s.gust_day = v, 19 => s.gusts_used = v, 20 => s.wind_day = v,
+                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v, 17 => s.trust = v, 18 => s.gust_day = v, 19 => s.gusts_used = v, 20 => s.wind_day = v, 21 => s.gears = v,
+                22..=37 if v != 0 => s.days.push(((v >> 16) as u16, v & 0xffff)),
                 _ => {}
             }
         }
@@ -272,6 +309,7 @@ impl World {
             Place::StillwaterDock => (terrain::STILL_DOCK.0, terrain::STILL_DOCK.1 - 1),
             Place::TwoPenny => ((terrain::river_x(terrain::TWO_PENNY_Y, self.seed) - 2.5) as usize, terrain::TWO_PENNY_Y),
             Place::GreenhouseRuin => { let (x, y) = Building::Greenhouse.site(); (x + 1, y) }
+            Place::OldWell => (terrain::OLD_WELL.0, terrain::OLD_WELL.1 + 1),
         }
     }
 
@@ -290,6 +328,7 @@ impl World {
         if !self.story.on { return None; }
         let (met, first) = match who {
             Who::Ezra => (2, 2), Who::Bea => (5, 5), Who::Rosalind | Who::Pip => (6, 6), Who::Hollis => (7, 7), Who::Nell => (8, 8),
+            Who::Marisol => (14, 14),
             _ => return None,
         };
         let meeting = self.scene_now() == Some(first) && self.story_has(who);
@@ -298,17 +337,29 @@ impl World {
             let (x, y, _) = terrain::village_spots(self.seed)[6];
             return Some((x as f32 + if who == Who::Bea { -1.2 } else { 1.8 }, y as f32 + 0.8));
         }
+        // a later scene of theirs (out at the Whistler, the dock, Wren's field): they stand by Wren, each in their spot
+        if !meeting && self.story_has(who) && self.story.played(met) {
+            let (dx, dy) = match who {
+                Who::Ezra => (2.0, 0.4), Who::Bea => (-2.4, 0.6), Who::Rosalind => (2.6, 1.0), Who::Pip => (-0.6, 1.4),
+                Who::Hollis => (2.2, -0.6), Who::Nell => (-2.2, -0.6), _ => (0.8, 1.3),
+            };
+            return Some(self.beside_wren(dx, dy));
+        }
+        // Marisol flies her kite over Wren's field when she first comes
+        if meeting && who == Who::Marisol { return Some(self.beside_wren(1.6, 0.2)); }
         if !meeting && (!self.story.played(met) || !self.daytime() || self.storm_now()) { return None; }
         let (x, y) = match who {
             Who::Ezra => self.place_xy(Place::PostOffice),
             Who::Bea => self.place_xy(Place::Kettle),
             Who::Rosalind | Who::Pip => self.place_xy(Place::WarmCrust),
             Who::Hollis => self.place_xy(Place::Whistler),
+            // Marisol lodges at Bea's inn
+            Who::Marisol => self.place_xy(Place::Kettle),
             _ => self.place_xy(Place::StillwaterDock),
         };
         let (dx, dy) = match who {
             Who::Ezra | Who::Bea => (1.7, 0.8), Who::Rosalind => (-0.7, 0.8), Who::Pip => (1.7, 0.9),
-            Who::Hollis => (2.6, 0.6), _ => (0.5, 1.4),
+            Who::Hollis => (2.6, 0.6), Who::Marisol => (-1.0, 1.2), _ => (0.5, 1.4),
         };
         Some((x as f32 + dx, y as f32 + dy))
     }
@@ -358,6 +409,11 @@ impl World {
             Cond::FedEvenings(n) => self.story.fed >= n,
             Cond::Saturday => self.day_of_year().is_multiple_of(7),
             Cond::Harvested(n) => self.agent.harvested >= n,
+            Cond::Windy(w) => self.wind >= w,
+            Cond::DaysAfter(id, n) => self.story.days.iter().any(|&(s, d)| s == id && self.day() >= d + n),
+            Cond::FolkBond(who, n) => self.story.friend(who) >= n,
+            Cond::BiscuitBond(n) => self.story.bond >= n,
+            Cond::Gears(n) => self.story.gears >= n,
         }
     }
 
@@ -482,7 +538,7 @@ impl World {
             Who::Wren => Some((self.agent.x, self.agent.y)),
             Who::Biscuit => Some(self.biscuit_xy()),
             Who::Tobias => self.tobias_xy(),
-            Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell => self.folk_xy(who),
+            Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell | Who::Marisol => self.folk_xy(who),
             Who::Pell | Who::Card | Who::Act => None,
         }
     }
@@ -490,6 +546,8 @@ impl World {
     fn finish_scene(&mut self, s: &Scene, a: bool) {
         self.story.active = None;
         self.story.mark(s.id);
+        self.story.days.push((s.id, self.day()));
+        if self.story.days.len() > DAY_SLOTS { self.story.days.remove(0); }
         for e in s.effects {
             match *e {
                 Effect::Bond(n) => self.story.bond = (self.story.bond + n).min(10),
@@ -507,6 +565,7 @@ impl World {
                 },
                 Effect::Quilt(q) => self.story.quilt |= q,
                 Effect::AtlasPage => self.story.atlas += 1,
+                Effect::Gear => self.story.gears = (self.story.gears + 1).min(5),
                 Effect::RepairGreenhouse => if !self.has(Building::Greenhouse) {
                     self.place(Building::Greenhouse);
                     self.say("The greenhouse stands again. Tender crops can grow here on cold days.");

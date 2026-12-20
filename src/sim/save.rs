@@ -202,7 +202,8 @@ impl World {
         if w.layout == 0 { w.lay_out_farmyard(); }
         if w.layout < 2 { super::terrain::build_village(&mut w.map, w.seed); w.layout = 2; }
         // story farms get Windmere's places (Classic farms keep the land they had)
-        if w.story.on && w.layout < 3 { super::terrain::build_windmere(&mut w.map, w.seed); w.layout = 3; }
+        // layout 4 adds Mira's old well (Part 8): story saves get Windmere's newer places on load too
+        if w.story.on && w.layout < 4 { super::terrain::build_windmere(&mut w.map, w.seed); w.layout = 4; }
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }))
             - (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();
         w.refit_field_box();

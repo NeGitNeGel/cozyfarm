@@ -555,7 +555,7 @@ async fn main() {
         if windmere {
             // Tobias's cottage, the Whistler, and the greenhouse ruin until Wren rebuilds it
             let gh = Building::Greenhouse.site();
-            for (k, (x, y)) in [(0u8, sim::terrain::TOBIAS), (1, sim::terrain::WHISTLER), (2, gh), (3, sim::terrain::NORTH_SHORE)] {
+            for (k, (x, y)) in [(0u8, sim::terrain::TOBIAS), (1, sim::terrain::WHISTLER), (2, gh), (3, sim::terrain::NORTH_SHORE), (4, sim::terrain::OLD_WELL)] {
                 if k == 2 && (!world.story.on || world.has(Building::Greenhouse)) { continue; }
                 if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); }
             }
@@ -571,7 +571,7 @@ async fn main() {
         let mut folk_looks = Vec::new();
         use sprites_life::*;
         for (who, look) in [(story::Who::Ezra, LOOK_EZRA), (story::Who::Bea, LOOK_BEA), (story::Who::Rosalind, LOOK_ROSALIND), (story::Who::Pip, LOOK_PIP),
-                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Tobias, LOOK_TOBIAS)] {
+                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Marisol, LOOK_MARISOL), (story::Who::Tobias, LOOK_TOBIAS)] {
             if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
@@ -884,8 +884,11 @@ async fn main() {
                             }
                             draw_circle(hx, hy, scale * 1.5, Color::new(0.22, 0.16, 0.12, 1.0));
                             let (dx, dy) = (px + ts - 3.0 * scale, py - 9.0 * scale);
-                            draw_line(dx, dy, dx + 6.0 * scale, dy + 6.0 * scale, scale * 1.2, wood);
-                            draw_line(dx + 6.0 * scale, dy, dx, dy + 6.0 * scale, scale * 1.2, wood);
+                            // boarded up until Hollis unlocks it (story)
+                            if !world.story.flag(story::FLAG_MILL_OPEN) {
+                                draw_line(dx, dy, dx + 6.0 * scale, dy + 6.0 * scale, scale * 1.2, wood);
+                                draw_line(dx + 6.0 * scale, dy, dx, dy + 6.0 * scale, scale * 1.2, wood);
+                            }
                         }
                         3 => {
                             // the north shore: reeds, an overturned boat, a rusty washing line between two posts
@@ -919,6 +922,33 @@ async fn main() {
                                 prev = q;
                             }
                             draw_rectangle(px + 5.1 * ts, py - 0.97 * ts, 0.28 * ts, 0.32 * ts, Color::new(0.72, 0.7, 0.66, 1.0));
+                        }
+                        4 => {
+                            // Mira's old well: a ring of mossy stones, a dark mouth, a broken wooden frame; brambles about
+                            let (x, y) = sim::terrain::OLD_WELL;
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts + hud_h - cam_y);
+                            let cx = px + 0.5 * ts;
+                            draw_ellipse(cx, py - 0.05 * ts, 0.62 * ts, 0.14 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            draw_rectangle(cx - 0.5 * ts, py - 0.45 * ts, 1.0 * ts, 0.4 * ts, Color::new(0.5, 0.5, 0.48, 1.0));
+                            for k in 0..4 {
+                                let sx = cx - 0.5 * ts + k as f32 * 0.25 * ts;
+                                draw_rectangle_lines(sx, py - 0.45 * ts, 0.25 * ts, 0.2 * ts, scale * 0.5, Color::new(0.34, 0.34, 0.33, 1.0));
+                                draw_rectangle_lines(sx + 0.12 * ts, py - 0.25 * ts, 0.25 * ts, 0.2 * ts, scale * 0.5, Color::new(0.34, 0.34, 0.33, 1.0));
+                            }
+                            draw_ellipse(cx, py - 0.45 * ts, 0.5 * ts, 0.13 * ts, 0.0, Color::new(0.4, 0.42, 0.38, 1.0));
+                            draw_ellipse(cx, py - 0.45 * ts, 0.38 * ts, 0.08 * ts, 0.0, Color::new(0.08, 0.07, 0.08, 1.0));
+                            draw_rectangle(cx - 0.42 * ts, py - 0.55 * ts, 0.12 * ts, 0.12 * ts, Color::new(0.36, 0.52, 0.28, 1.0));
+                            let wood = Color::new(0.36, 0.27, 0.2, 1.0);
+                            draw_line(cx - 0.42 * ts, py - 0.45 * ts, cx - 0.42 * ts, py - 1.25 * ts, scale * 1.4, wood);
+                            draw_line(cx + 0.42 * ts, py - 0.45 * ts, cx + 0.42 * ts, py - 0.95 * ts, scale * 1.4, wood);
+                            draw_line(cx - 0.48 * ts, py - 1.2 * ts, cx + 0.2 * ts, py - 1.05 * ts, scale * 1.2, wood);
+                            // brambles either side, a few dark berries in summer
+                            let bramble = Color::new(0.24, 0.38, 0.2, 1.0);
+                            for (i, dx) in [-1.1f32, -0.8, 1.6, 1.9].into_iter().enumerate() {
+                                let bx = px + (0.5 + dx) * ts;
+                                draw_circle(bx, py - 0.25 * ts, 0.28 * ts, bramble);
+                                if world.season() == Season::Summer { draw_circle(bx + 0.08 * ts * i as f32 % 0.2, py - 0.32 * ts, scale * 1.2, Color::new(0.25, 0.1, 0.25, 1.0)); }
+                            }
                         }
                         _ => {
                             let (x, y) = Building::Greenhouse.site();
