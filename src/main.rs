@@ -130,6 +130,10 @@ async fn main() {
     let mut story_marker: Option<Rect> = None;
     let mut wren_in_view = true;
     let mut scene_was_on = false;
+    // the wind: armed by its button, the next tap on the map sends a gust there; the swirl shows where it went
+    let mut gust_armed = false;
+    let mut gust_tap: Option<Vec2> = None;
+    let mut gust_fx: Option<(f32, f32, f64, &'static str)> = None;
     let mut tour = false; // C: the camera tours the land (at night it stays on the sleeping farm, where the life is)
     let tour_pts = tour_points(world.seed, world.layout >= 3);
     let mut camctl = CamCtl::default(); // V or the camera button: follow the farmer, or pan freely over the map
@@ -158,6 +162,8 @@ async fn main() {
         let hud_h = (HUD_H * ui * hud_slide).round();
         let tab = hud_tab(hud_h);
         let cam_btn = cam_button(tab);
+        let gust_btn = gust_button(tab);
+        if !world.story.on { gust_armed = false; }
         let asking = feedback::available() && feedback::consent() == 0;
         // a scene waiting to start begins once Wren is in view; out of view its marker at the edge waits for a tap
         if world.story.waiting.is_some() && wren_in_view { world.story_begin(); }
@@ -180,6 +186,11 @@ async fn main() {
             world.story_begin();
         } else if story_now.is_some() && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter)) {
             world.story_next();
+        } else if tapped && world.story.on && gust_btn.contains(tap) {
+            gust_armed = !gust_armed && world.gusts_left() > 0;
+        } else if tapped && gust_armed && tap.y > hud_h && !tab.contains(tap) && !cam_btn.contains(tap) {
+            gust_tap = Some(tap);
+            gust_armed = false;
         } else if is_mouse_button_pressed(MouseButton::Left) && tab.contains(mouse_position().into()) {
             hud_open = !hud_open;
         } else if is_mouse_button_pressed(MouseButton::Left) && cam_btn.contains(mouse_position().into()) {
@@ -259,6 +270,7 @@ async fn main() {
             let p = pointer_now();
             let start = p.map_or(at, |p| p.pos);
             let can_grab = !asking && !welcome && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start)
+                && !(world.story.on && gust_btn.contains(start)) && !gust_armed
                 && !story_btns.iter().any(|b| b.0.contains(start)) && !story_marker.is_some_and(|r| r.contains(start));
             let was_free = camctl.free;
             let keys = if camctl.free { pan_keys() } else { (0.0, 0.0) };
@@ -274,6 +286,17 @@ async fn main() {
         let cam_x = (cam.0 * ts - view_w / 2.0).clamp(0.0, (MAP_W as f32 * ts - view_w).max(0.0)).round();
         let cam_y = (cam.1 * ts - view_h / 2.0).clamp(0.0, (MAP_H as f32 * ts - view_h).max(0.0)).round();
         let (tx0, ty0) = ((cam_x / ts) as usize, (cam_y / ts) as usize);
+        if let Some(p) = gust_tap.take() {
+            // screen to tiles: the inverse of x * ts - cam_x, y * ts + hud_h - cam_y
+            let (gx, gy) = ((p.x + cam_x) / ts, (p.y - hud_h + cam_y) / ts);
+            let note = match world.gust(gx, gy) {
+                story::wind::Gust::NoneLeft => "No wind left today",
+                story::wind::Gust::Unnoticed => "Too far for Wren to notice",
+                story::wind::Gust::Ignored => "Wren let it go",
+                story::wind::Gust::Followed | story::wind::Gust::Warmed => "",
+            };
+            gust_fx = Some((gx, gy, get_time(), note));
+        }
         let season_ix = world.season() as usize;
         // snow lies as the sim says (it settles in cold snowfall and melts in a thaw): the winter art is laid over the
         // season's art as it settles, fading in or out; a winter without snow shows bare late-autumn ground
@@ -1728,6 +1751,10 @@ async fn main() {
             _ => {}
         }
         if world.story.active.is_some() { draw_story_buttons(&story_btns, story_card, su); }
+        if let Some((gx, gy, t0, note)) = gust_fx {
+            let age = (get_time() - t0) as f32;
+            if age >= 2.0 { gust_fx = None; } else { draw_gust_swirl(gx * ts - cam_x, gy * ts + hud_h - cam_y, age, note, su); }
+        }
         story_marker = None;
         if world.story.waiting.is_some() && !wren_in_view {
             let name = world.story_speaker().and_then(|w| w.name()).unwrap_or("Wren");
@@ -1741,6 +1768,7 @@ async fn main() {
         if hud_slide > 0.0 { draw_hud(&world, speed, paused, active, ui, HUD_H * (1.0 - hud_slide), &icon); }
         draw_hud_tab(tab, hud_open);
         draw_cam_button(cam_btn, camctl.free);
+        if world.story.on { draw_gust_button(gust_btn, world.gusts_left(), gust_armed); }
         // a banner fades in and out over the world at the start of every day
         if banner.0 != world.day() { banner = (world.day(), get_time()); }
         let shown = (get_time() - banner.1) as f32;

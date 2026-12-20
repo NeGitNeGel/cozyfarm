@@ -21,5 +21,6 @@ mod route;
 mod save;
 mod story;
 mod survival;
+mod wind;
 mod ui;
 mod world;

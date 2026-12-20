@@ -5,6 +5,7 @@ use super::*;
 
 mod scenes_atlas;
 mod scenes_y1;
+pub mod wind;
 pub use scenes_atlas::ATLAS_SCENES;
 pub use scenes_y1::SCENES;
 
@@ -183,6 +184,12 @@ pub struct Story {
     pub folk: u32,
     /// Pages of Mira's atlas Wren has drawn or found.
     pub atlas: u32,
+    /// The wind: gusts Wren has followed (her trust in it), and today's gusts used (on `gust_day`).
+    pub trust: u32, pub gust_day: u32, pub gusts_used: u32,
+    /// The day Wren last followed a gust (scenes that day start in her lighter voice) and wrote of the wind.
+    pub wind_day: u32, pub wind_note_day: u32,
+    /// Where the last gust blew (tiles), for the swirl on screen. Not saved.
+    pub last_gust: Option<(f32, f32)>,
     /// Today's plan, said at dawn and written first in the journal.
     pub today: String,
     /// The day's story lines for the journal (not saved: written each night).
@@ -216,7 +223,7 @@ impl Story {
         out.push(1);
         let act = self.active.map_or([0; 3], |(id, i, t, a)| [(id as u32 + 1) | ((a as u32) << 16), i as u32, t.to_bits()]);
         let fields = [self.done[0], self.done[1], self.done[2], self.done[3], act[0], act[1], act[2],
-            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas];
+            self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas, self.trust, self.gust_day, self.gusts_used, self.wind_day];
         out.push(fields.len() as u8);
         for v in fields { out.extend_from_slice(&v.to_le_bytes()); }
     }
@@ -236,7 +243,7 @@ impl Story {
                 5 => if let Some(a) = s.active.as_mut() { a.1 = v as usize },
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
-                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v,
+                11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v, 17 => s.trust = v, 18 => s.gust_day = v, 19 => s.gusts_used = v, 20 => s.wind_day = v,
                 _ => {}
             }
         }
@@ -375,7 +382,8 @@ impl World {
     }
 
     /// Wren's voice for a scene starting now: A when rested and fed, B when tired or hungry.
-    fn voice_a(&self) -> bool { self.agent.energy >= 50.0 && self.agent.food >= 40.0 }
+    /// (A gust Wren followed today makes it more likely: the wind put her in a lighter mood.)
+    fn voice_a(&self) -> bool { self.agent.energy >= 50.0 && self.agent.food >= 40.0 || (self.story.wind_day == self.day() && self.story.trust > 0 && self.agent.energy >= 30.0) }
 
     /// Today's plan, written at dawn: the story's errand if one waits, else the work most likely to fill the day.
     fn plan_today(&mut self) {
