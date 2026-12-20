@@ -70,8 +70,20 @@ fn append(path: &str, line: &str) {
 #[macroquad::main(window_conf)]
 async fn main() {
     let art = art::Art::new(&sheet());
+    // New Game (HUD button, confirmed) ends `play` with Some: the save is wiped and a fresh farm starts
+    let mut fullscreen = cfg!(not(target_arch = "wasm32")); // the web page starts windowed
+    let mut fresh = false;
+    while let Some(fs) = play(&art, fresh, fullscreen).await {
+        (fresh, fullscreen) = (true, fs);
+    }
+}
+
+/// One farm, from load (or a fresh start) until the player quits (None) or confirms New Game (Some(fullscreen)).
+async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool> {
     // Continue from the autosave if there is one, unless the URL / environment asks for a given world.
-    let opts = platform::Options::read();
+    // After New Game the URL no longer counts: a new random farm of the player's own, saved at once.
+    let opts = if fresh { platform::Options { new: true, quiet: true, ..platform::Options::from(|_| None) } } else { platform::Options::read() };
+    if fresh { platform::clear_save(); }
     let saved = if opts.new { None } else { platform::load_save().and_then(|b| World::load(&b)) };
     let first_visit = saved.is_none() && !opts.new;
     if opts.new && opts.seed.is_none() && opts.day.is_none() { platform::clear_save(); } // ?new=1 starts the farm over
@@ -83,7 +95,9 @@ async fn main() {
         if let Some(i) = opts.weather { w.weather = [Weather::Sunny, Weather::Rain, Weather::Storm, Weather::Snow][i as usize]; }
         w
     });
+    if fresh { platform::store_save(&world.save()); }
     let mut saved_day = world.day();
+    let mut confirm_new = false; // the New Game card is up: only its Yes / No (or Y / N) answer it
     let mut show_diary = false;
     let mut welcome = first_visit && !opts.quiet;
     let mut hud_open = true; // the top panel: the arrow tab (or the up/down keys) slides it away and back
@@ -104,7 +118,6 @@ async fn main() {
 ", World::REPORT_HEADER));
     }
     let mut shot_day = 0u32;
-    let mut fullscreen = cfg!(not(target_arch = "wasm32")); // the web page starts windowed
     let mut dog = (HOUSE.0 as f32, HOUSE.1 as f32 + 1.5); // render-only companion, not part of the sim
     let mut cam = (world.agent.x, world.agent.y); // where the camera looks, in tiles; glides after the farmer
     let mut zoom = 0i32; // whole-number steps away from the automatic pixel scale
@@ -150,7 +163,7 @@ async fn main() {
         let pan_mode = camctl.free;
         if !pan_mode && is_key_pressed(KeyCode::Up) { hud_open = false; }
         if !pan_mode && is_key_pressed(KeyCode::Down) { hud_open = true; }
-        if is_key_pressed(KeyCode::Escape) { break; }
+        if is_key_pressed(KeyCode::Escape) && !confirm_new { break; }
         // HUD scale: shrinks on narrow screens (phones, never below half size) and grows on big ones
         // (1080p and up) so the text stays readable; the map keeps at least 60% of the height.
         let max_ui = if screen_height() >= 900.0 { 1.3 } else { 1.0 };
@@ -174,6 +187,11 @@ async fn main() {
         let tapped = is_mouse_button_pressed(MouseButton::Left);
         if asking {
             // the consent card below takes this tap
+        } else if confirm_new {
+            // the New Game card takes every tap: only its two buttons answer, so a stray tap never wipes a farm
+            let [yes, no] = confirm_buttons(screen_width(), screen_height());
+            if is_key_pressed(KeyCode::Y) || (tapped && yes.contains(tap)) { return Some(fullscreen); }
+            if is_key_pressed(KeyCode::N) || is_key_pressed(KeyCode::Escape) || (tapped && no.contains(tap)) { confirm_new = false; }
         } else if welcome && (is_mouse_button_pressed(MouseButton::Left) || get_last_key_pressed().is_some()) {
             welcome = false;
         } else if let Some(&(_, what)) = story_btns.iter().find(|b| tapped && b.0.contains(tap)) {
@@ -204,6 +222,7 @@ async fn main() {
                 Some(5) => show_diary = !show_diary,
                 Some(6) => { fullscreen = !fullscreen; set_fullscreen(fullscreen); }
                 Some(7) => platform::open_url(platform::FEEDBACK_FORM),
+                Some(8) => confirm_new = true,
                 _ => {}
             }
         }
@@ -269,7 +288,7 @@ async fn main() {
             let at: Vec2 = mouse_position().into();
             let p = pointer_now();
             let start = p.map_or(at, |p| p.pos);
-            let can_grab = !asking && !welcome && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start)
+            let can_grab = !asking && !welcome && !confirm_new && start.y > hud_h && !tab.contains(start) && !cam_btn.contains(start)
                 && !(world.story.on && gust_btn.contains(start)) && !gust_armed
                 && !story_btns.iter().any(|b| b.0.contains(start)) && !story_marker.is_some_and(|r| r.contains(start));
             let was_free = camctl.free;
@@ -1792,7 +1811,7 @@ async fn main() {
             story_marker = Some(draw_edge_marker(name, bx, by, hud_h, su, vt as f32));
         }
 
-        let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen, false];
+        let active = [!paused && speed == 1., !paused && speed == 4., !paused && speed == 16., !paused && speed == 64., paused, show_diary, fullscreen, false, confirm_new];
         let icon = |i: usize, x: f32, y: f32, size: f32| {
             draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(art.rects[S_LIFE + sprites_life::ICON + i]), dest_size: Some(vec2(size, size)), ..Default::default() });
         };
@@ -1865,6 +1884,29 @@ async fn main() {
             let tap = is_mouse_button_pressed(MouseButton::Left).then(|| mouse_position().0 < cx);
             if is_key_pressed(KeyCode::Y) || tap == Some(true) { feedback::set_consent(1); }
             if is_key_pressed(KeyCode::N) || tap == Some(false) { feedback::set_consent(2); }
+        } else if confirm_new {
+            draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.75));
+            let size = if screen_width() >= 900. { 28. } else { 16. };
+            let lines = ["Start a new game?", "", "This erases your farm and its save.", "It cannot be undone."];
+            // a solid card, so a story letter or the diary under it never shows through the words
+            let [yes, no] = confirm_buttons(screen_width(), screen_height());
+            let (px, py) = ((yes.x - size).max(0.), screen_height() * 0.35 - size * 2.2);
+            let pw = (no.right() + size).min(screen_width()) - px;
+            draw_rectangle(px, py, pw, yes.bottom() + size - py, Color::from_rgba(40, 30, 35, 245));
+            draw_rectangle_lines(px, py, pw, yes.bottom() + size - py, 2., Color::from_rgba(150, 120, 110, 255));
+            for (i, l) in lines.iter().enumerate() {
+                let s = if i == 0 { size + 8. } else { size };
+                let w = measure_text(l, None, s as u16, 1.0).width;
+                draw_text(l, (screen_width() - w) / 2., screen_height() * 0.35 + i as f32 * size * 1.3, s, if i == 0 { GOLD } else { WHITE });
+            }
+            let bs = (size * 0.8).max(14.);
+            let colors = [Color::from_rgba(170, 60, 50, 255), Color::from_rgba(70, 120, 70, 255)];
+            for ((r, l), c) in [yes, no].into_iter().zip(CONFIRM_LABELS).zip(colors) {
+                draw_rectangle(r.x, r.y, r.w, r.h, c);
+                draw_rectangle_lines(r.x, r.y, r.w, r.h, 2., WHITE);
+                let w = measure_text(l, None, bs as u16, 1.0).width;
+                draw_text(l, r.x + (r.w - w) / 2., r.y + r.h / 2. + bs * 0.35, bs, WHITE);
+            }
         } else if welcome {
             draw_rectangle(0., 0., screen_width(), screen_height(), Color::new(0., 0., 0., 0.7));
             let size = if screen_width() >= 900. { 28. } else { 16. };
@@ -1880,6 +1922,7 @@ async fn main() {
         }
         next_frame().await
     }
+    None
 }
 
 #[cfg(test)]
@@ -1963,7 +2006,31 @@ mod tests {
         }
         assert!(button_rect(BUTTONS.len() - 1).right() < 640.0, "the buttons end before the coin bar");
         assert_eq!(BUTTONS[7], "Feedback");
+        assert_eq!(BUTTONS[8], "New Game");
         assert!(platform::FEEDBACK_FORM.starts_with("https://docs.google.com/forms/") && platform::FEEDBACK_FORM.ends_with("/viewform"));
+    }
+
+    /// New Game asks first: on a phone and on a big screen its Yes and No buttons are thumb-sized, apart, on the
+    /// screen, below the card's text, and wide enough for their labels; a tap in the middle of the card (where a
+    /// stray tap lands) or on the HUD's New Game button spot is neither, so it can never wipe the save by itself.
+    #[test]
+    fn new_game_card_needs_a_deliberate_yes() {
+        for (w, h) in [(360.0, 640.0), (412.0, 915.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            let [yes, no] = confirm_buttons(w, h);
+            let size = if w >= 900. { 28. } else { 16. };
+            for (r, l) in [yes, no].iter().zip(CONFIRM_LABELS) {
+                assert!(sim::drawable(l), "{l}");
+                assert!(r.x >= 0. && r.right() <= w && r.y > h * 0.35 + size * 3.9 && r.bottom() <= h, "{l} off screen at {w}x{h}");
+                assert!(r.h >= 40. && r.w >= 120., "{l} too small at {w}x{h}");
+                // the pixel font advances 6 of its pixels (size * 0.09 each) per letter
+                assert!(l.len() as f32 * (size * 0.8f32).max(14.) * 0.54 + 8. <= r.w, "{l} does not fit at {w}x{h}");
+            }
+            assert!(yes.right() + 16. <= no.x, "yes and no too close at {w}x{h}");
+            assert!(!yes.contains(vec2(w / 2., h / 2.)) && !no.contains(vec2(w / 2., h / 2.)));
+            let ui = (w / HUD_W).clamp(0.5, if h >= 900. { 1.3 } else { 1.0 });
+            let b = button_rect(8);
+            assert!(!yes.contains(vec2((b.x + b.w / 2.) * ui, (b.y + b.h / 2.) * ui)), "a double tap on New Game would say yes");
+        }
     }
 
     /// Free camera: a tap is not a drag, a drag switches to free mode and the map sticks to the pointer, keys pan
