@@ -149,6 +149,8 @@ pub const ATLAS_OPEN: u16 = 0;
 pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chain(ATLAS_SCENES) }
 
 /// Whether this build plays the scene yet: the story up to `STORY_UNTIL`, and the Atlas pages opened so far.
+// ATLAS_OPEN is zero until the first weekly page is written
+#[allow(clippy::absurd_extreme_comparisons)]
 fn scene_open(id: u16) -> bool { id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN) }
 
 /// Sim seconds a ready scene waits for the viewer before it starts by itself.
