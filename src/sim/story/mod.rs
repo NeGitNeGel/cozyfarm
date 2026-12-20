@@ -95,6 +95,10 @@ pub enum Cond {
     BiscuitBond(u8),
     /// Wren has found at least this many of the Whistler's five gears.
     Gears(u32),
+    /// Wren has fished at least this many times (practice).
+    Fished(u32),
+    /// A storm day, or this day of the year or later (a summer without a storm still gets its storm night).
+    StormyOrFromDay(u32),
 }
 
 /// Lasting marks the story leaves (bits of `Story::flags`); append-only like scene ids.
@@ -102,6 +106,7 @@ pub const FLAG_FROST_SENSE: u32 = 1; // Biscuit curls by the stove before a fros
 pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold more closely
 /// Squares of the Community Quilt (bits of `Story::quilt`).
 pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
+pub const QUILT_PIP: u32 = 2; // Pip's kite
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -110,6 +115,8 @@ pub const FLAG_DIG: u32 = 64; // Biscuit digs where something's buried (Fetch an
 pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field guard)
 pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
 pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
+pub const FLAG_FISHPAL: u32 = 1024; // Biscuit wags at the water when something special is close (Fishing friend)
+pub const FLAG_HERD: u32 = 2048; // Biscuit herds the chickens in before a storm (a first taste of Herding)
 /// Rumor-board jobs (bit numbers in `Story::board`).
 pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
 
@@ -414,6 +421,8 @@ impl World {
             Cond::FolkBond(who, n) => self.story.friend(who) >= n,
             Cond::BiscuitBond(n) => self.story.bond >= n,
             Cond::Gears(n) => self.story.gears >= n,
+            Cond::Fished(n) => self.agent.fish_xp >= n as f32,
+            Cond::StormyOrFromDay(d) => self.weather == Weather::Storm || self.day_of_year() >= d,
         }
     }
 
