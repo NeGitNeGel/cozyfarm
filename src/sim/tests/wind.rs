@@ -97,3 +97,23 @@ fn the_wind_keeps_in_the_save_and_classic_farms_have_none() {
     assert_eq!(c.gusts_left(), 0);
     assert_eq!(c.gust(c.agent.x, c.agent.y), Gust::NoneLeft);
 }
+
+/// Gusts never gate the story: with no gust sent, every scene this build has plays (within a year), and Wren's
+/// trust in the wind stays 0. Keep it passing as later parts raise STORY_UNTIL.
+#[test]
+fn the_story_plays_on_with_no_wind_at_all() {
+    use super::super::story::{all_scenes, scene_open};
+    let ids: Vec<u16> = all_scenes().filter(|s| scene_open(s.id)).map(|s| s.id).collect();
+    for seed in [7, 42] {
+        let mut w = World::new(seed);
+        let year = 4 * SEASON_DAYS;
+        while w.day() <= year && !ids.iter().all(|&id| w.story.played(id)) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+        }
+        let missing: Vec<u16> = ids.iter().copied().filter(|&id| !w.story.played(id)).collect();
+        assert!(missing.is_empty(), "seed {seed}: scenes {missing:?} never played without wind");
+        assert_eq!((w.story.trust, w.story.gusts_used), (0, 0), "seed {seed}");
+    }
+}

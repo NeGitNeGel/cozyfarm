@@ -47,6 +47,7 @@ pub enum Place {
 }
 
 /// What must hold for a scene to start. All of a scene's conditions must hold.
+/// None may read the wind (gusts, trust): a story with no gusts must still reach the finale (see wind.rs).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cond {
     /// Another scene has played.
@@ -152,7 +153,7 @@ pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chai
 /// Whether this build plays the scene yet: the story up to `STORY_UNTIL`, and the Atlas pages opened so far.
 // ATLAS_OPEN is zero until the first weekly page is written
 #[allow(clippy::absurd_extreme_comparisons)]
-fn scene_open(id: u16) -> bool { id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN) }
+pub(crate) fn scene_open(id: u16) -> bool { id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN) }
 
 /// Sim seconds a ready scene waits for the viewer before it starts by itself.
 pub const WAIT_SECS: f32 = 4.0;

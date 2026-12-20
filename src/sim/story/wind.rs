@@ -2,6 +2,16 @@
 //! nudges, never orders. Wren may notice a gust and walk over to see, or be too tired or busy and let it go.
 //! A gust never harms, never undoes Wren's work, never locks a scene: it only makes things a little earlier, a
 //! little warmer (Wren's lighter voice), and slowly teaches Wren that the wind is someone.
+//!
+//! Rule for every part: no main scene or story progress depends on a gust. With no gusts at all the story still
+//! reaches the finale. Where the Year 1 script lets a gust trigger something, build its fallback with it:
+//! - 14 Marisol's kite: no gust -> the first windy day of summer.
+//! - 24 fifth gear, sails turn a moment: no gust -> the next windy day.
+//! - 27 sails turn for good: Hollis's brake lever starts them anyway; a gust only adds the flour cloud.
+//! - 35-37 the journal's stage 3 (about 40 followed gusts) and the Frost Book page: only text changes, both
+//!   paths stay in the script; trust never gates a scene, the finale included.
+//! - 42 and the scenes where gusts are locked (the storm, Tobias's silence, Ezra's letter, Agnes's first step)
+//!   need nothing from the viewer.
 
 use super::*;
 

@@ -20,6 +20,10 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   `docs/agents/decisions.md` (log), `.claude/agents/` (researcher, decider, builder, reviewer), skill `weekly-cycle`.
 
 ## Rules
+- Story: gusts (the viewer's wind) never gate a main scene or story progress. A game with no gusts at all must
+  play every scene to the finale (test `the_story_plays_on_with_no_wind_at_all`). A gust may only make a scene a
+  little earlier, change where it starts or its tone, or open a small side detail; every script moment that a
+  gust "triggers" has a no-gust fallback (see `src/sim/story/wind.rs`). No `Cond` reads gust or trust state.
 - Keep the binary small: no new crates unless essential; no image/audio asset files.
 - Every gameplay change needs a headless test (`cargo test --release -q`). The 10-day survival test must stay
   green: the farmer never faints in normal conditions.
