@@ -487,7 +487,8 @@ pub struct World {
     pub seed: u32,
     /// Map layout version: 0 before the planned farmyard (moved on load), 1 the farmyard of `Building::site`,
     /// 2 with the village at the end of the road (laid onto older maps on load), 3 with Windmere's story places
-    /// (Tobias's farm, the Whistler, Stillwater; laid onto story farms on load, never onto Classic ones).
+    /// (Tobias's farm, the Whistler, Stillwater; laid onto story farms on load, never onto Classic ones), 4 with
+    /// Mira's old well (Part 8).
     pub layout: u32,
     /// Bounding box (x0, y0, x1, y1) of every field tile ever tilled; crops only grow inside it.
     field_box: (usize, usize, usize, usize),
@@ -535,7 +536,7 @@ impl World {
             seeds: 3, carrots: 1, harvested: 0, faints: 0, potato_seeds: 0, potatoes: 0, eggs: 0, fish: 0, honey: 0, golden: 0, beds: 0, paved: 0, apples: 0, trees: 0, coins: 0, house_lvl: 0, steel: false, flag: false, vane: false, decor: 0, meals: 0, orders_done: 0, donations: 0, wood: 0, stone: 0, wheat: 0, flour: 0, pumpkin_seeds: 0, pumpkins: 0, crafts: 0, hoe: false, axe: false, farm_xp: 0.0, wood_xp: 0.0, fish_xp: 0.0, memory: Memory::default(), traits: traits_from_seed(seed),
             task: None, moving: false, flip: false, scores: Vec::new(),
         };
-        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 3, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0, story: story::Story { on: true, ..Default::default() }, walk: Vec::new(), walk_to: None, walk_fails: 0 };
+        let mut w = World { map, time: DAY * 0.25, agent, log: VecDeque::new(), weather: Weather::Sunny, withered: 0, chickens: 0, diary: Vec::new(), day_start: (0, 0, 0, 0), act_time: [0.0; NACTS], min_food: 100.0, report: None, new_events: Vec::new(), field_tiles: 0, storm_losses: 0, crow_losses: 0, order: None, today: Vec::new(), year_summary: None, year_start: (0, 0, 0), rng: seed | 1, last_day: 0, seed, field_box: (usize::MAX, usize::MAX, 0, 0), layout: 4, wind: 0.3, soil_water: 0.6, snow: 0.0, ice: 0.0, greenhouse: [Tile::Soil; GH_PLOTS], frost_losses: 0, frost_day: 0, story: story::Story { on: true, ..Default::default() }, walk: Vec::new(), walk_to: None, walk_fails: 0 };
         w.say("Started a new life with 3 seeds and 1 carrot.");
         w
     }
@@ -932,7 +933,9 @@ impl World {
 
     /// From day 10 a crow may peck a crop each night, until the scarecrow stands.
     fn raid_crows(&mut self) {
-        if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow) { return; }
+        // Biscuit on guard (Field guard, story) keeps them off like a scarecrow
+        if self.day() < CROW_DAY || self.season() == Season::Winter || self.has(Building::Scarecrow)
+            || (self.story.on && self.story.flag(story::FLAG_GUARD)) { return; }
         let n = self.crop_count();
         if n == 0 || self.rand().is_multiple_of(2) { return; }
         let pick = self.rand() as usize % n;

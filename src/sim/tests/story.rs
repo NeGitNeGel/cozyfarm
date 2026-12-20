@@ -231,3 +231,50 @@ fn the_north_shore_is_open_dry_ground() {
     }
 }
 
+
+/// Mira's old well is a dry, open spot Wren can walk to, and story saves from before it get it on load.
+#[test]
+fn the_old_well_stands_on_open_ground_and_older_story_saves_get_it() {
+    for seed in [7, 1, 42, 13, 99] {
+        let w = World::new(seed);
+        let (x, y) = terrain::OLD_WELL;
+        assert_eq!(w.tile(x, y), Tile::Wall, "seed {seed}: the well");
+        let stand = w.place_xy(super::super::story::Place::OldWell);
+        assert!(!super::super::route::hard(w.tile(stand.0, stand.1)) && w.tile(stand.0, stand.1) != Tile::Tree, "seed {seed}");
+        assert!(w.find_route(HOUSE, stand).1, "seed {seed}: no way to the old well");
+    }
+    let mut w = World::new(7);
+    let (x, y) = terrain::OLD_WELL;
+    w.layout = 3;
+    w.map[y * MAP_W + x] = Tile::Grass;
+    let l = World::load(&w.save()).expect("loads");
+    assert_eq!((l.layout, l.tile(x, y)), (4, Tile::Wall));
+}
+
+/// The Five Gears: Marisol comes on a windy summer afternoon, the gears turn up one by one (a well, a box of
+/// valentines, Tobias's beans, Hollis's box, Nell's dock) and the sails turn once. No gusts needed.
+#[test]
+fn marisol_comes_in_summer_and_the_five_gears_are_found() {
+    use super::super::story::{Who, FLAG_DIG, FLAG_GAUGE, FLAG_GUARD, FLAG_MILL_OPEN, FLAG_MILL_SPUN};
+    let ids = [14u16, 15, 16, 20, 48, 22, 23];
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 7];
+        while w.day() <= 3 * SEASON_DAYS && !w.story.played(23) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+            for (k, &id) in ids.iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: scenes {ids:?} on days {day_of:?}");
+        for (k, &id) in ids.iter().enumerate() { assert!(day_of[k] > 0, "seed {seed}: scene {id} never played"); }
+        for k in 1..7 { assert!(day_of[k] > day_of[k - 1], "seed {seed}: scene {} came before {}", ids[k], ids[k - 1]); }
+        assert!(day_of[0] > SEASON_DAYS && day_of[0] <= 2 * SEASON_DAYS, "seed {seed}: Marisol comes in summer");
+        assert!(day_of[5] <= 2 * SEASON_DAYS, "seed {seed}: Hollis's box opens in summer");
+        assert_eq!(w.story.gears, 5);
+        for f in [FLAG_GAUGE, FLAG_DIG, FLAG_GUARD, FLAG_MILL_OPEN, FLAG_MILL_SPUN] { assert!(w.story.flag(f), "seed {seed}: flag {f}"); }
+        assert!(w.story.friend(Who::Marisol) >= 2 && w.story.friend(Who::Hollis) >= 4);
+        let l = World::load(&w.save()).expect("loads");
+        assert_eq!((l.story.gears, l.story.flags, l.story.days.clone()), (5, w.story.flags, w.story.days.clone()));
+    }
+}

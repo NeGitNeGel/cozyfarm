@@ -173,7 +173,11 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     icon(crate::sprites_life::ICON_STONE, x, 126., 18.);
     draw_text(a.stone.to_string(), x + 22., 140., 20., col);
     x += 22. + measure_text(a.stone.to_string(), None, 20, 1.0).width + 14.;
-    draw_text(format!("Tools: {}   {}", tools, goal), x, 140., 20., col);
+    // Marisol's wind gauge, once she has come, and the Whistler's gears (story)
+    let gauge = if world.story.on && world.story.flag(story::FLAG_GAUGE) {
+        format!("   Gauge {:.0}%  Gears {}/5", world.wind * 100.0, world.story.gears)
+    } else { String::new() };
+    draw_text(format!("Tools: {}   {}{}", tools, goal, gauge), x, 140., 20., col);
     draw_text(format!("Farming {}/{}  Wood {}/{}  Fishing {}/{}  Chickens: {}  Eggs: {}  Garden: {}/{}  Trees: {}  Apples: {}  Path: {}/{}  Crows: {}",
         level(a.farm_xp), MAX_LEVEL, level(a.wood_xp), MAX_LEVEL, level(a.fish_xp), MAX_LEVEL, world.chickens, a.eggs, a.beds, MAX_BEDS, a.trees, a.apples, a.paved, PATH_LEN, world.crow_losses), 10., 160., 20., GOLD);
     // day clock: a strip that fills through the day, dark during the night hours

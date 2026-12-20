@@ -285,7 +285,7 @@ fn story_farms_from_before_windmere_get_it_on_load_classic_farms_do_not() {
     w.set(TOBIAS, Tile::Tree);
     w.layout = 2;
     let l = World::load(&w.save()).unwrap();
-    assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Wall, 3));
+    assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Wall, 4));
     w.story.on = false;
     let l = World::load(&w.save()).unwrap();
     assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Tree, 2));

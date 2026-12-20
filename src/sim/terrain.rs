@@ -65,6 +65,8 @@ pub const STILLWATER: (usize, usize, usize, usize) = (HOUSE.0 + 4, HOUSE.1 + 19,
 pub const STILL_DOCK: (usize, usize) = (STILLWATER.0 + 6, STILLWATER.1 + 1);
 /// The reeds on Stillwater's north shore, east of the dock: an overturned boat and a rusty washing line.
 pub const NORTH_SHORE: (usize, usize) = (STILLWATER.0 + 10, STILLWATER.1 - 1);
+/// Mira's old well, at the end of her morning walk behind the farm (the first gear is buried by it).
+pub const OLD_WELL: (usize, usize) = (HOUSE.0 - 3, HOUSE.1 - 15);
 /// The row where the broken Two-Penny Bridge once crossed the river to the Thorne side.
 pub const TWO_PENNY_Y: usize = HOUSE.1 + 23;
 /// The Thorne side: across the river south of this row, under fog until the story lifts it.
@@ -81,6 +83,7 @@ fn windmere_clear(x: usize, y: usize) -> bool {
     let near = |(px, py): (usize, usize), r: usize| x.abs_diff(px) <= r && y.abs_diff(py) <= r;
     (x + 1 >= TOBIAS_FIELD.0 && x <= TOBIAS.0 + 4 && y + 3 >= HOUSE.1 && y <= TOBIAS.1 + 3)
         || near((WHISTLER.0 + 1, WHISTLER.1), 3)
+        || near(OLD_WELL, 2)
         || (x + 2 >= STILLWATER.0 && x <= STILLWATER.0 + STILLWATER.2 + 1 && y + 2 >= STILLWATER.1 && y <= STILLWATER.1 + STILLWATER.3 + 1)
 }
 
@@ -92,6 +95,7 @@ fn windmere_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
     // the lane from Wren's gate to Tobias's door
     if y == TOBIAS.1 + 1 && x > TOBIAS.0 && x < HOME.0 { return Some(Tile::Path); }
     if x >= WHISTLER.0 && x < WHISTLER.0 + 2 && (y == WHISTLER.1 || y + 1 == WHISTLER.1) { return Some(Tile::Wall); }
+    if (x, y) == OLD_WELL { return Some(Tile::Wall); }
     // the dock: planks from the shore out over the water
     if x == STILL_DOCK.0 && y + 1 >= STILL_DOCK.1 && y <= STILL_DOCK.1 + 1 { return Some(Tile::Path); }
     if in_stillwater(x, y) { return Some(Tile::Pond); }
