@@ -225,3 +225,23 @@ pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
     draw_rectangle(sx + 0.14 * ts, sy + 0.02 * ts, 0.11 * ts, 0.2 * ts, white);
     draw_rectangle(sx - 0.36 * ts, sy - 0.14 * ts, 0.08 * ts, 0.2 * ts, white);
 }
+
+/// The Community Quilt on its frame beside the Kettle: twelve squares, filled as the story fills them.
+pub(crate) fn draw_quilt(v: &MapView, world: &World) {
+    if !world.story.on || !world.story.played(34) { return; }
+    let (px, py) = world.place_xy(Place::Kettle);
+    let (x, y) = (px as f32 - 1.9, py as f32 + 1.1);
+    if !v.visible(x, y, 3.0) { return; }
+    let ((sx, sy), ts, s) = (v.at(x, y), v.ts, v.scale);
+    let wood = Color::new(0.45, 0.29, 0.17, 1.0);
+    draw_rectangle(sx - s, sy - s, 1.6 * ts + 2.0 * s, 1.2 * ts + 2.0 * s, wood);
+    for dx in [0.1, 1.4] { draw_rectangle(sx + dx * ts, sy + 1.2 * ts, 0.1 * ts, 0.4 * ts, wood); }
+    const CLOTH: [(f32, f32, f32); 8] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4)];
+    for i in 0..12u32 {
+        let (cx, cy) = (sx + (i % 4) as f32 * 0.4 * ts, sy + (i / 4) as f32 * 0.4 * ts);
+        let filled = i < 8 && world.story.quilt & (1 << i) != 0;
+        let c = if filled { let k = CLOTH[i as usize]; Color::new(k.0, k.1, k.2, 1.0) } else { Color::new(0.8, 0.76, 0.66, 1.0) };
+        draw_rectangle(cx, cy, 0.4 * ts - s, 0.4 * ts - s, c);
+        if filled { draw_rectangle(cx + 0.14 * ts, cy + 0.14 * ts, 0.1 * ts, 0.1 * ts, Color::new(1.0, 0.97, 0.88, 1.0)); }
+    }
+}

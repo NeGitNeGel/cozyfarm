@@ -388,3 +388,20 @@ fn wren_crosses_the_water_and_always_rows_back() {
         assert_eq!(l.story.wool, w.story.wool);
     }
 }
+
+#[test]
+fn the_first_snow_and_the_quilt() {
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 2];
+        while w.day() <= 4 * SEASON_DAYS && !w.story.played(34) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+            for (k, id) in [33u16, 34].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: snow and quilt on days {day_of:?}");
+        assert!(day_of[0] > 3 * SEASON_DAYS && day_of[1] > day_of[0], "seed {seed}: {day_of:?}");
+        assert_eq!(w.story.quilt.count_ones(), 8, "seed {seed}: quilt {:b}", w.story.quilt);
+    }
+}

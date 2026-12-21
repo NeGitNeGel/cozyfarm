@@ -2,7 +2,7 @@
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
 use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_BOAT, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
-    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
+    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_BEA, QUILT_EZRA, QUILT_HOLLIS, QUILT_WREN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -707,6 +707,42 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("The village is going to rebuild Two-Penny Bridge. Rosalind isn't ready to sign.",
                   "They're rebuilding the bridge. Rosalind held the pencil a long time.") },
+    // Wind: snow swept from the greenhouse glass; Wren carries Tobias's wood either way.
+    Scene { id: 33, title: "First Snow", when: &[After(32), InSeason(Season::Winter), Daytime, Near(TobiasDoor, 4.0)],
+        effects: &[Warms(3)],
+        lines: &[
+            l(Act, Both, "(The valley wakes up white. Biscuit steps into the snow, freezes, then runs like mad, rolls, and comes back wearing it.)"),
+            l(Act, Both, "(Tobias is not at the fence. Wren knocks.)"),
+            l(Tobias, Both, "Door's open. Don't let the cold in. Don't let the dog in. Fine, let the dog in."),
+            l(Act, Both, "(Tobias sits under blankets by the stove, a hot water bottle on his knees.)"),
+            l(Tobias, Both, "Knees. Every winter they remind me I'm seventy-four. As if I'd forgotten."),
+            l(Wren, A, "I'll bring your wood in. And check your hens."),
+            l(Tobias, A, "I didn't ask."),
+            l(Wren, A, "I know."),
+            l(Tobias, A, "...The brown one pecks. Mind your fingers."),
+            l(Act, B, "(Wren quietly starts going back and forth between the woodshed and the house.)"),
+            l(Tobias, B, "She used to do that too. Just start doing things. Infuriating."),
+            l(Tobias, Both, "Wren. Keep your lamp lit tonight. I like to see it from here."),
+        ],
+        journal: ("First snow. Carried Tobias's wood. He likes to see my lamp.",
+                  "Snow. Tobias's knees are bad. I did his wood.") },
+    // Wind: the fire brightens, or a square slides into Wren's lap; they choose the compass rose either way.
+    Scene { id: 34, title: "The Quilt", when: &[After(33), DaysAfter(33, 1), Evening, Near(Kettle, 8.0)],
+        effects: &[Quilt(QUILT_HOLLIS | QUILT_EZRA | QUILT_BEA | QUILT_WREN), Friend(Bea, 2), Friend(Ezra, 1), Friend(Hollis, 1), Bond(1)],
+        lines: &[
+            l(Act, Both, "(Bea has set a big wooden frame in the middle of the inn. Twelve empty squares.)"),
+            l(Bea, Both, "The Community Quilt. My grandmother started the first one. Every family, one square. Every square, one story."),
+            l(Bea, Both, "The last one burned in the old bakery fire. Nobody had the heart to start again. Well, I've got the heart. And Agnes Thorne's wool, apparently."),
+            l(Act, Both, "(Biscuit stretches out by the hearth and is asleep at once. Pip lays a head on his side. Ezra rests his feet against his back. Nobody asks permission.)"),
+            l(Wren, A, "What goes on my square?"),
+            l(Bea, A, "Whatever you'd want someone to know about you in a hundred years."),
+            l(Act, B, "(Wren looks at the atlas.)"),
+            l(Bea, B, "A map? Oh, that's lovely. Put the dog on it. People will want the dog."),
+            l(Card, Both, "Wren's square: a compass rose with a small paw print. With Hollis's gear, Ezra's envelope and Bea's teapot, eight of twelve squares are filled."),
+            l(Bea, Both, "The other four... we'll know when we know."),
+        ],
+        journal: ("Sewed my square: a compass rose and a paw. Eight of twelve.",
+                  "Quilt night. Put the dog on my square. Eight of twelve.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.

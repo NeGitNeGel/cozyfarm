@@ -117,6 +117,11 @@ pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 pub const QUILT_PIP: u32 = 2; // Pip's kite
 pub const QUILT_ROSALIND: u32 = 4; // Rosalind's ear of wheat
 pub const QUILT_NELL: u32 = 8; // Nell's bottle
+// the winter evening at the Kettle
+pub const QUILT_HOLLIS: u32 = 16; // Hollis's gear
+pub const QUILT_EZRA: u32 = 32; // Ezra's envelope
+pub const QUILT_BEA: u32 = 64; // Bea's teapot
+pub const QUILT_WREN: u32 = 128; // a compass rose with a small paw print
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -182,7 +187,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 32;
+pub const STORY_UNTIL: u16 = 34;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -517,6 +522,8 @@ impl World {
         if self.story.said_day != self.day() && self.daytime() && !matches!(self.agent.task, Some(Task { act: Act::Sleep, .. })) {
             self.story.said_day = self.day();
             self.plan_today();
+            // winter mornings Wren carries Tobias's wood over (only from a comfortable pile)
+            if self.story.played(33) && self.season() == Season::Winter && self.agent.wood > 12 { self.agent.wood -= 1; }
             // Wool for Flour: every Saturday after the crossing, two sacks go over and three fleeces come back
             if self.story.played(ACROSS) && self.day_of_year().is_multiple_of(7) {
                 self.agent.flour -= self.agent.flour.min(2);
