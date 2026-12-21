@@ -465,7 +465,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
         if windmere { let sections = [32, 37, 40].iter().filter(|&&id| world.story.played(id)).count() as u32;
-            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_year_two(&mv, &world, vt as f32); draw_quilt(&mv, &world); }
+            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_year_two(&mv, &world, vt as f32); draw_gust_pup(&mv, &world, vt as f32); draw_quilt(&mv, &world); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass

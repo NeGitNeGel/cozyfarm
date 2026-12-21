@@ -285,6 +285,21 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
             draw_rectangle(px + 0.04 * ts, y - 0.04 * ts, 0.07 * ts, 0.07 * ts, rgb(0.95, 0.94, 0.9));
         }
     }
+    // the old orchard below the farm: split trunks from the Glass Winter, green grafts on some
+    if world.story.flag(sim::story::FLAG_ORCHARD) || world.scene_now() == Some(87) {
+        let grafted = world.story.flag(sim::story::FLAG_ORCHARD);
+        for i in 0..8 {
+            let (x, y) = (sx - 2.6 * ts + (i % 4) as f32 * 1.6 * ts, sy + (4.6 + (i / 4) as f32 * 1.5) * ts);
+            draw_ellipse(x + 0.1 * ts, y + 0.02 * ts, 0.3 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+            draw_rectangle(x, y - 0.5 * ts, 0.2 * ts, 0.5 * ts, rgb(0.36, 0.26, 0.18));
+            draw_line(x + 0.1 * ts, y - 0.45 * ts, x - 0.15 * ts, y - 0.8 * ts, 2.0 * s, rgb(0.36, 0.26, 0.18));
+            if grafted && i % 3 != 2 {
+                draw_line(x + 0.1 * ts, y - 0.45 * ts, x + 0.3 * ts, y - 0.85 * ts, s, rgb(0.45, 0.33, 0.2));
+                draw_circle(x + 0.3 * ts, y - 0.9 * ts, 0.14 * ts, rgb(0.45, 0.75, 0.35));
+                draw_rectangle(x + 0.04 * ts, y - 0.5 * ts, 0.12 * ts, 2.0 * s, rgb(0.93, 0.88, 0.75));
+            }
+        }
+    }
     // the measuring mast: cups turning, a ribbon showing the wind
     if world.story.played(85) || world.scene_now() == Some(85) {
         let (x, y) = (sx + 6.0 * ts, sy + 0.8 * ts);
@@ -299,6 +314,21 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     }
 }
 
+/// Pip's puppy, at Pip's heels.
+pub(crate) fn draw_gust_pup(v: &MapView, world: &World, vt: f32) {
+    if !world.story.on || !world.story.flag(sim::story::FLAG_GUSTPUP) { return; }
+    let Some((x, y)) = world.speaker_xy(sim::story::Who::Pip) else { return };
+    if !v.visible(x, y, 2.0) { return; }
+    let ((sx, sy), ts) = (v.at(x + 0.8 + 0.12 * (vt * 1.7).sin(), y + 0.35), v.ts);
+    let (black, white) = (Color::new(0.12, 0.1, 0.11, 1.0), Color::new(0.95, 0.94, 0.9, 1.0));
+    draw_ellipse(sx, sy + 0.2 * ts, 0.2 * ts, 0.05 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    draw_rectangle(sx - 0.18 * ts, sy, 0.3 * ts, 0.14 * ts, black);
+    for dx in [-0.16, 0.05] { draw_rectangle(sx + dx * ts, sy + 0.12 * ts, 0.05 * ts, 0.08 * ts, black); }
+    draw_rectangle(sx + 0.07 * ts, sy - 0.12 * ts, 0.16 * ts, 0.16 * ts, black);
+    draw_rectangle(sx + 0.12 * ts, sy - 0.03 * ts, 0.11 * ts, 0.06 * ts, white);
+    draw_rectangle(sx - 0.22 * ts, sy - 0.08 * ts, 0.05 * ts, 0.12 * ts, white);
+}
+
 /// The Community Quilt on its frame beside the Kettle: twelve squares, filled as the story fills them.
 pub(crate) fn draw_quilt(v: &MapView, world: &World) {
     if !world.story.on || !world.story.played(34) { return; }
@@ -309,11 +339,11 @@ pub(crate) fn draw_quilt(v: &MapView, world: &World) {
     let wood = Color::new(0.45, 0.29, 0.17, 1.0);
     draw_rectangle(sx - s, sy - s, 1.6 * ts + 2.0 * s, 1.2 * ts + 2.0 * s, wood);
     for dx in [0.1, 1.4] { draw_rectangle(sx + dx * ts, sy + 1.2 * ts, 0.1 * ts, 0.4 * ts, wood); }
-    const CLOTH: [(f32, f32, f32); 9] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4), (0.9, 0.9, 0.86)];
+    const CLOTH: [(f32, f32, f32); 10] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4), (0.9, 0.9, 0.86), (0.3, 0.72, 0.72)];
     for i in 0..12u32 {
         let (cx, cy) = (sx + (i % 4) as f32 * 0.4 * ts, sy + (i / 4) as f32 * 0.4 * ts);
         // the ninth is kept for the Thornes until the bridge: Agnes's sheep
-        let filled = i < 9 && world.story.quilt & (1 << i) != 0 && (i != 8 || world.story.played(42));
+        let filled = i < 10 && world.story.quilt & (1 << i) != 0 && (i != 8 || world.story.played(42));
         let c = if filled { let k = CLOTH[i as usize]; Color::new(k.0, k.1, k.2, 1.0) } else { Color::new(0.8, 0.76, 0.66, 1.0) };
         draw_rectangle(cx, cy, 0.4 * ts - s, 0.4 * ts - s, c);
         if filled { draw_rectangle(cx + 0.14 * ts, cy + 0.14 * ts, 0.1 * ts, 0.1 * ts, Color::new(1.0, 0.97, 0.88, 1.0)); }

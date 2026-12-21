@@ -56,6 +56,8 @@ pub enum Place {
 pub enum Cond {
     /// Another scene has played.
     After(u16),
+    /// This day of the game or later, counting on through the years.
+    FromAbsDay(u32),
     /// Wren is within this many tiles of a place (and walks there by day while the scene waits).
     Near(Place, f32),
     /// The time of day (0 midnight .. 1) is past this, until dawn.
@@ -125,6 +127,9 @@ pub const QUILT_EZRA: u32 = 32; // Ezra's envelope
 pub const QUILT_BEA: u32 = 64; // Bea's teapot
 pub const QUILT_WREN: u32 = 128; // a compass rose with a small paw print
 pub const QUILT_THORNE: u32 = 256; // Nell keeps a square for the Thornes
+pub const FLAG_ORCHARD: u32 = 65536; // Wren has grafted the old orchard across the river
+pub const FLAG_GUSTPUP: u32 = 131072; // Pip's puppy, Gust, goes where Pip goes
+pub const QUILT_MARISOL: u32 = 512; // Marisol's wind rose
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -196,7 +201,7 @@ pub const STORY_UNTIL: u16 = 42;
 
 /// Year 2's scenes (`scenes_y2.rs`), up to the last one this build plays.
 pub const YEAR2_FIRST: u16 = 80;
-pub const YEAR2_UNTIL: u16 = 86;
+pub const YEAR2_UNTIL: u16 = 92;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -223,7 +228,7 @@ pub const WIND_SONG: u16 = 55;
 /// The second half of Across the Water plays on the Thorne bank: Wren is put there for it and rows back after.
 pub const ACROSS: u16 = 53;
 /// Every scene that is played over the river (the boat takes Wren there and back).
-pub fn over_the_river(id: u16) -> bool { matches!(id, ACROSS | 54 | 81..=83 | 86) }
+pub fn over_the_river(id: u16) -> bool { matches!(id, ACROSS | 54 | 81..=83 | 86 | 87 | 90 | 91) }
 
 /// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
 pub const DAY_SLOTS: usize = 16;
@@ -438,6 +443,8 @@ impl World {
         if !self.story.on { return None; }
         if self.scene_now() == Some(WIND_SONG) { return Some(self.beside_wren(2.8, -0.8)); }
         let out = self.story_has(Who::Agnes) || (self.story.played(ACROSS) && self.daytime() && !self.storm_now());
+        // the summer fair brings her to the square
+        if self.scene_now() == Some(92) { return Some(self.beside_wren(-2.0, 0.8)); }
         out.then(|| self.far_bank())
     }
 
@@ -477,6 +484,7 @@ impl World {
             Cond::Doing(act) => self.agent.task.is_some_and(|t| t.act == act),
             Cond::DayOfYear(d) => self.day_of_year() == d,
             Cond::FromDay(d) => self.day_of_year() >= d,
+            Cond::FromAbsDay(d) => self.day() >= d,
             Cond::InSeason(s) => self.season() == s,
             Cond::Clear => self.weather == Weather::Sunny,
             Cond::ColdClearNight(t) => {

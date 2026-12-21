@@ -1,7 +1,7 @@
-//! Year 2, "The Wider Valley": ids from 80, in script order. Spring so far. Each waits for the Wind Song and a
-//! count of days after it, so nothing here can be missed; never change a released id.
+//! Year 2, "The Wider Valley": ids from 80, in script order. Spring and summer so far. Each waits for an earlier
+//! scene and a day, never a season, so nothing here can be missed; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}};
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_GUSTPUP, FLAG_ORCHARD, QUILT_MARISOL};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
 
@@ -92,4 +92,80 @@ pub const SCENES_Y2: &[Scene] = &[
             l(Agnes, Both, "Thursday I bake nothing. If you're passing."),
         ],
         journal: ("It was short and awkward and she's going back Thursday.", "It was short and awkward and she's going back Thursday.") },
+    Scene { id: 87, title: "The Old Orchard", when: &[After(86), FromAbsDay(143), Daytime, Near(TwoPenny, 5.0)],
+        effects: &[Flag(FLAG_ORCHARD), Warms(1)],
+        lines: &[
+            l(Act, Both, "(Rows of split trunks from the Glass Winter. Low on three of them, green.)"),
+            l(Tobias, Both, "Dead. Dead. Dead."),
+            l(Act, Both, "(Biscuit noses at a root.)"),
+            l(Tobias, Both, "...Not that one."),
+            l(Wren, A, "Can we graft from it?"),
+            l(Wren, B, "Tell me the answer isn't years."),
+            l(Tobias, Both, "Three years to an orchard. Some fruit next year, if you're lucky."),
+            l(Tobias, Both, "You'll do the cutting. My hands shake."),
+        ],
+        journal: ("Three years. I wrote it down so I can't pretend it's two.", "Three years. I wrote it down so I can't pretend it's two.") },
+    Scene { id: 88, title: "Ezra's Almanac", when: &[After(80), FromAbsDay(147), Daytime, Near(House, 5.0)],
+        effects: &[Friend(Ezra, 1)],
+        lines: &[
+            l(Act, Both, "(Mira's desk. Her almanac lies open where it stops.)"),
+            l(Ezra, Both, "She got as far as August."),
+            l(Ezra, Both, "There's no September. Somebody should do September."),
+            l(Wren, A, "Somebody who writes letters?"),
+            l(Wren, B, "Don't look at me. I draw."),
+            l(Ezra, Both, "I've never had a thing printed. Not one."),
+            l(Ezra, Both, "Could I borrow your frost notes? And Tobias, if he'll be borrowed."),
+        ],
+        journal: ("Ezra has ink on his nose and hasn't noticed.", "Ezra has ink on his nose and hasn't noticed.") },
+    Scene { id: 89, title: "Islands of Stillwater", when: &[After(87), FromAbsDay(152), Daytime, Near(StillwaterDock, 4.0)],
+        effects: &[Friend(Nell, 1)],
+        lines: &[
+            l(Act, Both, "(Nell rows out to the nearest island. A hut with half a door. Letters carved in the frame: A.B.)"),
+            l(Nell, Both, "He did that with my gutting knife. I got the blame."),
+            l(Nell, Both, "He was nine."),
+            l(Wren, A, "Do you want to go in?"),
+            l(Wren, B, "I'll hold the rope. Take your time."),
+            l(Act, Both, "[ Silence ]"),
+            l(Act, Both, "(A grey pike as long as an oar rolls beside the hull.)"),
+            l(Nell, Both, "Well, look who's still here. Old Whiskers."),
+        ],
+        journal: ("Nell talked about Abe the whole way back.", "Nell talked about Abe the whole way back.") },
+    Scene { id: 90, title: "Marisol's Choice", when: &[After(85), FromAbsDay(157), Daytime, Near(TwoPenny, 5.0)],
+        effects: &[Friend(Marisol, 1)],
+        lines: &[
+            l(Act, Both, "(At the measuring station. Maps of other valleys, weighted with stones.)"),
+            l(Marisol, Both, "This one stopped eight years ago. This one, five."),
+            l(Marisol, Both, "I could go. I should probably go."),
+            l(Marisol, Both, "Do you ever miss the city?"),
+            l(Wren, A, "Sometimes. The noise. Not as much as I'd miss this."),
+            l(Wren, B, "I miss hot water that just happens."),
+            l(Marisol, Both, "Ha. All right. I'll think."),
+        ],
+        journal: ("She asked a real question.", "She asked a real question.") },
+    Scene { id: 91, title: "Pip's Puppy", when: &[After(83), FromAbsDay(160), Daytime, Near(TwoPenny, 5.0)],
+        effects: &[Flag(FLAG_GUSTPUP), Friend(Pip, 1)],
+        lines: &[
+            l(Theo, Both, "I wrote to the office. Asked to work from here."),
+            l(Pip, Both, "And?"),
+            l(Theo, Both, "And they haven't said."),
+            l(Pip, Both, "So the dog?"),
+            l(Theo, Both, "...The dog. Yes."),
+            l(Pip, Both, "His name's Gust."),
+            l(Wren, A, "Good name."),
+            l(Wren, B, "Somebody up there will be pleased."),
+        ],
+        journal: ("Theo hasn't decided about the city. He has decided about the dog.", "Theo hasn't decided about the city. He has decided about the dog.") },
+    Scene { id: 92, title: "Summer Fair, Both Banks", when: &[After(86), After(88), After(90), FromAbsDay(161), Daytime, Near(Kettle, 4.0)],
+        effects: &[Quilt(QUILT_MARISOL), Friend(Rosalind, 1)],
+        lines: &[
+            l(Act, Both, "(Wool and bread on one stall. A painted sign: WOOL FOR FLOUR.)"),
+            l(Rosalind, Both, "Two loaves a fleece."),
+            l(Agnes, Both, "Three."),
+            l(Rosalind, Both, "Two and a bun."),
+            l(Agnes, Both, "What sort of bun?"),
+            l(Bea, Both, "Write it down before they start again."),
+            l(Act, Both, "(Marisol pins a wind rose she stitched onto the quilt.)"),
+            l(Marisol, Both, "If I'm on the quilt I suppose I'm staying a while."),
+        ],
+        journal: ("Ten squares. Two and a bun.", "Ten squares. Two and a bun.") },
 ];
