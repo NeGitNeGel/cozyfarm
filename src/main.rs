@@ -464,7 +464,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // Windmere's places (story farms): Tobias's rows, the broken bridge
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
-        if windmere { draw_windmere_ground(&mv, seed, world.season()); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); }
+        if windmere { draw_windmere_ground(&mv, seed, world.season()); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_quilt(&mv, &world); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
