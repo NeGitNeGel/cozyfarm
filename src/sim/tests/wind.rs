@@ -106,7 +106,7 @@ fn the_story_plays_on_with_no_wind_at_all() {
     let ids: Vec<u16> = all_scenes().filter(|s| scene_open(s.id)).map(|s| s.id).collect();
     for seed in [7, 42] {
         let mut w = World::new(seed);
-        let year = 6 * SEASON_DAYS; // Year 2 spring runs on after the Wind Song
+        let year = 8 * SEASON_DAYS; // through the second year
         while w.day() <= year && !ids.iter().all(|&id| w.story.played(id)) {
             w.step(0.05);
             if w.story.waiting.is_some() { w.story_begin(); }

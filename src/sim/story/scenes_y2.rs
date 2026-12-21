@@ -1,7 +1,7 @@
-//! Year 2, "The Wider Valley": ids from 80, in script order. Spring and summer so far. Each waits for an earlier
+//! Year 2, "The Wider Valley": ids from 80, in script order. Spring to autumn so far. Each waits for an earlier
 //! scene and a day, never a season, so nothing here can be missed; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_GUSTPUP, FLAG_ORCHARD, QUILT_MARISOL};
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_GUSTPUP, FLAG_ORCHARD, QUILT_ABE, QUILT_MARISOL};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
 
@@ -168,4 +168,67 @@ pub const SCENES_Y2: &[Scene] = &[
             l(Marisol, Both, "If I'm on the quilt I suppose I'm staying a while."),
         ],
         journal: ("Ten squares. Two and a bun.", "Ten squares. Two and a bun.") },
+    Scene { id: 93, title: "Echo Woods", when: &[After(87), FromAbsDay(172), Daytime, Near(OldWell, 5.0)],
+        effects: &[],
+        lines: &[
+            l(Act, Both, "(Past the old well the trees close in. Every step comes back twice. Biscuit stops at a flat stone with a notch cut in it.)"),
+            l(Tobias, Both, "They say the Wind Song was sung here first."),
+            l(Wren, A, "Say something. See what comes back."),
+            l(Wren, B, "I'm not singing."),
+            l(Tobias, Both, "Hello."),
+            l(Act, Both, "Hello. Hello."),
+            l(Tobias, Both, "...She used to do that for an hour."),
+            l(Act, Both, "(Biscuit finds a second stone, and a third.)"),
+            l(Wren, A, "Mira's marks. They go on."),
+            l(Wren, B, "There's another. There's always another."),
+        ],
+        journal: ("Stones with her notch in them. Biscuit found all three.", "Stones with her notch in them. Biscuit found all three.") },
+    Scene { id: 94, title: "The Blank Page", when: &[After(93), FromAbsDay(177), FromPhase(0.6), Near(House, 6.0)],
+        effects: &[],
+        lines: &[
+            l(Act, Both, "(The last page of the atlas is empty except for two words.)"),
+            l(Wren, A, "'For you.' Me? It can't have known it'd be me."),
+            l(Wren, B, "All that paper, and two words."),
+            l(Card, Both, "The big oak, past the third stone. Not before you're ready."),
+        ],
+        journal: ("Am I ready? Ask me when it's cold.", "Am I ready? Ask me when it's cold.") },
+    Scene { id: 95, title: "Ezra Goes to the City", when: &[After(88), FromAbsDay(180), Daytime, Near(Kettle, 4.0)],
+        effects: &[Friend(Bea, 1), Friend(Ezra, 1)],
+        lines: &[
+            l(Ezra, Both, "I have never been past the second signpost."),
+            l(Ezra, Both, "What if they laugh?"),
+            l(Wren, A, "Then they're wrong in a city. Off you go."),
+            l(Wren, B, "Then you come home and we laugh at them."),
+            l(Act, Both, "(A week on, Bea is holding a postcard behind the tea tin.)"),
+            l(Bea, Both, "What postcard?"),
+            l(Bea, Both, "...He says the trams are very loud and he thought of me."),
+            l(Bea, Both, "You'll tell nobody till I've finished reading it."),
+        ],
+        journal: ("Bea has read it forty times.", "Bea has read it forty times.") },
+    Scene { id: 96, title: "Lantern Night, Year Two", when: &[After(84), After(92), FromAbsDay(188), Daytime, Near(TwoPenny, 5.0)],
+        effects: &[],
+        lines: &[
+            l(Act, Both, "(The Shared Field's harvest is in heaps on the bridge. Lanterns go up from both banks.)"),
+            l(Hollis, Both, "Take more. Take more than that."),
+            l(Agnes, Both, "I turned up on Tuesdays. I'll take what I turned up for."),
+            l(Act, Both, "(A young woman waits at the end of the bridge with a travelling bag.)"),
+            l(June, Both, "I'm looking for Nell. I'm June."),
+            l(June, Both, "I'm Abe's granddaughter. I've got a letter."),
+        ],
+        journal: ("We were counting pumpkins when she arrived.", "We were counting pumpkins when she arrived.") },
+    Scene { id: 97, title: "Abe's Letter", when: &[After(96), FromAbsDay(189), Daytime, Near(StillwaterDock, 4.0)],
+        effects: &[Quilt(QUILT_ABE), Friend(Nell, 1)],
+        lines: &[
+            l(June, Both, "He died in the spring. He wrote it before that."),
+            l(Act, Both, "(Nell reads. The water is flat.)"),
+            l(Act, Both, "[ Silence ]"),
+            l(Nell, Both, "He says he's sorry about the row."),
+            l(Nell, Both, "He's drawn me where he left his boat. Badly."),
+            l(Act, Both, "[ Silence ]"),
+            l(Nell, Both, "You fish?"),
+            l(June, Both, "Never."),
+            l(Nell, Both, "Five o'clock. Wear something you hate."),
+            l(Act, Both, "(Later June stitches a small boat onto the quilt.)"),
+        ],
+        journal: ("I sat on the dock and said nothing. It seemed to be the job.", "I sat on the dock and said nothing. It seemed to be the job.") },
 ];

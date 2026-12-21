@@ -294,7 +294,8 @@ pub const LOOK_HOLLIS: usize = 9;
 pub const LOOK_NELL: usize = 10;
 pub const LOOK_MARISOL: usize = 11;
 pub const LOOK_AGNES: usize = 12;
-pub const PEOPLE: usize = 13;
+pub const LOOK_JUNE: usize = 13;
+pub const PEOPLE: usize = 14;
 
 const LOOKS: [Look; PEOPLE] = [
     // a villager: brown hair, green dress, cream shawl
@@ -890,6 +891,56 @@ const LOOKS: [Look; PEOPLE] = [
             "...o[[[[[[[[o...",
         ]),
         legs: 0, pants: b'w', boots: b'm', cane: true,
+    },
+    // June, Abe's granddaughter: dark brown hair, a fisher's mustard coat, a blue scarf, a travelling bag
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oennnneo....",
+            "...oennnnnneo...",
+            "...oennnnnneo...",
+            "..oennnnnnnnneo.",
+            "..oenesssseneo..",
+            "..oenssssssseo..",
+            "...onSsrrsSno...",
+            "...oeossssoeo...",
+            "....oBBBBBBo....",
+            "...oBNNBBNNBo...",
+            "..oyyyBByyhyyo..",
+            ".oyyyyByyhyyyyo.",
+            ".oyyyyyyhyyyyyo.",
+            ".oyyyyyhwwwyyyo.",
+            ".osoyyhhwwwhoso.",
+            "..ooyyyhhhhhoo..",
+            "...oyyyyyyyyo...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oennnneo....",
+            "...oennnnnneo...",
+            "...oennnnnneo...",
+            "..oennnnnnnneo..",
+            "..oenennnneneo..",
+            "..oennnnnnnneo..",
+            "...oenenneneo...",
+            "...oennnnnneo...",
+            "....oBBBBBBo....",
+            "...oBBBBBBBBo...",
+        ],
+        back_torso: Some([
+            "..oyyhyyyyyyo...",
+            ".oyyyyhyyyyyyo..",
+            ".oyyyyyhyyyyyyo.",
+            ".oyyyyyyhyyyyyo.",
+            ".osoyyyyyhyyoso.",
+            "..ooyyyyyyyyoo..",
+            "...oyyyyyyyyo...",
+        ]),
+        legs: 0, pants: b'N', boots: b'm', cane: false,
     },
 ];
 

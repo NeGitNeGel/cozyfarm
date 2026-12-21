@@ -465,7 +465,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
         if windmere { let sections = [32, 37, 40].iter().filter(|&&id| world.story.played(id)).count() as u32;
-            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_year_two(&mv, &world, vt as f32); draw_gust_pup(&mv, &world, vt as f32); draw_quilt(&mv, &world); }
+            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_year_two(&mv, &world, vt as f32); draw_gust_pup(&mv, &world, vt as f32); draw_echo_woods(&mv, &world); draw_quilt(&mv, &world); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
@@ -592,7 +592,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let mut folk_looks = Vec::new();
         use sprites_life::*;
         for (who, look) in [(story::Who::Ezra, LOOK_EZRA), (story::Who::Bea, LOOK_BEA), (story::Who::Rosalind, LOOK_ROSALIND), (story::Who::Pip, LOOK_PIP),
-                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Marisol, LOOK_MARISOL), (story::Who::Tobias, LOOK_TOBIAS), (story::Who::Agnes, LOOK_AGNES)] {
+                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Marisol, LOOK_MARISOL), (story::Who::Tobias, LOOK_TOBIAS), (story::Who::Agnes, LOOK_AGNES), (story::Who::June, LOOK_JUNE)] {
             if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
@@ -1340,7 +1340,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         if world.storm_now() { veil = [veil[0] * 0.5 + 0.05, veil[1] * 0.5 + 0.06, veil[2] * 0.5 + 0.12, (veil[3] + 0.22).min(0.75)]; }
         else if world.raining_now() { veil[3] = (veil[3] + 0.06).min(0.7); }
         // Lantern Night and the Long Night are told at night, whatever hour the sim starts it
-        if world.story.on && matches!(world.scene_now(), Some(30 | 40)) { veil = day_curve(0.9); }
+        if world.story.on && matches!(world.scene_now(), Some(30 | 40 | 96)) { veil = day_curve(0.9); }
         let tf = get_time() as f32;
         let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
         let lit = lit_windows(&world, sleeping_inside);
