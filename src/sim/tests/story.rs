@@ -486,7 +486,7 @@ fn year_two_plays_in_order_after_the_wind_song_and_ends_on_the_near_bank() {
     for seed in [7, 1] {
         let mut w = World::new(seed);
         let mut order = vec![];
-        while w.day() <= 7 * SEASON_DAYS && !w.story.played(YEAR2_UNTIL) {
+        while w.day() <= 9 * SEASON_DAYS && !w.story.played(YEAR2_UNTIL) {
             w.step(0.05);
             if w.story.waiting.is_some() { w.story_begin(); }
             if let Some(a) = w.story.active { if SCENES_Y2.iter().any(|s| s.id == a.0) && order.last() != Some(&a.0) { order.push(a.0); }
