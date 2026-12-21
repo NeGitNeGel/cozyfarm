@@ -45,7 +45,7 @@ pub enum Gust {
 
 impl World {
     /// The valley's Breath (0-5): rises with each community repair later in the story.
-    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) + u32::from(self.story.played(25)) }
+    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) + u32::from(self.story.played(25)) + u32::from(self.story.played(30)) }
 
     /// Gusts the wind has left today (1 at Breath 0, one more per level).
     pub fn gusts_left(&self) -> u32 {

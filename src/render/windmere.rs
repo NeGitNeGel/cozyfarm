@@ -3,6 +3,7 @@
 //! greenhouse ruin are depth-sorted objects drawn in main.rs (they need the sprite atlas).
 
 use crate::*;
+use sim::story::Place;
 use sim::terrain::{river_x, STILLWATER, THORNE_Y, TOBIAS, TOBIAS_FIELD, TWO_PENNY_Y, WHISTLER};
 
 /// Where the map is on screen: tile size, pixel scale, camera and the map's top edge.
@@ -154,4 +155,44 @@ pub(crate) fn draw_rumor_board(x: f32, y: f32, scale: f32, notes: usize) {
         (5.0, 11.0, Color::new(0.85, 0.9, 0.97, 1.0)), (10.0, 11.0, Color::new(0.97, 0.85, 0.85, 1.0)), (2.0, 9.0, Color::new(0.88, 0.95, 0.85, 1.0))].iter().take(notes) {
         draw_rectangle(x + nx * scale, y - ny * scale, 4.0 * scale, 3.0 * scale, c);
     }
+}
+
+/// Gordon, Pip's pumpkin: grows by the house all autumn, then sits at the greenhouse after the frost night until the fair.
+pub(crate) fn draw_gordon(v: &MapView, world: &World) {
+    if !world.story.on || world.season() != Season::Autumn || !world.story.played(27) || world.story.played(29) { return; }
+    let saved = world.story.played(28);
+    let (px, py) = world.place_xy(if saved { Place::GreenhouseRuin } else { Place::House });
+    let (x, y) = if saved { (px as f32 + 2.2, py as f32 + 0.9) } else { (px as f32 - 2.4, py as f32 + 1.2) };
+    if !v.visible(x, y, 2.0) { return; }
+    let ((sx, sy), ts) = (v.at(x, y), v.ts);
+    let (rind, shade, stem) = (Color::new(0.93, 0.52, 0.13, 1.0), Color::new(0.72, 0.36, 0.08, 1.0), Color::new(0.3, 0.5, 0.2, 1.0));
+    draw_ellipse(sx, sy + 0.42 * ts, 0.9 * ts, 0.18 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    draw_ellipse(sx, sy, 0.82 * ts, 0.55 * ts, 0.0, shade);
+    for dx in [-0.42, 0.0, 0.42] { draw_ellipse(sx + dx * ts, sy - 0.02 * ts, 0.3 * ts, 0.5 * ts, 0.0, rind); }
+    draw_rectangle(sx - 0.08 * ts, sy - 0.75 * ts, 0.16 * ts, 0.28 * ts, stem);
+}
+
+/// Lantern Night: paper lanterns drifting on Stillwater while the scene plays, and Agnes's one light on the far bank.
+/// Drawn over the light layer so they glow in the dark.
+pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
+    if !world.story.on || world.scene_now() != Some(30) { return; }
+    let (lx, ly, w, h) = (STILLWATER.0 as f32, STILLWATER.1 as f32, STILLWATER.2 as f32, STILLWATER.3 as f32);
+    let lamp = |x: f32, y: f32, k: f32| {
+        let (sx, sy) = v.at(x, y);
+        let flick = 1.0 + 0.08 * (vt * 5.0 + k * 1.7).sin();
+        draw_circle(sx, sy, 0.55 * v.ts * flick, Color::new(1.0, 0.7, 0.3, 0.16));
+        draw_rectangle(sx - 0.14 * v.ts, sy - 0.2 * v.ts, 0.28 * v.ts, 0.32 * v.ts, Color::new(1.0, 0.78, 0.42, 0.95));
+        draw_rectangle(sx - 0.14 * v.ts, sy + 0.12 * v.ts, 0.28 * v.ts, 0.06 * v.ts, Color::new(0.5, 0.3, 0.15, 1.0));
+    };
+    // inside the lake's ellipse, each bobbing and sliding gently east, toward the river
+    for i in 0..11 {
+        let k = i as f32;
+        let a = k * 2.4;
+        let r = 0.12 + 0.07 * (k % 5.0);
+        let x = lx + w * 0.5 + a.cos() * r * w + (vt * 0.08 + k).sin() * 0.3;
+        let y = ly + h * 0.5 + a.sin() * r * h + (vt * 0.6 + k).sin() * 0.06;
+        lamp(x, y, k);
+    }
+    let y = TWO_PENNY_Y as f32 - 2.0;
+    lamp(river_x(TWO_PENNY_Y - 2, seed) + 4.0, y, 20.0);
 }
