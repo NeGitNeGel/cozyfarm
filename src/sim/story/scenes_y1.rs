@@ -2,7 +2,7 @@
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
 use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
-    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_PIP, QUILT_TOBIAS};
+    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -449,6 +449,134 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Gear five was under Nell's dock. The sails turned for a second. Pip says it remembered.",
                   "All five gears in. The mill turned, once. Nobody said anything for a long time.") },
+    // Autumn: Wake the Whistler (Part 10). The repair has three parts (scenes 49-51, second days of 24) and Marisol leaves (52).
+    // Wind: Marisol's gauge needs no gust.
+    Scene { id: 24, title: "Sails and Splinters", when: &[After(23), InSeason(Season::Autumn), Daytime, Near(Whistler, 4.0)],
+        effects: &[Friend(Hollis, 1)],
+        lines: &[
+            l(Act, Both, "(Swallows and a stiff morning breeze. The needle of Marisol's gauge jumps.)"),
+            l(Card, Both, "New task: Wake the Whistler.\nBearings: 10 timber and 5 stone. Hollis measures, Wren cuts.\nSail cloth: Bea's old tablecloths, sewn in the evening.\nThe cap: oil the rusty cap, up a ladder, on a calm day."),
+            l(Act, Both, "(Hollis stands below with the plans in his hands.)"),
+            l(Hollis, Both, "Measure twice. Cut once. Swear quietly."),
+            l(Hollis, Both, "Mira couldn't hold a saw straight to save her life. She'd hold the plans, I'd hold the saw. Best team in the valley."),
+            l(Wren, A, "Then I'll hold the saw."),
+            l(Hollis, A, "Good. I'm getting too old for ladders anyway."),
+            l(Wren, B, "Teach me."),
+            l(Hollis, B, "That's... yes. Alright. Hold it like you mean it."),
+        ],
+        journal: ("Autumn. The five gears are in; now the rest of the mill: bearings, sails, the cap. Hollis will teach me the saw.",
+                  "Autumn. The mill needs bearings, sails and an oiled cap. Hollis says to hold the saw like I mean it.") },
+    // The bearings: the stores of wood and stone (or, late in the season, the village lends a hand).
+    Scene { id: 49, title: "Wake the Whistler: bearings", when: &[After(24), Stocked(10, 5, 66), Daytime, Near(Whistler, 4.0)],
+        effects: &[Spend(10, 5), Friend(Hollis, 1)],
+        lines: &[
+            l(Act, Both, "(Hollis measures the old shaft seats with a string and a stub of pencil. Wren saws the timber to his marks, ten planks and five blocks of stone for the footings.)"),
+            l(Hollis, Both, "Again. Slower. Let the saw do it."),
+            l(Act, Both, "(By evening the bearings sit in their seats. Hollis tries them with his thumb and says nothing, which from Hollis is praise.)"),
+        ],
+        journal: ("Cut the bearings for the mill with Hollis. He didn't say a word, which is the best thing he says.",
+                  "Bearings done. Hollis tried them with his thumb and said nothing. I think that means yes.") },
+    // The sails: Bea's old tablecloths, sewn by lamplight.
+    Scene { id: 50, title: "Wake the Whistler: sails", when: &[After(49), DaysAfter(49, 2), Evening, Near(House, 10.0)],
+        effects: &[Friend(Bea, 1)],
+        lines: &[
+            l(Act, Both, "(Bea arrives with an armful of her old tablecloths and four bolts of linen.)"),
+            l(Bea, Both, "Gingham for the sails. The mill will look like a picnic. Mira would've loved it."),
+            l(Act, Both, "(Wren and Bea sew by lamplight, a long seam at a time. Biscuit sleeps on the cloth.)"),
+        ],
+        journal: ("Sewed the mill's new sails from Bea's tablecloths. Gingham. It will look like a picnic.",
+                  "Sails sewn from Bea's tablecloths, by lamplight. Biscuit slept on them.") },
+    // The cap: up the ladder, on a calm day (not in a breeze).
+    Scene { id: 51, title: "Wake the Whistler: the cap", when: &[After(50), DaysAfter(50, 1), Calm(0.34), Daytime, Near(Whistler, 4.0)],
+        effects: &[Friend(Hollis, 1)],
+        lines: &[
+            l(Act, Both, "(A still morning. Wren climbs the ladder to the top of the mill with the oil can and Hollis steadies the foot.)"),
+            l(Wren, A, "It's moving!"),
+            l(Hollis, A, "Of course it's moving. It's a cap. It turns."),
+            l(Act, B, "(Wren oils the rusty cap, pin by pin, and does not look down.)"),
+            l(Act, Both, "(The gingham sails go up on their arms. The Whistler looks, at last, like a mill that expects visitors.)"),
+        ],
+        journal: ("Oiled the Whistler's cap from the top of the ladder. The new sails are up: gingham, ridiculous, lovely.",
+                  "Up the ladder with the oil can. Hollis held the foot. The mill has sails again.") },
+    // Marisol leaves with the swallows (in the second year she is back).
+    Scene { id: 52, title: "Marisol's Gauge", when: &[After(24), DaysAfter(24, 4), Daytime, Near(Kettle, 6.0)],
+        effects: &[Friend(Marisol, 1)],
+        lines: &[
+            l(Act, Both, "(The swallows have turned south. On the last day Marisol packs her bag and holds out a small brass wind gauge.)"),
+            l(Marisol, Both, "My instruments say you'll be fine. My instruments are liars, but they're liars I trust."),
+            l(Marisol, Both, "I'll be back when the swallows are. Keep my white hole warm."),
+            l(Wren, A, "Promise?"),
+            l(Marisol, A, "I never promise. I forecast. Eighty percent chance."),
+            l(Act, B, "(Wren tears a page from the atlas, draws a kite on it and hands it over.)"),
+            l(Marisol, B, "Oh, that's unfair. Now I have to come back."),
+            l(Biscuit, Both, "[ Biscuit follows the cart to the end of the road. There he stops, barks once, and trots back. ]"),
+            l(Card, Both, "Wren has Marisol's Gauge. The panel now keeps the wind in view."),
+        ],
+        journal: ("Marisol left with the swallows. She gave me her gauge. Eighty percent chance she's back.",
+                  "Marisol's gone south. I drew her a kite. She says she has to come back now.") },
+    // Wind: the first flour needs a windy day, a gust at the sails only lifts more flour into the air and over Biscuit.
+    Scene { id: 25, title: "First Flour", when: &[After(51), Windy(WINDY), WheatOrFromDay(20, 72), Daytime, Near(Whistler, 4.0)],
+        effects: &[Flour(6), Friend(Hollis, 1), Friend(Ezra, 1), Flag(FLAG_MILL_SPUN)],
+        lines: &[
+            l(Act, Both, "(Wren cuts the wheat, binds it, loads the cart, hauls it up the hill. Biscuit runs ahead of the cart as if he were clearing the way.)"),
+            l(Act, Both, "(Hollis lifts the brake lever. The sails begin to turn, and this time they do not stop: slow, heavy, steady. Wood creaks, the stones hum, flour dust drifts in the air.)"),
+            l(Hollis, Both, "Listen to her. Listen. Twelve years and she still knows the song."),
+            l(Act, Both, "(The first sack fills. Biscuit jumps straight onto the sacks, curls up, and comes out white from nose to tail.)"),
+            l(Hollis, Both, "Every single time. Every single time!"),
+            l(Act, Both, "(Hollis freezes, then starts to laugh: quietly at first, then until he has to sit down.)"),
+            l(Card, Both, "The valley's Breath rises to 2. The mill now turns by itself on windy days and grinds the wheat."),
+            l(Act, Both, "(Ezra climbs the hill, out of breath, with a second envelope. On it, one word: Ros.)"),
+            l(Ezra, Both, "This one isn't for you. You're just the legs. Mine aren't what they were."),
+            l(Wren, A, "Does everyone in this village get a letter?"),
+            l(Ezra, A, "Everyone she owed one to. Which, between us, is everyone."),
+            l(Act, B, "(Wren holds the envelope up to the light.)"),
+            l(Ezra, B, "No peeking. I've been not peeking for twelve years. You can manage a walk to the bakery."),
+        ],
+        journal: ("The Whistler turned and stayed turning. Biscuit came out white. Ezra gave me a letter for Rosalind.",
+                  "First flour from the Whistler. Biscuit is white. I'm carrying a letter to the bakery.") },
+    // Wind: the recipe page turns on its own either way; a gust only makes Rosalind decide the same day.
+    Scene { id: 26, title: "The Recipe", when: &[After(25), DaysAfter(25, 1), Daytime, Near(WarmCrust, 4.0)],
+        effects: &[Friend(Rosalind, 2), Friend(Pip, 1), Flag(FLAG_LOAF)],
+        lines: &[
+            l(Act, Both, "(Rosalind opens the envelope. Inside, a letter and a yellowed recipe card, scorched at the edges.)"),
+            l(Card, Both, "Ros,\nYour mother's loaf. She gave me the card the year before she passed, because she said you'd only ever bake it to make her happy, and she wanted you to bake it for yourself.\nI kept it because I was afraid you'd stop needing me. That's the truth, and it's a small, mean truth, and I'm sorry.\nThe mill turns again, or you wouldn't be reading this. Bake it loud.\nM."),
+            l(Rosalind, Both, "She had it. All this time. Mum's recipe. I thought it went in the fire with the old bakery books."),
+            l(Rosalind, Both, "'Afraid I'd stop needing her.' Oh, Mira. You daft, proud, impossible..."),
+            l(Pip, Both, "Is Mum crying? Should I get the goat? The goat helps."),
+            l(Wren, A, "Do you want me to go?"),
+            l(Rosalind, A, "No. Stay. I need someone to tell me if I get it wrong. You've got Mira's nose for these things."),
+            l(Wren, B, "First flour. From the Whistler."),
+            l(Rosalind, B, "Then it's the right flour for it. She'd have liked that. She'd have been insufferable about it."),
+            l(Act, Both, "(In the evening Wren and Rosalind knead the dough together: two parts flour, one of milk, one of honey. The first loaf is torn in half; Pip eats his half without asking anyone.)"),
+            l(Card, Both, "New recipe: the Millbrook Loaf."),
+            l(Rosalind, Both, "Sunday. Bread Day. Tell everyone. Tell Bea, which is the same thing."),
+        ],
+        journal: ("Rosalind's mother's recipe was in Mira's letter. We baked it with the first flour. Bread Day on Sunday.",
+                  "Baked Rosalind's mother's loaf with her. Pip ate half before anyone could stop him.") },
+    // Wind: the smell of bread can be carried to Tobias's house; if it doesn't reach him Wren takes him a slice. "Tastes like before" either way.
+    Scene { id: 27, title: "Bread Day", when: &[After(26), Sunday, Daytime, Near(Kettle, 8.0)],
+        effects: &[Quilt(QUILT_ROSALIND), Friend(Rosalind, 1), Friend(Bea, 1), Friend(Pip, 1), Warms(2)],
+        lines: &[
+            l(Act, Both, "(A long table on the square, loaves in rows. The bakery door is open and the whole street smells of warm bread. Bea tells everyone 'I told you so'; nobody knows what she told them.)"),
+            l(Act, Both, "(Tobias stands at the edge of the square. In twelve years he hasn't come to a single village day.)"),
+            l(Bea, Both, "Is that Tobias Fernsby? In public? On purpose?"),
+            l(Act, Both, "(Rosalind cuts the first slice, comes round the table and holds it out to him. The square goes quiet.)"),
+            l(Act, Both, "[ Silence ]"),
+            l(Act, Both, "(Tobias bites. He chews for a long time.)"),
+            l(Tobias, Both, "Tastes like before."),
+            l(Rosalind, Both, "Is that good or bad?"),
+            l(Tobias, Both, "Yes."),
+            l(Act, Both, "(Bea starts to cry and then denies it. Slowly the village sits down at the table.)"),
+            l(Act, A, "(Wren sits next to Tobias.)"),
+            l(Tobias, A, "Don't make a thing of it."),
+            l(Wren, A, "I'm just eating bread."),
+            l(Tobias, A, "Good. Keep doing that."),
+            l(Act, B, "(Wren hands out bread with Pip.)"),
+            l(Pip, B, "Free bread! Free bread! Also marbles, if anyone's selling."),
+            l(Card, Both, "A new square for the Community Quilt: Rosalind's ear of wheat."),
+        ],
+        journal: ("Bread Day. Tobias came to the square and said it tastes like before. Rosalind's wheat is on the quilt.",
+                  "Bread Day. Tobias ate a slice. Nobody made a thing of it, mostly.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.

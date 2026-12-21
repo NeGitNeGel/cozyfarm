@@ -14,6 +14,8 @@
 //!   need nothing from the viewer.
 //! - 17 the bottle reaches the far shore sooner, 18 the atlas page turns to Thorne Side, 19 the hearth for Bea's song
 //!   and 21 Kite Day's doubled gusts: each is flavour on a scene that plays the same without it.
+//! - 24 Marisol's gauge needs no gust; 25 First Flour waits for a windy day (the gust only adds the flour cloud);
+//!   26 the recipe page turns the same day or the next; 27 the loaf's smell reaches Tobias, or Wren takes him a slice.
 
 use super::*;
 
@@ -43,7 +45,7 @@ pub enum Gust {
 
 impl World {
     /// The valley's Breath (0-5): rises with each community repair later in the story.
-    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) }
+    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) + u32::from(self.story.played(25)) }
 
     /// Gusts the wind has left today (1 at Breath 0, one more per level).
     pub fn gusts_left(&self) -> u32 {
