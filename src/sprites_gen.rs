@@ -253,6 +253,36 @@ pub fn tree(kind: usize, variant: u32) -> Vec<String> {
     }
 }
 
+/// The same tree in winter: trunk and branches, a few last leaves (the season atlases turn them to snow when it
+/// settles). Pines keep their needles.
+pub fn bare_tree(kind: usize, variant: u32) -> Vec<String> {
+    if kind == 1 { return tree(kind, variant); }
+    let s = variant * 31 + kind as u32 * 7 + 5;
+    let (height, fork) = if kind == 3 { (16usize, 15) } else { (28, 18) };
+    let (bark, dark) = if kind == 2 { (b'Z', b'm') } else { (b't', b'm') };
+    let mut g = Grid::new(TILE, height, b'.');
+    for y in fork..height as i32 - 1 {
+        let (x0, x1) = if kind == 3 { (7, 9) } else if y >= 25 { (5, 11) } else if kind == 2 { (7, 9) } else { (6, 10) };
+        for x in x0..x1 { g.set(x, y, if x == x0 || x == x1 - 1 { dark } else { bark }); }
+    }
+    let limbs: &[(i32, i32)] = if kind == 3 { &[(3, 9), (6, 7), (11, 8), (13, 11)] } else { &[(2, 11), (4, 5), (8, 2), (12, 6), (13, 13)] };
+    for (i, &(tx, ty)) in limbs.iter().enumerate() {
+        let tx = tx + (h(i as u32, 3, s) % 3) as i32 - 1;
+        let steps = (tx - 8).abs().max(fork - ty);
+        for k in 0..=steps {
+            let t = k as f32 / steps as f32;
+            let (x, y) = ((8.0 + (tx - 8) as f32 * t).round() as i32, (fork as f32 + (ty - fork) as f32 * t).round() as i32);
+            g.set(x, y, dark);
+            // a twig halfway, and a last leaf or two at the tip
+            if k == steps / 2 { let side = if tx < 8 { 1 } else { -1 }; g.set(x + side, y - 1, dark); g.set(x + side, y - 2, dark); }
+        }
+        g.set(tx, ty - 1, b'M');
+        if h(i as u32, 4, s).is_multiple_of(2) { g.set(tx + 1, ty, b'F'); }
+    }
+    g.outline(b'o');
+    g.rows()
+}
+
 fn fill_canopy(g: &mut Grid, blobs: &[(f32, f32, f32)], s: u32, cx: f32, cy: f32, r: f32) {
     for y in 0..g.h as i32 {
         for x in 0..g.w as i32 {

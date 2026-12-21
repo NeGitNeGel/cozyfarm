@@ -322,6 +322,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // season's art as it settles, fading in or out; a winter without snow shows bare late-autumn ground
         let snow = world.snow;
         let bare = if world.season() == Season::Winter { 2 } else { season_ix };
+        let winter_trees = world.season() == Season::Winter;
         let (base_ix, over) = if snow >= 0.999 { (3, 0.0) } else { (bare, snow) };
         let atlas = &art.atlas[base_ix];
         let rects = &art.rects;
@@ -517,9 +518,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 if !below(1) { continue; }
                 let th = sim::terrain::tile_hash(x, y, seed);
                 let (idx, flip, left) = match t {
-                    Tile::Tree => (S_TREES + sim::terrain::tree_kind(x, y, seed) as usize * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS, (th >> 5).is_multiple_of(2), x as f32),
+                    Tile::Tree => (if winter_trees { S_BARE } else { S_TREES } + sim::terrain::tree_kind(x, y, seed) as usize * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS, (th >> 5).is_multiple_of(2), x as f32),
                     Tile::Rock => (S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, (th >> 6).is_multiple_of(2), x as f32),
-                    Tile::Apple { ripe } => (if ripe { S_APPLE_RIPE } else { S_APPLE }, false, x as f32),
+                    Tile::Apple { ripe } => (if ripe { S_APPLE_RIPE } else if winter_trees { S_BARE_SMALL } else { S_APPLE }, false, x as f32),
                     _ => match sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).and_then(|b| bld_pic(*b)) {
                         Some(pic) => (S_BLD + pic, false, x as f32),
                         None => continue,
@@ -697,7 +698,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             let flip = (th >> 5).is_multiple_of(2);
                             // a flipped picture leans the other way, so flip the lean too: the wind blows east
                             let lean = if flip { -gust(x, y) } else { gust(x, y) };
-                            let idx = swayed(S_TREES + slot, slot, lean);
+                            // bare branches stand still in winter
+                            let idx = if winter_trees { S_BARE + slot } else { swayed(S_TREES + slot, slot, lean) };
                             draw(idx, px, py + ts - rects[idx].h * scale, flip);
                         }
                         Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
@@ -720,6 +722,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         Tile::Barn => { bld(sprites_bld::BARN, px); }
                         Tile::Scarecrow => draw(S_SCARECROW, px, py, false),
                         Tile::Sapling => draw(S_SAPLING, px, py, false),
+                        Tile::Apple { ripe: false } if winter_trees => draw(S_BARE_SMALL, px, py, false),
                         Tile::Apple { ripe } => draw(swayed(if ripe { S_APPLE_RIPE } else { S_APPLE }, SWAY_APPLE + usize::from(ripe), gust(x, y)), px, py, false),
                         Tile::Market => { bld(sprites_bld::MARKET, px); }
                         Tile::Well => { bld(sprites_bld::WELL, px); }
@@ -1956,7 +1959,8 @@ mod tests {
     fn atlas_indices_match_the_sheet() {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
-        assert_eq!(sheet.len(), S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len(), "the sway frames must be the last sprites");
+        assert_eq!(S_BARE, S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len());
+        assert_eq!(sheet.len(), S_BARE + sprites_gen::TREE_KINDS * sprites_gen::TREE_VARIANTS, "the bare trees must be the last sprites");
         for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }

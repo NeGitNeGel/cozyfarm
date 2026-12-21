@@ -66,6 +66,10 @@ pub(crate) const S_LIFE: usize = S_BLD + sprites_bld::COUNT;
 /// tree and the ripe apple tree (the scarecrow stands still).
 pub(crate) const S_SWAY: usize = S_LIFE + sprites_life::COUNT;
 pub(crate) const SWAY_APPLE: usize = TREE_KINDS * TREE_VARIANTS;
+/// Bare winter trees, after the sway frames (two more swaying pictures: the apple tree and the ripe one).
+pub(crate) const S_BARE: usize = S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len();
+/// The bare bush stands in for an orchard tree in winter.
+pub(crate) const S_BARE_SMALL: usize = S_BARE + 3 * TREE_VARIANTS;
 
 /// The picture to draw for `still` leaning `lean` px in the wind (0 = the still picture), sway slot `slot`.
 pub(crate) fn swayed(still: usize, slot: usize, lean: i32) -> usize {

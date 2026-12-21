@@ -203,7 +203,8 @@ pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
 pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
     if !world.story.on || !world.story.flag(sim::story::FLAG_BOAT) { return; }
     let (ts, s) = (v.ts, v.scale);
-    let away = world.scene_now().is_some_and(sim::story::over_the_river);
+    // Year 1 they row over; from Year 2 they walk the bridge, and the boat stays on the north shore
+    let away = world.scene_now().is_some_and(|s| s < sim::story::YEAR2_FIRST && sim::story::over_the_river(s));
     let (_, fy) = world.far_bank();
     let by = if away { fy } else { sim::terrain::NORTH_SHORE.1 as f32 };
     let bx = if away { river_x(by as usize, seed) + 1.6 } else { sim::terrain::NORTH_SHORE.0 as f32 + 2.2 };
@@ -331,6 +332,14 @@ pub(crate) fn draw_echo_woods(v: &MapView, world: &World) {
     draw_ellipse(x, y + 0.6 * ts, 1.5 * ts, 0.3 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
     draw_rectangle(x - 0.45 * ts, y - 0.9 * ts, 0.9 * ts, 1.5 * ts, bark);
     for dx in [-0.8, 0.5] { draw_line(x, y + 0.2 * ts, x + dx * ts, y + 0.65 * ts, 3.0 * s, bark); }
+    if world.season() == sim::Season::Winter {
+        for (dx, dy) in [(-1.7, -1.5), (-1.0, -2.3), (0.0, -2.8), (1.0, -2.4), (1.8, -1.4)] {
+            draw_line(x, y - 0.7 * ts, x + dx * ts, y + dy * ts, 3.0 * s, bark);
+            draw_line(x + 0.55 * dx * ts, y + (0.55 * dy - 0.3) * ts, x + 0.6 * dx * ts, y + (dy - 0.2) * ts, 1.5 * s, bark);
+            if world.snow > 0.2 { draw_circle(x + dx * ts, y + dy * ts, 0.16 * ts, Color::new(0.93, 0.95, 0.95, 1.0)); }
+        }
+        return;
+    }
     let (dark, mid, light) = (Color::new(0.17, 0.37, 0.18, 1.0), Color::new(0.27, 0.52, 0.22, 1.0), Color::new(0.44, 0.68, 0.3, 1.0));
     for (dx, dy, r) in [(-1.1, -1.3, 0.85), (1.1, -1.3, 0.85), (0.0, -2.1, 1.1), (0.0, -1.3, 1.0)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, dark); }
     for (dx, dy, r) in [(-0.9, -1.45, 0.62), (0.9, -1.45, 0.62), (-0.1, -2.25, 0.85)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, mid); }
