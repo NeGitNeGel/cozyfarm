@@ -293,7 +293,8 @@ pub const LOOK_PIP: usize = 8;
 pub const LOOK_HOLLIS: usize = 9;
 pub const LOOK_NELL: usize = 10;
 pub const LOOK_MARISOL: usize = 11;
-pub const PEOPLE: usize = 12;
+pub const LOOK_AGNES: usize = 12;
+pub const PEOPLE: usize = 13;
 
 const LOOKS: [Look; PEOPLE] = [
     // a villager: brown hair, green dress, cream shawl
@@ -839,6 +840,56 @@ const LOOKS: [Look; PEOPLE] = [
             "...oCCCCCCCCo...",
         ]),
         legs: 0, pants: b'w', boots: b'm', cane: false,
+    },
+    // Agnes Thorne: iron-grey braids, a slate wool cloak she spun herself, a shepherd's crook
+    Look {
+        front: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oXxxxxXo....",
+            "...oXxxxxxxXo...",
+            "...oXXXXXXXXo...",
+            "..oXxXxxXxxXxXo.",
+            "..oXxessssexXo..",
+            "..oXxsssssssXo..",
+            "...oxSsrrsSxo...",
+            "...oXossssoXo...",
+            "....o]]]]]]o....",
+            "...o]WW]]WW]o...",
+            "..o[[[]][[][[o..",
+            ".o[[[[][[][[[[o.",
+            ".o[[[[[[][[[[[o.",
+            ".o[[[[[]XXX[[[o.",
+            ".oso[[]]XXX]oso.",
+            "..oo[[[]]]]]oo..",
+            "...o[[[[[[[[o...",
+        ],
+        back: [
+            "................",
+            "................",
+            ".....oooooo.....",
+            "....oXxxxxXo....",
+            "...oXxxxxxxXo...",
+            "...oXXXXXXXXo...",
+            "..oXxxxxxxxxXo..",
+            "..oXxXxxxxXxXo..",
+            "..oXxxxxxxxxXo..",
+            "...oXxXxxXxXo...",
+            "...oXxxxxxxXo...",
+            "....o]]]]]]o....",
+            "...o]]]]]]]]o...",
+        ],
+        back_torso: Some([
+            "..o[[][[[[[[o...",
+            ".o[[[[][[[[[[o..",
+            ".o[[[[[][[[[[[o.",
+            ".o[[[[[[][[[[[o.",
+            ".oso[[[[[][[oso.",
+            "..oo[[[[[[[[oo..",
+            "...o[[[[[[[[o...",
+        ]),
+        legs: 0, pants: b'w', boots: b'm', cane: true,
     },
 ];
 

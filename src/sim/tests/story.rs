@@ -362,3 +362,29 @@ fn gordon_the_fair_and_lantern_night_close_the_autumn() {
         assert!(w.story.quilt & QUILT_NELL != 0, "seed {seed}");
     }
 }
+
+#[test]
+fn wren_crosses_the_water_and_always_rows_back() {
+    use super::super::story::{ACROSS, FLAG_BOAT};
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 3];
+        while w.day() <= 4 * SEASON_DAYS && !w.story.played(32) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() {
+                let across = w.scene_now() == Some(ACROSS);
+                w.story_skip();
+                if across { assert!(w.walkable(w.agent.x, w.agent.y) && w.agent.x < w.far_bank().0 - 3.0, "seed {seed}: left across the river"); }
+            }
+            for (k, id) in [31u16, ACROSS, 32].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: crossing on days {day_of:?}");
+        assert!(day_of[0] > 0 && day_of[1] >= day_of[0] && day_of[2] > day_of[1], "seed {seed}: {day_of:?}");
+        assert!(w.story.flag(FLAG_BOAT), "seed {seed}");
+        for _ in 0..(14.0 * DAY / 0.05) as u32 { w.step(0.05); if w.story.active.is_some() { w.story_skip(); } }
+        assert!(w.story.wool >= 3, "seed {seed}: the weekly trade brings wool ({})", w.story.wool);
+        let l = World::load(&w.save()).expect("loads");
+        assert_eq!(l.story.wool, w.story.wool);
+    }
+}

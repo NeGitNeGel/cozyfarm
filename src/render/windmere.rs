@@ -196,3 +196,32 @@ pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
     let y = TWO_PENNY_Y as f32 - 2.0;
     lamp(river_x(TWO_PENNY_Y - 2, seed) + 4.0, y, 20.0);
 }
+
+/// Across the water: Pepper beside Agnes, and Abe's boat tied up on whichever bank Wren is on.
+pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
+    if !world.story.on || !world.story.flag(sim::story::FLAG_BOAT) { return; }
+    let (ts, s) = (v.ts, v.scale);
+    let away = world.scene_now() == Some(sim::story::ACROSS);
+    let (_, fy) = world.far_bank();
+    let by = if away { fy } else { sim::terrain::NORTH_SHORE.1 as f32 };
+    let bx = if away { river_x(by as usize, seed) + 1.6 } else { sim::terrain::NORTH_SHORE.0 as f32 + 2.2 };
+    if v.visible(bx, by, 3.0) {
+        let (sx, sy) = v.at(bx, by);
+        let (hull, rim) = (Color::new(0.45, 0.29, 0.17, 1.0), Color::new(0.66, 0.47, 0.28, 1.0));
+        draw_ellipse(sx, sy, 0.95 * ts, 0.36 * ts, 0.0, hull);
+        draw_ellipse(sx, sy - 0.06 * ts, 0.8 * ts, 0.24 * ts, 0.0, rim);
+        draw_ellipse(sx, sy - 0.05 * ts, 0.66 * ts, 0.16 * ts, 0.0, hull);
+        draw_rectangle(sx - 0.5 * ts, sy - 0.5 * ts, s, 0.6 * ts, rim); // an oar
+    }
+    let Some((ax, ay)) = world.agnes_xy() else { return };
+    if !v.visible(ax, ay, 3.0) { return; }
+    let (sx, sy) = v.at(ax + 1.1, ay + 0.2);
+    let (black, white) = (Color::new(0.12, 0.1, 0.11, 1.0), Color::new(0.95, 0.94, 0.9, 1.0));
+    draw_ellipse(sx, sy + 0.34 * ts, 0.34 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    draw_rectangle(sx - 0.3 * ts, sy, 0.55 * ts, 0.24 * ts, black);
+    for dx in [-0.26, -0.12, 0.08, 0.17] { draw_rectangle(sx + dx * ts, sy + 0.22 * ts, 0.07 * ts, 0.13 * ts, black); }
+    draw_rectangle(sx + 0.16 * ts, sy - 0.2 * ts, 0.24 * ts, 0.24 * ts, black);
+    draw_rectangle(sx + 0.24 * ts, sy - 0.06 * ts, 0.18 * ts, 0.1 * ts, white);
+    draw_rectangle(sx + 0.14 * ts, sy + 0.02 * ts, 0.11 * ts, 0.2 * ts, white);
+    draw_rectangle(sx - 0.36 * ts, sy - 0.14 * ts, 0.08 * ts, 0.2 * ts, white);
+}

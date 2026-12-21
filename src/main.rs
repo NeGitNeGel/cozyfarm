@@ -464,7 +464,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // Windmere's places (story farms): Tobias's rows, the broken bridge
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
-        if windmere { draw_windmere_ground(&mv, seed, world.season()); draw_gordon(&mv, &world); }
+        if windmere { draw_windmere_ground(&mv, seed, world.season()); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
@@ -591,7 +591,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let mut folk_looks = Vec::new();
         use sprites_life::*;
         for (who, look) in [(story::Who::Ezra, LOOK_EZRA), (story::Who::Bea, LOOK_BEA), (story::Who::Rosalind, LOOK_ROSALIND), (story::Who::Pip, LOOK_PIP),
-                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Marisol, LOOK_MARISOL), (story::Who::Tobias, LOOK_TOBIAS)] {
+                            (story::Who::Hollis, LOOK_HOLLIS), (story::Who::Nell, LOOK_NELL), (story::Who::Marisol, LOOK_MARISOL), (story::Who::Tobias, LOOK_TOBIAS), (story::Who::Agnes, LOOK_AGNES)] {
             if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();

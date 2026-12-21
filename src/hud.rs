@@ -190,7 +190,7 @@ pub fn draw_hud_panel(world: &World, speed: f32, paused: bool, lw: f32, icon: &d
     x += 22. + measure_text(a.stone.to_string(), None, 20, 1.0).width + 14.;
     // Marisol's wind gauge, once she has come, and the Whistler's gears (story)
     let gauge = if world.story.on && world.story.flag(story::FLAG_GAUGE) {
-        format!("   Gauge {:.0}%  Gears {}/5", world.wind * 100.0, world.story.gears)
+        format!("   Gauge {:.0}%  Gears {}/5{}", world.wind * 100.0, world.story.gears, if world.story.wool > 0 { format!("  Wool {}", world.story.wool) } else { String::new() })
     } else { String::new() };
     draw_text(format!("Tools: {}   {}{}", tools, goal, gauge), x, 140., 20., col);
     draw_text(format!("Farming {}/{}  Wood {}/{}  Fishing {}/{}  Chickens: {}  Eggs: {}  Garden: {}/{}  Trees: {}  Apples: {}  Path: {}/{}  Crows: {}",
