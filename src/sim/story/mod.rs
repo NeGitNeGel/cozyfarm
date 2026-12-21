@@ -14,7 +14,7 @@ pub use scenes_y2::SCENES_Y2;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol, Theo, Agnes }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol, Theo, Agnes, June }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
@@ -23,7 +23,7 @@ impl Who {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
             Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
             Who::Pip => Some("Pip"), Who::Rosalind => Some("Rosalind, the baker"), Who::Hollis => Some("Hollis"),
-            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Theo => Some("Theo, Pip's dad"), Who::Agnes => Some("Agnes Thorne"), Who::Card | Who::Act => None,
+            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Theo => Some("Theo, Pip's dad"), Who::Agnes => Some("Agnes Thorne"), Who::June => Some("June"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -130,6 +130,7 @@ pub const QUILT_THORNE: u32 = 256; // Nell keeps a square for the Thornes
 pub const FLAG_ORCHARD: u32 = 65536; // Wren has grafted the old orchard across the river
 pub const FLAG_GUSTPUP: u32 = 131072; // Pip's puppy, Gust, goes where Pip goes
 pub const QUILT_MARISOL: u32 = 512; // Marisol's wind rose
+pub const QUILT_ABE: u32 = 1024; // Abe's boat, stitched by June
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -201,7 +202,7 @@ pub const STORY_UNTIL: u16 = 42;
 
 /// Year 2's scenes (`scenes_y2.rs`), up to the last one this build plays.
 pub const YEAR2_FIRST: u16 = 80;
-pub const YEAR2_UNTIL: u16 = 92;
+pub const YEAR2_UNTIL: u16 = 97;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -444,7 +445,7 @@ impl World {
         if self.scene_now() == Some(WIND_SONG) { return Some(self.beside_wren(2.8, -0.8)); }
         let out = self.story_has(Who::Agnes) || (self.story.played(ACROSS) && self.daytime() && !self.storm_now());
         // the summer fair brings her to the square
-        if self.scene_now() == Some(92) { return Some(self.beside_wren(-2.0, 0.8)); }
+        if matches!(self.scene_now(), Some(92 | 96)) { return Some(self.beside_wren(-2.0, 0.8)); }
         out.then(|| self.far_bank())
     }
 
@@ -455,6 +456,15 @@ impl World {
         if !self.daytime() || self.storm_now() || !self.story.played(4) { return None; }
         let f = terrain::TOBIAS_FIELD;
         Some((f.0 as f32 + f.2 as f32 * 0.5, (f.1 + f.3) as f32 + 0.6))
+    }
+
+    /// June, Abe's granddaughter: beside Wren when she has lines, then at Nell's dock by day.
+    pub fn june_xy(&self) -> Option<(f32, f32)> {
+        if !self.story.on { return None; }
+        if self.story_has(Who::June) { return Some(self.beside_wren(1.8, 0.3)); }
+        if !self.story.played(97) || !self.daytime() || self.storm_now() { return None; }
+        let (x, y) = self.place_xy(Place::StillwaterDock);
+        Some((x as f32 - 1.4, y as f32 + 1.4))
     }
 
     /// Biscuit has decided Wren is his (after the first rain) and goes where she goes.
@@ -646,6 +656,7 @@ impl World {
             Who::Tobias => self.tobias_xy(),
             Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell | Who::Marisol => self.folk_xy(who),
             Who::Agnes => self.agnes_xy(),
+            Who::June => self.june_xy(),
             Who::Pell | Who::Theo | Who::Card | Who::Act => None,
         }
     }

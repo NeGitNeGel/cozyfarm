@@ -177,7 +177,7 @@ pub(crate) fn draw_gordon(v: &MapView, world: &World) {
 /// Lantern Night: paper lanterns drifting on Stillwater while the scene plays, and Agnes's one light on the far bank.
 /// Drawn over the light layer so they glow in the dark.
 pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
-    if !world.story.on || world.scene_now() != Some(30) { return; }
+    if !world.story.on || !matches!(world.scene_now(), Some(30 | 96)) { return; }
     let (lx, ly, w, h) = (STILLWATER.0 as f32, STILLWATER.1 as f32, STILLWATER.2 as f32, STILLWATER.3 as f32);
     let lamp = |x: f32, y: f32, k: f32| {
         let (sx, sy) = v.at(x, y);
@@ -314,6 +314,32 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     }
 }
 
+/// The great oak past the old well, and Mira's notched stones leading to it (from the Echo Woods on).
+pub(crate) fn draw_echo_woods(v: &MapView, world: &World) {
+    if !world.story.on || !(world.story.played(93) || world.scene_now() == Some(93)) { return; }
+    let (wx, wy) = world.place_xy(Place::OldWell);
+    let (ts, s) = (v.ts, v.scale);
+    let (ox, oy) = (wx as f32 - 4.0, wy as f32 + 3.5);
+    if !v.visible(ox, oy, 6.0) { return; }
+    for (dx, dy) in [(3.4, -2.2), (2.4, -1.2), (1.4, -0.3)] {
+        let (x, y) = v.at(ox + dx, oy + dy);
+        draw_ellipse(x, y, 0.28 * ts, 0.18 * ts, 0.0, Color::new(0.62, 0.62, 0.64, 1.0));
+        draw_rectangle(x - 0.04 * ts, y - 0.16 * ts, 0.08 * ts, 0.14 * ts, Color::new(0.3, 0.3, 0.34, 1.0));
+    }
+    let (x, y) = v.at(ox, oy);
+    let bark = Color::new(0.38, 0.25, 0.15, 1.0);
+    draw_ellipse(x, y + 0.6 * ts, 1.5 * ts, 0.3 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    draw_rectangle(x - 0.45 * ts, y - 0.9 * ts, 0.9 * ts, 1.5 * ts, bark);
+    for dx in [-0.8, 0.5] { draw_line(x, y + 0.2 * ts, x + dx * ts, y + 0.65 * ts, 3.0 * s, bark); }
+    let (dark, mid, light) = (Color::new(0.17, 0.37, 0.18, 1.0), Color::new(0.27, 0.52, 0.22, 1.0), Color::new(0.44, 0.68, 0.3, 1.0));
+    for (dx, dy, r) in [(-1.1, -1.3, 0.85), (1.1, -1.3, 0.85), (0.0, -2.1, 1.1), (0.0, -1.3, 1.0)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, dark); }
+    for (dx, dy, r) in [(-0.9, -1.45, 0.62), (0.9, -1.45, 0.62), (-0.1, -2.25, 0.85)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, mid); }
+    for (dx, dy, r) in [(-1.0, -1.65, 0.25), (-0.35, -2.55, 0.35), (0.75, -1.7, 0.22)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, light); }
+    if world.snow > 0.2 {
+        for (dx, dy, r) in [(-1.1, -1.9, 0.45), (1.1, -1.9, 0.45), (0.0, -2.75, 0.65)] { draw_ellipse(x + dx * ts, y + dy * ts, r * ts, r * 0.55 * ts, 0.0, Color::new(0.93, 0.95, 0.95, 1.0)); }
+    }
+}
+
 /// Pip's puppy, at Pip's heels.
 pub(crate) fn draw_gust_pup(v: &MapView, world: &World, vt: f32) {
     if !world.story.on || !world.story.flag(sim::story::FLAG_GUSTPUP) { return; }
@@ -339,11 +365,11 @@ pub(crate) fn draw_quilt(v: &MapView, world: &World) {
     let wood = Color::new(0.45, 0.29, 0.17, 1.0);
     draw_rectangle(sx - s, sy - s, 1.6 * ts + 2.0 * s, 1.2 * ts + 2.0 * s, wood);
     for dx in [0.1, 1.4] { draw_rectangle(sx + dx * ts, sy + 1.2 * ts, 0.1 * ts, 0.4 * ts, wood); }
-    const CLOTH: [(f32, f32, f32); 10] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4), (0.9, 0.9, 0.86), (0.3, 0.72, 0.72)];
+    const CLOTH: [(f32, f32, f32); 11] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4), (0.9, 0.9, 0.86), (0.3, 0.72, 0.72), (0.3, 0.42, 0.62)];
     for i in 0..12u32 {
         let (cx, cy) = (sx + (i % 4) as f32 * 0.4 * ts, sy + (i / 4) as f32 * 0.4 * ts);
         // the ninth is kept for the Thornes until the bridge: Agnes's sheep
-        let filled = i < 10 && world.story.quilt & (1 << i) != 0 && (i != 8 || world.story.played(42));
+        let filled = i < 11 && world.story.quilt & (1 << i) != 0 && (i != 8 || world.story.played(42));
         let c = if filled { let k = CLOTH[i as usize]; Color::new(k.0, k.1, k.2, 1.0) } else { Color::new(0.8, 0.76, 0.66, 1.0) };
         draw_rectangle(cx, cy, 0.4 * ts - s, 0.4 * ts - s, c);
         if filled { draw_rectangle(cx + 0.14 * ts, cy + 0.14 * ts, 0.1 * ts, 0.1 * ts, Color::new(1.0, 0.97, 0.88, 1.0)); }
