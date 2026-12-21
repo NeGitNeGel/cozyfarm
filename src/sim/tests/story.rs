@@ -481,19 +481,21 @@ fn the_bridge_stands_and_the_wind_comes_home() {
 }
 
 #[test]
-fn year_two_spring_plays_after_the_wind_song_and_ends_on_the_near_bank() {
+fn year_two_plays_in_order_after_the_wind_song_and_ends_on_the_near_bank() {
     use super::super::story::{SCENES_Y2, WIND_SONG, YEAR2_UNTIL};
     for seed in [7, 1] {
         let mut w = World::new(seed);
         let mut order = vec![];
-        while w.day() <= 6 * SEASON_DAYS && !w.story.played(YEAR2_UNTIL) {
+        while w.day() <= 7 * SEASON_DAYS && !w.story.played(YEAR2_UNTIL) {
             w.step(0.05);
             if w.story.waiting.is_some() { w.story_begin(); }
-            if let Some(a) = w.story.active { if SCENES_Y2.iter().any(|s| s.id == a.0) && order.last() != Some(&a.0) { order.push(a.0); } w.story_skip(); }
+            if let Some(a) = w.story.active { if SCENES_Y2.iter().any(|s| s.id == a.0) && order.last() != Some(&a.0) { order.push(a.0); }
+                let over = super::super::story::over_the_river(a.0);
+                w.story_skip();
+                if over { assert!(w.agent.x < super::super::terrain::river_x(w.agent.y as usize, seed), "seed {seed}: scene {} left Wren over the river", a.0); }
+            }
         }
         assert_eq!(order, SCENES_Y2.iter().map(|s| s.id).collect::<Vec<_>>(), "seed {seed}");
         assert!(w.story.played(WIND_SONG));
-        let (x, _) = (w.agent.x, w.agent.y);
-        assert!(x < super::super::terrain::river_x(w.agent.y as usize, seed), "seed {seed}: left over the river");
     }
 }
