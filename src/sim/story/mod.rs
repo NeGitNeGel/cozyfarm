@@ -12,7 +12,7 @@ pub use scenes_y1::SCENES;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol, Theo }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol, Theo, Agnes }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
@@ -21,7 +21,7 @@ impl Who {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
             Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
             Who::Pip => Some("Pip"), Who::Rosalind => Some("Rosalind, the baker"), Who::Hollis => Some("Hollis"),
-            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Theo => Some("Theo, Pip's dad"), Who::Card | Who::Act => None,
+            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Theo => Some("Theo, Pip's dad"), Who::Agnes => Some("Agnes Thorne"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -124,6 +124,7 @@ pub const FLAG_GAUGE: u32 = 32; // Marisol's wind gauge shows on the panel
 pub const FLAG_DIG: u32 = 64; // Biscuit digs where something's buried (Fetch and dig)
 pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field guard)
 pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
+pub const FLAG_BOAT: u32 = 8192; // Abe's boat floats again
 pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
 pub const FLAG_FISHPAL: u32 = 1024; // Biscuit wags at the water when something special is close (Fishing friend)
 pub const FLAG_LOAF: u32 = 4096; // Rosalind's mother's recipe, baked again: the Millbrook Loaf
@@ -181,7 +182,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 30;
+pub const STORY_UNTIL: u16 = 32;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -201,7 +202,10 @@ pub(crate) fn scene_open(id: u16) -> bool {
 
 /// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
 /// number), and opens with it.
-pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24)];
+pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24), (53, 31)];
+
+/// The second half of Across the Water plays on the Thorne bank: Wren is put there for it and rows back after.
+pub const ACROSS: u16 = 53;
 
 /// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
 pub const DAY_SLOTS: usize = 16;
@@ -238,6 +242,8 @@ pub struct Story {
     pub atlas: u32,
     /// The Whistler's gears found (of five).
     pub gears: u32,
+    /// Fleeces traded from Agnes (Wool for Flour, weekly).
+    pub wool: u32,
     /// The day each of the last few scenes played (id, day), newest last, for `Cond::DaysAfter`.
     pub days: Vec<(u16, u32)>,
     /// The wind: gusts Wren has followed (her trust in it), and today's gusts used (on `gust_day`).
@@ -282,7 +288,7 @@ impl Story {
             self.bond as u32, self.fed, self.fed_day, self.feeding as u32, self.tobias as u32, self.flags, self.quilt, self.board, self.folk, self.atlas, self.trust, self.gust_day, self.gusts_used, self.wind_day, self.gears];
         // then DAY_SLOTS scene days (id << 16 | day, 0 when empty)
         let days = (0..DAY_SLOTS).map(|i| self.days.get(i).map_or(0, |&(id, d)| (id as u32) << 16 | d.min(0xffff)));
-        let all: Vec<u32> = fields.into_iter().chain(days).collect();
+        let all: Vec<u32> = fields.into_iter().chain(days).chain([self.wool]).collect(); // 38: wool
         out.push(all.len() as u8);
         for v in all { out.extend_from_slice(&v.to_le_bytes()); }
     }
@@ -303,6 +309,7 @@ impl Story {
                 6 => if let Some(a) = s.active.as_mut() { a.2 = f32::from_bits(v) },
                 7 => s.bond = v as u8, 8 => s.fed = v, 9 => s.fed_day = v, 10 => s.feeding = v != 0,
                 11 => s.tobias = v as u8, 12 => s.flags = v, 13 => s.quilt = v, 14 => s.board = v, 15 => s.folk = v, 16 => s.atlas = v, 17 => s.trust = v, 18 => s.gust_day = v, 19 => s.gusts_used = v, 20 => s.wind_day = v, 21 => s.gears = v,
+                38 => s.wool = v,
                 22..=37 if v != 0 => s.days.push(((v >> 16) as u16, v & 0xffff)),
                 _ => {}
             }
@@ -355,6 +362,8 @@ impl World {
         };
         // Marisol leaves with the swallows (scene 52) and is back in spring, in the second year
         if who == Who::Marisol && self.story.played(52) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
+        // the others stay on the near bank while Wren is over the river
+        if self.scene_now() == Some(ACROSS) { return None; }
         let meeting = self.scene_now() == Some(first) && self.story_has(who);
         // Seed Swap: Bea and Pip run the tables on the square
         if self.scene_now() == Some(10) && self.story_has(who) && matches!(who, Who::Bea | Who::Pip) {
@@ -388,6 +397,19 @@ impl World {
         Some((x as f32 + dx, y as f32 + dy))
     }
 
+    /// The Thorne bank, just short of the fog, where Agnes waits.
+    pub fn far_bank(&self) -> (f32, f32) {
+        let y = terrain::THORNE_Y - 4;
+        (terrain::river_x(y, self.seed) + 5.0, y as f32)
+    }
+
+    /// Where Agnes Thorne is: on her own bank by day once Wren has crossed.
+    pub fn agnes_xy(&self) -> Option<(f32, f32)> {
+        if !self.story.on { return None; }
+        let out = self.story_has(Who::Agnes) || (self.story.played(ACROSS) && self.daytime() && !self.storm_now());
+        out.then(|| self.far_bank())
+    }
+
     /// Where Tobias is: beside Wren for a scene of his, else in his field by day; indoors at night (None).
     pub fn tobias_xy(&self) -> Option<(f32, f32)> {
         if !self.story.on { return None; }
@@ -402,6 +424,8 @@ impl World {
 
     /// Biscuit's spot: on the bench until he decides Wren is his (he follows her up to the Whistler for scene 7).
     pub fn biscuit_xy(&self) -> (f32, f32) {
+        // he will not get in the boat: he waits on the north shore
+        if self.scene_now() == Some(ACROSS) { let (x, y) = terrain::NORTH_SHORE; return (x as f32 + 1.4, y as f32 + 0.6); }
         // up the hill after Wren (scene 7), and out ahead of her to the north shore (scene 13)
         if self.scene_now() == Some(7) { return self.beside_wren(-1.4, 0.3); }
         if self.scene_now() == Some(13) { let (x, y) = terrain::NORTH_SHORE; return (x as f32 + 1.4, y as f32 + 0.6); }
@@ -493,6 +517,11 @@ impl World {
         if self.story.said_day != self.day() && self.daytime() && !matches!(self.agent.task, Some(Task { act: Act::Sleep, .. })) {
             self.story.said_day = self.day();
             self.plan_today();
+            // Wool for Flour: every Saturday after the crossing, two sacks go over and three fleeces come back
+            if self.story.played(ACROSS) && self.day_of_year().is_multiple_of(7) {
+                self.agent.flour -= self.agent.flour.min(2);
+                self.story.wool += 3;
+            }
         }
         if self.story.active.is_some() { self.story_tick(dt); return; }
         if let Some((id, t)) = self.story.waiting {
@@ -535,6 +564,7 @@ impl World {
         let Some((id, _)) = self.story.waiting.take() else { return };
         let Some(s) = scene(id) else { return };
         let a = self.voice_a();
+        if id == ACROSS { let (x, y) = self.far_bank(); (self.agent.x, self.agent.y) = (x - 1.6, y); }
         match next_line(s, 0, a) {
             Some(j) => self.story.active = Some((s.id, j, line_secs(&s.lines[j]), a)),
             None => self.finish_scene(s, a),
@@ -569,12 +599,15 @@ impl World {
             Who::Biscuit => Some(self.biscuit_xy()),
             Who::Tobias => self.tobias_xy(),
             Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell | Who::Marisol => self.folk_xy(who),
+            Who::Agnes => self.agnes_xy(),
             Who::Pell | Who::Theo | Who::Card | Who::Act => None,
         }
     }
 
     fn finish_scene(&mut self, s: &Scene, a: bool) {
         self.story.active = None;
+        // row home: never leave Wren on the far bank, where no road leads back
+        if s.id == ACROSS { let (x, y) = self.place_xy(Place::NorthShore); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
         self.story.mark(s.id);
         self.story.days.push((s.id, self.day()));
         if self.story.days.len() > DAY_SLOTS { self.story.days.remove(0); }

@@ -1,7 +1,7 @@
 //! Year 1, "While the wind comes back": scenes in script order. Text is the script's English dialogue in plain
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_BOAT, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
     FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
@@ -647,6 +647,66 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Lantern Night. Theo came home. Someone on the far shore raised a lantern back, and Ezra gave me a letter for Agnes.",
                   "There was one light across the water. Everyone waved. I have a letter to take over there.") },
+    Scene { id: 31, title: "Across the Water", when: &[After(30), DaysAfter(30, 1), Daytime, Near(NorthShore, 4.0)],
+        effects: &[Spend(6, 0), Flag(FLAG_BOAT), Friend(Nell, 1)],
+        lines: &[
+            l(Act, Both, "(Nell walks Wren to the north shore, where the old boat lies keel up.)"),
+            l(Nell, Both, "That's Abe's boat. If you can make it float, you can borrow it. If you sink it, I'll know, and I'll be very quiet about it for a long time."),
+            l(Act, Both, "(Wren patches the seams with new planks and pitch. The boat floats.)"),
+            l(Act, Both, "(Biscuit plants all four feet on the boards, whines and backs away.)"),
+            l(Nell, Both, "He never liked deep water. Mira used to carry him. I'm not carrying him. Go on, I'll hold the silly thing."),
+        ],
+        journal: ("Mended Abe's boat. Tomorrow's side of the river is today's.", "Fixed the old boat. Biscuit says no.") },
+    // Wind: a push can carry the boat over; at Agnes's door a gust lifts Pepper's ears.
+    Scene { id: 53, title: "Across the Water", when: &[After(31)],
+        effects: &[Friend(Bea, 1)],
+        lines: &[
+            l(Act, Both, "(Wren rows, with the letter and a sack of flour. The fog thickens in midstream, then thins. Meadows, stone walls, scattered sheep.)"),
+            l(Act, Both, "(Agnes Thorne waits on the bank as though she knew. Beside her a black and white dog, very like Biscuit: Pepper.)"),
+            l(Act, Both, "[ Pepper sniffs Wren's boots, bag and sleeves at great length. Then wags wildly. ]"),
+            l(Agnes, Both, "Pepper likes you. Pepper likes nobody."),
+            l(Act, Both, "(Wren holds out the letter. Agnes knows the envelope. She reads it, folds it, and puts it in her inside pocket.)"),
+            l(Act, Both, "[ Silence ]"),
+            l(Agnes, Both, "Your village had two days' warning. My sheep had none."),
+            l(Agnes, Both, "Nobody crossed. Not one of them. And then the ice took the bridge, and that was that. Very convenient."),
+            l(Wren, A, "I'm sorry."),
+            l(Agnes, A, "You weren't here. Don't apologize for weather you didn't see."),
+            l(Act, B, "(Wren sets the sack of flour down.)"),
+            l(Wren, B, "From the mill. It turns again."),
+            l(Act, B, "(Agnes looks at the sack for a long time.)"),
+            l(Agnes, B, "Flour from that mill."),
+            l(Agnes, Both, "...I've got wool. More than I can sell. Your lot will need it, come winter. Tell them it's not a gift. It's a trade."),
+            l(Card, Both, "Wool for Flour: every Saturday, flour goes across and wool comes back."),
+            l(Act, Both, "(Rowing home, Wren is not yet at the jetty when Biscuit can bear it no longer. He leaps in, paddles out and climbs, soaking, into Wren's lap.)"),
+            l(Nell, Both, "Oh, now he likes water. Typical."),
+        ],
+        journal: ("Crossed to Agnes Thorne. She read the letter and kept it. We trade wool for flour now.",
+                  "Took flour over the river. Agnes sent wool back. Biscuit swam.") },
+    // Wind: the sheep bells can carry across to the Kettle, and Rosalind stands a while at the window.
+    Scene { id: 32, title: "Timber for a Bridge", when: &[After(53), DaysAfter(53, 2), Evening, Near(Kettle, 8.0)],
+        effects: &[Friend(Hollis, 1), Friend(Rosalind, 1), Friend(Bea, 1), Warms(1)],
+        lines: &[
+            l(Act, Both, "(The Kettle is full. Wren asks Bea for the floor and opens the atlas on the table. Where Two-Penny Bridge stood there is still a question mark.)"),
+            l(Wren, A, "We should rebuild the bridge."),
+            l(Wren, B, "The wool's coming over by boat every week. A bridge would be easier."),
+            l(Act, Both, "(The room goes quiet. Then everyone talks at once.)"),
+            l(Hollis, Both, "I'll do the joints. Nobody else touches the joints."),
+            l(Tobias, Both, "I'll supervise."),
+            l(Hollis, Both, "You'll supervise from a chair, Tobias."),
+            l(Tobias, Both, "Best place to supervise from."),
+            l(Bea, Both, "I'll feed everyone. And I'll make a sign-up sheet. And a second sign-up sheet for people who don't sign the first one."),
+            l(Act, Both, "(A list goes up on the rumor board: Two-Penny Bridge Volunteers. Names go on one by one. Rosalind takes the pencil, looks a long while, and puts it back.)"),
+            l(Act, Both, "(When the inn has emptied, Rosalind comes over.)"),
+            l(Rosalind, Both, "Agnes and I were... we were like you and that dog. Thick as anything. Then that winter came."),
+            l(Rosalind, Both, "I said something to her I can't take back. Not with a bridge, not with bread."),
+            l(Wren, A, "You could try."),
+            l(Rosalind, A, "Not yet. Let me be a coward a little longer. It's warm in here."),
+            l(Act, B, "(Wren puts a piece of wool in Rosalind's hand.)"),
+            l(Rosalind, B, "Her wool. Of course it's her wool. It's still the softest in the valley. Annoying."),
+            l(Card, Both, "Autumn. The bread came back, and so did the questions."),
+        ],
+        journal: ("The village is going to rebuild Two-Penny Bridge. Rosalind isn't ready to sign.",
+                  "They're rebuilding the bridge. Rosalind held the pencil a long time.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.
