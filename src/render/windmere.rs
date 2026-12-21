@@ -228,6 +228,77 @@ pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
     draw_rectangle(sx - 0.36 * ts, sy - 0.14 * ts, 0.08 * ts, 0.2 * ts, white);
 }
 
+/// Year 2 across the river: Agnes's farmstead (half its shed roof gone), her sheep, Pepper's basket of pups, and
+/// Marisol's measuring mast above the meadow; and on the near side the flowers the wind sowed.
+pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
+    if !world.story.on || !world.story.played(sim::story::WIND_SONG) { return; }
+    let (ts, s) = (v.ts, v.scale);
+    let rgb = |r: f32, g: f32, b: f32| Color::new(r, g, b, 1.0);
+    let wild = world.season() == sim::Season::Spring && (world.story.played(80) || world.scene_now() == Some(80));
+    if wild {
+        let (hx, hy) = world.place_xy(Place::House);
+        for i in 0..40u32 {
+            let (x, y) = (hx as f32 - 7.0 + (i % 14) as f32 * 1.05 + (i % 3) as f32 * 0.2, hy as f32 + 5.0 + (i / 14) as f32 * 0.6 + (i % 5) as f32 * 0.1);
+            if !v.visible(x, y, 1.0) { continue; }
+            let (sx, sy) = v.at(x, y);
+            let c = [rgb(0.95, 0.9, 0.5), rgb(0.85, 0.55, 0.8), rgb(0.97, 0.97, 0.95), rgb(0.55, 0.65, 0.95)][(i % 4) as usize];
+            draw_rectangle(sx, sy, s, 3.0 * s, rgb(0.25, 0.5, 0.25));
+            draw_rectangle(sx - s, sy - s, 3.0 * s, s * 2.0, c);
+        }
+    }
+    if !(world.story.played(81) || world.scene_now() == Some(81)) { return; }
+    let (fx, fy) = world.far_bank();
+    let (cx, cy) = (fx + 3.0, fy - 2.0);
+    if !v.visible(cx, cy, 8.0) { return; }
+    // the cottage and the shed with half a roof
+    let (sx, sy) = v.at(cx, cy);
+    draw_rectangle(sx, sy, 2.4 * ts, 1.4 * ts, rgb(0.62, 0.6, 0.58));
+    draw_triangle(vec2(sx - 0.2 * ts, sy), vec2(sx + 2.6 * ts, sy), vec2(sx + 1.2 * ts, sy - 1.0 * ts), rgb(0.3, 0.34, 0.42));
+    draw_rectangle(sx + 0.95 * ts, sy + 0.6 * ts, 0.5 * ts, 0.8 * ts, rgb(0.34, 0.22, 0.14));
+    draw_rectangle(sx + 0.25 * ts, sy + 0.45 * ts, 0.4 * ts, 0.35 * ts, rgb(0.95, 0.82, 0.45));
+    let bx = sx + 3.2 * ts;
+    draw_rectangle(bx, sy + 0.4 * ts, 1.8 * ts, 1.0 * ts, rgb(0.45, 0.3, 0.19));
+    draw_triangle(vec2(bx - 0.1 * ts, sy + 0.4 * ts), vec2(bx + 0.9 * ts, sy - 0.3 * ts), vec2(bx + 0.9 * ts, sy + 0.4 * ts), rgb(0.55, 0.42, 0.24));
+    for k in 0..3 { draw_line(bx + (1.05 + k as f32 * 0.3) * ts, sy + 0.4 * ts, bx + (0.9 + k as f32 * 0.2) * ts, sy - 0.25 * ts, s, rgb(0.34, 0.22, 0.14)); }
+    // a leaning fence
+    for i in 0..9 {
+        let x = sx + i as f32 * 0.6 * ts - 0.3 * ts;
+        draw_line(x, sy + 3.3 * ts, x + if i % 3 == 0 { 0.14 * ts } else { 0.0 }, sy + 2.8 * ts, 2.0 * s, rgb(0.5, 0.36, 0.22));
+    }
+    draw_line(sx - 0.3 * ts, sy + 3.0 * ts, sx + 4.5 * ts, sy + 3.0 * ts, s, rgb(0.5, 0.36, 0.22));
+    // sheep, grazing slowly to and fro
+    for (i, (dx, dy)) in [(0.2, 2.2), (1.8, 2.4), (3.7, 2.0)].into_iter().enumerate() {
+        let x = sx + (dx + 0.25 * (vt * 0.2 + i as f32 * 2.0).sin()) * ts;
+        let y = sy + dy * ts;
+        draw_ellipse(x, y + 0.26 * ts, 0.34 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+        for k in [-0.18, 0.1] { draw_rectangle(x + k * ts, y + 0.1 * ts, 0.08 * ts, 0.16 * ts, rgb(0.15, 0.13, 0.13)); }
+        draw_ellipse(x, y, 0.34 * ts, 0.23 * ts, 0.0, rgb(0.93, 0.91, 0.85));
+        draw_rectangle(x + 0.22 * ts, y - 0.16 * ts, 0.2 * ts, 0.2 * ts, rgb(0.2, 0.17, 0.16));
+    }
+    // Pepper's four, in their basket by the door
+    if world.story.played(83) || world.scene_now() == Some(83) {
+        let (x, y) = (sx + 1.9 * ts, sy + 1.45 * ts);
+        draw_rectangle(x - 0.1 * ts, y, 0.9 * ts, 0.3 * ts, rgb(0.66, 0.47, 0.28));
+        for i in 0..4 {
+            let px = x + i as f32 * 0.2 * ts;
+            draw_rectangle(px, y - 0.14 * ts, 0.15 * ts, 0.16 * ts, rgb(0.12, 0.1, 0.11));
+            draw_rectangle(px + 0.04 * ts, y - 0.04 * ts, 0.07 * ts, 0.07 * ts, rgb(0.95, 0.94, 0.9));
+        }
+    }
+    // the measuring mast: cups turning, a ribbon showing the wind
+    if world.story.played(85) || world.scene_now() == Some(85) {
+        let (x, y) = (sx + 6.0 * ts, sy + 0.8 * ts);
+        draw_line(x, y, x, y - 2.0 * ts, 2.0 * s, rgb(0.4, 0.3, 0.22));
+        for k in 0..3 {
+            let a = vt * 2.5 + k as f32 * std::f32::consts::TAU / 3.0;
+            let (ex, ey) = (x + a.cos() * 0.45 * ts, y - 2.0 * ts + a.sin() * 0.14 * ts);
+            draw_line(x, y - 2.0 * ts, ex, ey, s, rgb(0.8, 0.8, 0.82));
+            draw_circle(ex, ey, 0.09 * ts, rgb(0.85, 0.3, 0.25));
+        }
+        draw_line(x, y - 1.5 * ts, x + 0.6 * ts, y - (1.4 + 0.1 * (vt * 4.0).sin()) * ts, 2.0 * s, rgb(0.93, 0.76, 0.3));
+    }
+}
+
 /// The Community Quilt on its frame beside the Kettle: twelve squares, filled as the story fills them.
 pub(crate) fn draw_quilt(v: &MapView, world: &World) {
     if !world.story.on || !world.story.played(34) { return; }

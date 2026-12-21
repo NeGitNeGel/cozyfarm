@@ -5,9 +5,11 @@ use super::*;
 
 mod scenes_atlas;
 mod scenes_y1;
+mod scenes_y2;
 pub mod wind;
 pub use scenes_atlas::ATLAS_SCENES;
 pub use scenes_y1::SCENES;
+pub use scenes_y2::SCENES_Y2;
 
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
@@ -192,20 +194,24 @@ pub struct Scene {
 /// The last scene this build plays; later ones wait for their part of the story.
 pub const STORY_UNTIL: u16 = 42;
 
+/// Year 2's scenes (`scenes_y2.rs`), up to the last one this build plays.
+pub const YEAR2_FIRST: u16 = 80;
+pub const YEAR2_UNTIL: u16 = 86;
+
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
 pub const ATLAS_FIRST: u16 = 64;
 pub const ATLAS_OPEN: u16 = 0;
 
 /// Every scene this build knows: the story, then the Atlas pages.
-pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chain(ATLAS_SCENES) }
+pub fn all_scenes() -> impl Iterator<Item = &'static Scene> { SCENES.iter().chain(SCENES_Y2).chain(ATLAS_SCENES) }
 
 /// Whether this build plays the scene yet: the story up to `STORY_UNTIL`, and the Atlas pages opened so far.
 // ATLAS_OPEN is zero until the first weekly page is written
 #[allow(clippy::absurd_extreme_comparisons)]
 pub(crate) fn scene_open(id: u16) -> bool {
     let id = SECOND_DAYS.iter().find(|h| h.0 == id).map_or(id, |h| h.1);
-    id <= STORY_UNTIL || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN)
+    id <= STORY_UNTIL || (YEAR2_FIRST..=YEAR2_UNTIL).contains(&id) || (id >= ATLAS_FIRST && id - ATLAS_FIRST < ATLAS_OPEN)
 }
 
 /// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
@@ -217,7 +223,7 @@ pub const WIND_SONG: u16 = 55;
 /// The second half of Across the Water plays on the Thorne bank: Wren is put there for it and rows back after.
 pub const ACROSS: u16 = 53;
 /// Every scene that is played over the river (the boat takes Wren there and back).
-pub fn over_the_river(id: u16) -> bool { id == ACROSS || id == 54 }
+pub fn over_the_river(id: u16) -> bool { matches!(id, ACROSS | 54 | 81..=83 | 86) }
 
 /// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
 pub const DAY_SLOTS: usize = 16;
@@ -373,9 +379,10 @@ impl World {
             _ => return None,
         };
         // Marisol leaves with the swallows (scene 52) and is back in spring, in the second year
-        if who == Who::Marisol && self.story.played(52) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
+        if who == Who::Marisol && self.story.played(52) && !self.story.played(85) && self.scene_now() != Some(85) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
         // the others stay on the near bank while Wren is over the river
-        if self.scene_now().is_some_and(over_the_river) { return None; }
+        // (in Year 2 those who cross with Wren speak beside her)
+        if self.scene_now().is_some_and(|s| over_the_river(s) && !(s >= YEAR2_FIRST && self.story_has(who))) { return None; }
         let meeting = self.scene_now() == Some(first) && self.story_has(who);
         // Seed Swap: Bea and Pip run the tables on the square
         if self.scene_now() == Some(10) && self.story_has(who) && matches!(who, Who::Bea | Who::Pip) {
@@ -640,7 +647,7 @@ impl World {
         // the wind is recognised in every game; only the tone differs
         if s.id == WIND_SONG { self.wind_journal(if self.story.trust >= 40 { "I knew it. I think I always knew." } else { "All year I thought it was just weather." }); }
         // row home: never leave Wren on the far bank, where no road leads back
-        if over_the_river(s.id) { let (x, y) = self.place_xy(Place::NorthShore); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
+        if over_the_river(s.id) { let (x, y) = self.place_xy(if s.id >= YEAR2_FIRST { Place::TwoPenny } else { Place::NorthShore }); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
         self.story.mark(s.id);
         self.story.days.push((s.id, self.day()));
         if self.story.days.len() > DAY_SLOTS { self.story.days.remove(0); }
