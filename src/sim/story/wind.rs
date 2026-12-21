@@ -45,7 +45,7 @@ pub enum Gust {
 
 impl World {
     /// The valley's Breath (0-5): rises with each community repair later in the story.
-    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) + u32::from(self.story.played(25)) + u32::from(self.story.played(30)) + u32::from(self.story.played(37)) }
+    pub fn breath(&self) -> u32 { u32::from(self.story.played(21)) + u32::from(self.story.played(25)) + u32::from(self.story.played(30)) + u32::from(self.story.played(37)) + u32::from(self.story.played(42)) }
 
     /// Gusts the wind has left today (1 at Breath 0, one more per level).
     pub fn gusts_left(&self) -> u32 {
@@ -62,8 +62,8 @@ impl World {
     /// The viewer sends a gust to (x, y) in tiles.
     pub fn gust(&mut self, x: f32, y: f32) -> Gust {
         if self.gusts_left() == 0 { return Gust::NoneLeft; }
-        // Tobias's story and Mira's last letter are told into silence: nothing is spent
-        if matches!(self.scene_now(), Some(36 | 40)) { return Gust::Drowned; }
+        // Tobias's story, Mira's last letter and Agnes's first step are left to silence: nothing is spent
+        if matches!(self.scene_now(), Some(36 | 40 | 42)) { return Gust::Drowned; }
         if self.storm_now() { self.wind_journal("The storm drowned out the little wind."); return Gust::Drowned; }
         let day = self.day();
         if self.story.gust_day != day { self.story.gust_day = day; self.story.gusts_used = 0; }
@@ -95,7 +95,7 @@ impl World {
     }
 
     /// One wind line a day in the journal, at most.
-    fn wind_journal(&mut self, line: &str) {
+    pub(super) fn wind_journal(&mut self, line: &str) {
         if self.story.wind_note_day != self.day() || self.story.journal.is_empty() {
             self.story.wind_note_day = self.day();
             self.story.journal.push(line.into());

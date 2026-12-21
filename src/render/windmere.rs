@@ -18,7 +18,7 @@ impl MapView {
 }
 
 /// Ground-level pieces, drawn over the tiles: Tobias's fenced rows and what is left of the Two-Penny Bridge.
-pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season) {
+pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season, mended: bool, sections: u32) {
     let (ts, s) = (v.ts, v.scale);
     let f = TOBIAS_FIELD;
     if v.visible(f.0 as f32 + 3.0, f.1 as f32, 6.0) {
@@ -50,7 +50,9 @@ pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season) {
         let plank = Color::new(0.5, 0.35, 0.21, 1.0);
         let gap = Color::new(0.3, 0.2, 0.11, 1.0);
         let y = TWO_PENNY_Y as f32 + 0.18;
-        for (a, b) in [(rx - 2.4, rx - 0.7), (rx + 0.8, rx + 2.4)] {
+        // a section at a time: the west stub reaches further as the winter goes on; mended, one span bank to bank
+        let spans = if mended { [(rx - 2.6, rx + 2.6), (rx + 2.6, rx + 2.6)] } else { [(rx - 2.4, rx - 0.7 + 0.45 * sections as f32), (rx + 0.8, rx + 2.4)] };
+        for (a, b) in spans.into_iter().filter(|s| s.1 > s.0) {
             let (x0, y0) = v.at(a, y);
             let (x1, _) = v.at(b, y);
             draw_rectangle(x0, y0, x1 - x0, 0.64 * ts, plank);
@@ -58,7 +60,7 @@ pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season) {
             while k < x1 { draw_rectangle(k, y0, s, 0.64 * ts, gap); k += 0.25 * ts; }
             // a broken end: ragged plank tips
             let tip = if a < rx { x1 } else { x0 };
-            for j in 0..3 { draw_rectangle(tip - s, y0 + j as f32 * 0.22 * ts, 2.0 * s, 0.12 * ts, plank); }
+            if !mended { for j in 0..3 { draw_rectangle(tip - s, y0 + j as f32 * 0.22 * ts, 2.0 * s, 0.12 * ts, plank); } }
             // posts in the water
             draw_rectangle(x0 + 0.1 * ts, y0 + 0.64 * ts, 2.0 * s, 0.3 * ts, gap);
             draw_rectangle(x1 - 0.1 * ts - 2.0 * s, y0 + 0.64 * ts, 2.0 * s, 0.3 * ts, gap);
@@ -68,7 +70,7 @@ pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season) {
 
 /// Fog over the Thorne side: thick past the river bank, drifting slowly (vt is the render clock). Drawn as a
 /// mesh with the fog's thickness at every tile corner, so it shades smoothly instead of in squares.
-pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32) {
+pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32, thick_scale: f32) {
     use macroquad::models::{draw_mesh, Mesh, Vertex};
     let ts = v.ts;
     let x0 = (v.cam.0 / ts).floor().max(0.0) as usize;
@@ -80,7 +82,7 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32) {
         let bank = river_x(y.min(MAP_H - 1), seed) + 1.2;
         let depth = (y as f32 + 1.0 - THORNE_Y as f32).min(x as f32 - bank);
         let drift = ((x as f32 * 0.35 + vt * 0.12).sin() * (y as f32 * 0.4 - vt * 0.09).cos()) * 0.07;
-        (((depth + 1.5) / 4.5).clamp(0.0, 1.0) * 0.85 + drift * (depth > 0.0) as u8 as f32).clamp(0.0, 0.9)
+        (((depth + 1.5) / 4.5).clamp(0.0, 1.0) * 0.85 + drift * (depth > 0.0) as u8 as f32).clamp(0.0, 0.9) * thick_scale
     };
     // macroquad's draw batch holds only a few thousand vertices/indices, and a zoomed-out view spans far more
     // tiles than that (the far corner was cut off). So draw blocks of BLOCK x BLOCK tiles; each block shares its
@@ -236,10 +238,11 @@ pub(crate) fn draw_quilt(v: &MapView, world: &World) {
     let wood = Color::new(0.45, 0.29, 0.17, 1.0);
     draw_rectangle(sx - s, sy - s, 1.6 * ts + 2.0 * s, 1.2 * ts + 2.0 * s, wood);
     for dx in [0.1, 1.4] { draw_rectangle(sx + dx * ts, sy + 1.2 * ts, 0.1 * ts, 0.4 * ts, wood); }
-    const CLOTH: [(f32, f32, f32); 8] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4)];
+    const CLOTH: [(f32, f32, f32); 9] = [(0.55, 0.72, 0.9), (0.85, 0.3, 0.25), (0.93, 0.76, 0.3), (0.35, 0.6, 0.75), (0.5, 0.5, 0.56), (0.93, 0.88, 0.75), (0.6, 0.42, 0.66), (0.35, 0.62, 0.4), (0.9, 0.9, 0.86)];
     for i in 0..12u32 {
         let (cx, cy) = (sx + (i % 4) as f32 * 0.4 * ts, sy + (i / 4) as f32 * 0.4 * ts);
-        let filled = i < 8 && world.story.quilt & (1 << i) != 0;
+        // the ninth is kept for the Thornes until the bridge: Agnes's sheep
+        let filled = i < 9 && world.story.quilt & (1 << i) != 0 && (i != 8 || world.story.played(42));
         let c = if filled { let k = CLOTH[i as usize]; Color::new(k.0, k.1, k.2, 1.0) } else { Color::new(0.8, 0.76, 0.66, 1.0) };
         draw_rectangle(cx, cy, 0.4 * ts - s, 0.4 * ts - s, c);
         if filled { draw_rectangle(cx + 0.14 * ts, cy + 0.14 * ts, 0.1 * ts, 0.1 * ts, Color::new(1.0, 0.97, 0.88, 1.0)); }

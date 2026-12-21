@@ -455,3 +455,27 @@ fn the_loaf_beas_night_and_the_long_night() {
         assert!(w.story.quilt & QUILT_THORNE != 0, "seed {seed}");
     }
 }
+
+#[test]
+fn the_bridge_stands_and_the_wind_comes_home() {
+    use super::super::story::{FLAG_BRIDGE, WIND_SONG};
+    use super::super::terrain::{river_x, TWO_PENNY_Y};
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 3];
+        while w.day() <= 5 * SEASON_DAYS && !w.story.played(WIND_SONG) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+            for (k, id) in [41u16, 42, WIND_SONG].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: postscript, bridge and song on days {day_of:?}");
+        assert!(day_of[0] > 3 * SEASON_DAYS && day_of[1] >= 108 && day_of[1] <= 112 && day_of[2] > 112 && day_of[2] <= 116, "seed {seed}: {day_of:?}");
+        assert!(w.story.flag(FLAG_BRIDGE), "seed {seed}");
+        assert_eq!(w.breath(), 5, "seed {seed}");
+        let x = river_x(TWO_PENNY_Y, seed) as usize;
+        assert!(w.walkable(x as f32 + 0.5, TWO_PENNY_Y as f32 + 0.5), "seed {seed}: the bridge is road");
+        let l = World::load(&w.save()).expect("loads");
+        assert!(l.story.flag(FLAG_BRIDGE) && l.walkable(x as f32 + 0.5, TWO_PENNY_Y as f32 + 0.5), "seed {seed}: and stays so");
+    }
+}

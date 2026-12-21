@@ -464,7 +464,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // Windmere's places (story farms): Tobias's rows, the broken bridge
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y), top: hud_h };
-        if windmere { draw_windmere_ground(&mv, seed, world.season()); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_quilt(&mv, &world); }
+        if windmere { let sections = [32, 37, 40].iter().filter(|&&id| world.story.played(id)).count() as u32;
+            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_quilt(&mv, &world); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
@@ -1369,7 +1370,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
         // the Thorne side waits under fog; Windmere's place names
-        if windmere { draw_thorne_fog(&mv, seed, vt as f32); draw_place_names(&mv, seed); }
+        if windmere { // the fog thins as the valley breathes again, and lifts for good after the Wind Song
+            let fog = if world.story.on && world.story.played(sim::story::WIND_SONG) { 0.0 } else { 1.0 - 0.09 * world.breath() as f32 };
+            if fog > 0.0 { draw_thorne_fog(&mv, seed, vt as f32, fog); } draw_place_names(&mv, seed); }
         draw_light_layer(veil, &lights, (cam_x, cam_y), ts, hud_h, screen_width(), screen_height() - hud_h);
         if windmere { draw_lanterns(&mv, &world, seed, vt as f32); draw_bonfire(&mv, &world, vt as f32); }
 
