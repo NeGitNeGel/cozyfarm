@@ -2,7 +2,7 @@
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
 use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
-    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
+    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -577,6 +577,76 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Bread Day. Tobias came to the square and said it tastes like before. Rosalind's wheat is on the quilt.",
                   "Bread Day. Tobias ate a slice. Nobody made a thing of it, mostly.") },
+    // Wind: the year's biggest gust moment (it can turn the Frost Book to the right night); Wren decides on their own without it.
+    Scene { id: 28, title: "The Forecast and the Dog", when: &[After(27), FromDay(72), InSeason(Season::Autumn), Evening, Near(House, 8.0)],
+        effects: &[Warms(2), Friend(Pip, 2), Bond(1)],
+        lines: &[
+            l(Act, Both, "(All autumn Pip has been growing a pumpkin in Wren's field for the Harvest Fair. It no longer fits a wheelbarrow. Pip has named it Gordon.)"),
+            l(Act, Both, "(The radio and the village board agree: a mild night. But Biscuit curls up by the stove and will not take his eyes off Wren.)"),
+            l(Wren, Both, "The forecast says three degrees. Biscuit disagrees."),
+            l(Act, A, "(Wren opens Tobias's Frost Book. On this date, eleven years ago, in red ink:)"),
+            l(Card, A, "Clear sky, still air, warm day before. Frost. Trust the knees, not the paper."),
+            l(Act, B, "(Wren takes the lantern and goes straight out.)"),
+            l(Act, Both, "(Tobias is at the gate with a lantern of his own.)"),
+            l(Tobias, Both, "Forecast says three degrees."),
+            l(Wren, Both, "Biscuit says otherwise."),
+            l(Tobias, Both, "Then the forecast is wrong. Dogs don't round up."),
+            l(Act, Both, "(A knock. Pip, in pyjamas and boots.)"),
+            l(Pip, Both, "I felt it in my teeth. Is Gordon cold? Gordon gets cold."),
+            l(Act, Both, "(Wren and Pip wheel Gordon to the greenhouse on the two-person barrow. Biscuit runs ahead and clears the chickens off the path. Tobias holds the light.)"),
+            l(Tobias, Both, "Lift with your legs. Both of you. I'm not explaining your backs to your mothers."),
+            l(Act, Both, "(By morning everything is white with frost. Gordon, in the greenhouse, is whole and shining.)"),
+            l(Tobias, Both, "She trusted her numbers over my knees once. Just once."),
+            l(Wren, A, "When?"),
+            l(Tobias, A, "Ask me in winter. It's a winter story."),
+            l(Act, B, "(Wren says nothing.)"),
+            l(Tobias, B, "Good. You know when not to ask. She never did."),
+        ],
+        journal: ("The book said frost, Biscuit said frost, the paper said no. Gordon lived.",
+                  "Biscuit was right. Biscuit is usually right.") },
+    // Wind: flags at the fair; a gust while the photo is taken makes the Gazette picture windy.
+    Scene { id: 29, title: "Harvest Fair", when: &[After(28), FromDay(76), InSeason(Season::Autumn), Daytime, Near(Kettle, 8.0)],
+        effects: &[Quilt(QUILT_NELL), Friend(Pip, 1), Friend(Nell, 1), Friend(Bea, 1)],
+        lines: &[
+            l(Act, Both, "(Millbrook square: stalls, jam jars, honey, a great many odd hats. Nell judges the fishing. There is a prize for the biggest pumpkin.)"),
+            l(Act, Both, "(Gordon is not the biggest. First prize goes to a pumpkin belonging to Bea's cousin from the next valley.)"),
+            l(Pip, Both, "That's not fair. His pumpkin doesn't even have a name."),
+            l(Act, Both, "(Bea climbs onto the stand and clears her throat.)"),
+            l(Bea, Both, "And this year, a new prize. I made it up this morning. For the pumpkin that was carried through a frost in its pyjamas. Most Loved!"),
+            l(Pip, Both, "He wasn't in pyjamas. I was in pyjamas."),
+            l(Act, Both, "(The Valley Gazette's photographer takes Pip with Gordon. Pip holds perfectly still.)"),
+            l(Pip, Both, "Dad reads the Gazette. Every week. He'll see. He'll have to see."),
+            l(Act, Both, "(After the fishing, Nell shows Wren a new bottle with a letter in it. This time she wrote it.)"),
+            l(Nell, Both, "Second one. Don't look at me like that. The lake likes the company."),
+            l(Card, Both, "A new square for the Community Quilt: Nell's bottle."),
+        ],
+        journal: ("Harvest Fair. Gordon won a prize Bea invented. Nell is writing to the lake now.",
+                  "The fair was loud. Gordon won Most Loved. Nell has a second bottle.") },
+    // Wind: a gust can carry a lantern to the single light across the water; the two shores meet either way.
+    Scene { id: 30, title: "Lantern Night", when: &[After(29), FromDay(82), InSeason(Season::Autumn), Evening, Near(StillwaterDock, 6.0)],
+        effects: &[Friend(Bea, 1), Friend(Ezra, 1), Friend(Pip, 1), Bond(1)],
+        lines: &[
+            l(Act, Both, "(The last full moon of autumn. Everyone lights a paper lantern and sets it on the water. They drift slowly toward the river.)"),
+            l(Bea, Both, "Every lantern is for saying something to somebody. You don't have to say which."),
+            l(Act, Both, "(The evening cart pulls in. Pip drops the lantern.)"),
+            l(Pip, Both, "Dad?"),
+            l(Theo, Both, "Saw a pumpkin in the Gazette. Thought: that's my kid's pumpkin."),
+            l(Pip, Both, "His name is Gordon."),
+            l(Theo, Both, "Of course it is."),
+            l(Act, Both, "(Rosalind stands a step away, arms folded, but smiling.)"),
+            l(Act, Both, "(As the lanterns reach the middle of the river, one light comes on across the water, in the fog. Agnes Thorne holds a lantern on her own shore.)"),
+            l(Act, Both, "[ Silence ]"),
+            l(Act, Both, "(Pip waves first. Then Bea. Then everyone. The far light holds still, then slowly lifts once and lowers.)"),
+            l(Card, Both, "The Valley Breath rises. The wind has more to give."),
+            l(Act, Both, "(Ezra finds Wren in the crowd, a third envelope in his hand: Agnes Thorne. By hand. Not by post.)"),
+            l(Ezra, Both, "She underlined 'by hand' three times. I think that means you."),
+            l(Wren, A, "How do I get across? The bridge is gone."),
+            l(Ezra, A, "Ask Nell. Nell has opinions about boats."),
+            l(Wren, B, "Why didn't she take it herself?"),
+            l(Ezra, B, "That, I think, is what the letter's about."),
+        ],
+        journal: ("Lantern Night. Theo came home. Someone on the far shore raised a lantern back, and Ezra gave me a letter for Agnes.",
+                  "There was one light across the water. Everyone waved. I have a letter to take over there.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.

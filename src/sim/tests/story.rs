@@ -343,3 +343,22 @@ fn the_whistler_wakes_and_bread_day_comes_in_autumn() {
         assert_eq!((l.story.quilt, l.story.flags), (w.story.quilt, w.story.flags));
     }
 }
+
+#[test]
+fn gordon_the_fair_and_lantern_night_close_the_autumn() {
+    use super::super::story::QUILT_NELL;
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 3];
+        while w.day() <= 3 * SEASON_DAYS && !w.story.played(30) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() { w.story_skip(); }
+            for (k, id) in [28u16, 29, 30].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: scenes 28-30 on days {day_of:?}");
+        assert!(day_of[0] > 2 * SEASON_DAYS && day_of[0] <= day_of[1] && day_of[1] <= day_of[2] && day_of[2] <= 3 * SEASON_DAYS, "seed {seed}: {day_of:?}");
+        assert_eq!(w.breath(), 3, "seed {seed}");
+        assert!(w.story.quilt & QUILT_NELL != 0, "seed {seed}");
+    }
+}

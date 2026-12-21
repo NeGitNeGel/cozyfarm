@@ -12,7 +12,7 @@ pub use scenes_y1::SCENES;
 /// Who says a line. Wren and Biscuit speak above their sprites; everyone not on the map yet speaks in the
 /// caption bar; `Card` is a letter or note shown on paper; `Act` is a stage direction in the caption bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol }
+pub enum Who { Wren, Biscuit, Pell, Ezra, Card, Act, Tobias, Bea, Pip, Rosalind, Hollis, Nell, Marisol, Theo }
 
 impl Who {
     /// The speaker's name, shown on every line they say (none for cards and stage directions).
@@ -21,7 +21,7 @@ impl Who {
             Who::Wren => Some("Wren"), Who::Biscuit => Some("Biscuit"), Who::Ezra => Some("Ezra, the postman"),
             Who::Pell => Some("Pell, the cart driver"), Who::Tobias => Some("Tobias"), Who::Bea => Some("Bea"),
             Who::Pip => Some("Pip"), Who::Rosalind => Some("Rosalind, the baker"), Who::Hollis => Some("Hollis"),
-            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Card | Who::Act => None,
+            Who::Nell => Some("Nell"), Who::Marisol => Some("Marisol"), Who::Theo => Some("Theo, Pip's dad"), Who::Card | Who::Act => None,
         }
     }
 }
@@ -116,6 +116,7 @@ pub const FLAG_FROST_BOOK: u32 = 2; // Tobias's Frost Book: Wren reads the cold 
 pub const QUILT_TOBIAS: u32 = 1; // Tobias's snowflake
 pub const QUILT_PIP: u32 = 2; // Pip's kite
 pub const QUILT_ROSALIND: u32 = 4; // Rosalind's ear of wheat
+pub const QUILT_NELL: u32 = 8; // Nell's bottle
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -180,7 +181,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 27;
+pub const STORY_UNTIL: u16 = 30;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -568,7 +569,7 @@ impl World {
             Who::Biscuit => Some(self.biscuit_xy()),
             Who::Tobias => self.tobias_xy(),
             Who::Ezra | Who::Bea | Who::Rosalind | Who::Pip | Who::Hollis | Who::Nell | Who::Marisol => self.folk_xy(who),
-            Who::Pell | Who::Card | Who::Act => None,
+            Who::Pell | Who::Theo | Who::Card | Who::Act => None,
         }
     }
 
