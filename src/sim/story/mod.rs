@@ -130,6 +130,7 @@ pub const FLAG_DIG: u32 = 64; // Biscuit digs where something's buried (Fetch an
 pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field guard)
 pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
 pub const FLAG_BOAT: u32 = 8192; // Abe's boat floats again
+pub const FLAG_APPRENTICE: u32 = 16384; // Pip learns the mill on Saturdays
 pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
 pub const FLAG_FISHPAL: u32 = 1024; // Biscuit wags at the water when something special is close (Fishing friend)
 pub const FLAG_LOAF: u32 = 4096; // Rosalind's mother's recipe, baked again: the Millbrook Loaf
@@ -187,7 +188,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 34;
+pub const STORY_UNTIL: u16 = 37;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -387,6 +388,7 @@ impl World {
         if meeting && who == Who::Marisol { return Some(self.beside_wren(1.6, 0.2)); }
         if !meeting && (!self.story.played(met) || !self.daytime() || self.storm_now()) { return None; }
         let (x, y) = match who {
+            Who::Pip if self.story.flag(FLAG_APPRENTICE) && self.day_of_year().is_multiple_of(7) => self.place_xy(Place::Whistler),
             Who::Ezra => self.place_xy(Place::PostOffice),
             Who::Bea => self.place_xy(Place::Kettle),
             Who::Rosalind | Who::Pip => self.place_xy(Place::WarmCrust),
@@ -524,6 +526,8 @@ impl World {
             self.plan_today();
             // winter mornings Wren carries Tobias's wood over (only from a comfortable pile)
             if self.story.played(33) && self.season() == Season::Winter && self.agent.wood > 12 { self.agent.wood -= 1; }
+            // Hollis's apprentice grinds a sack on Saturdays
+            if self.story.flag(FLAG_APPRENTICE) && self.day_of_year().is_multiple_of(7) && self.agent.wheat > 0 { self.agent.wheat -= 1; self.agent.flour += 1; }
             // Wool for Flour: every Saturday after the crossing, two sacks go over and three fleeces come back
             if self.story.played(ACROSS) && self.day_of_year().is_multiple_of(7) {
                 self.agent.flour -= self.agent.flour.min(2);

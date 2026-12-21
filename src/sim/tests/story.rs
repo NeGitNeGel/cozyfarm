@@ -405,3 +405,31 @@ fn the_first_snow_and_the_quilt() {
         assert_eq!(w.story.quilt.count_ones(), 8, "seed {seed}: quilt {:b}", w.story.quilt);
     }
 }
+
+#[test]
+fn the_almanac_the_glass_winter_and_the_millers_letter() {
+    use super::super::story::{wind::Gust, FLAG_APPRENTICE};
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 3];
+        let mut hushed = false;
+        while w.day() <= 4 * SEASON_DAYS && !w.story.played(37) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() {
+                if w.scene_now() == Some(36) {
+                    let left = w.gusts_left();
+                    assert_eq!(w.gust(w.agent.x, w.agent.y), Gust::Drowned, "seed {seed}");
+                    assert_eq!(w.gusts_left(), left, "seed {seed}: nothing is spent");
+                    hushed = true;
+                }
+                w.story_skip();
+            }
+            for (k, id) in [35u16, 36, 37].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: glass winter on days {day_of:?}");
+        assert!(day_of[0] > 3 * SEASON_DAYS && day_of[1] > day_of[0] && day_of[2] > day_of[1] && day_of[2] < 104, "seed {seed}: {day_of:?}");
+        assert!(hushed && w.story.flag(FLAG_APPRENTICE), "seed {seed}");
+        assert_eq!(w.breath(), 4, "seed {seed}");
+    }
+}

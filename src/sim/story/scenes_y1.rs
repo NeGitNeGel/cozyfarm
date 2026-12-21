@@ -1,7 +1,7 @@
 //! Year 1, "While the wind comes back": scenes in script order. Text is the script's English dialogue in plain
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
-use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_BOAT, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
+use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_APPRENTICE, FLAG_BOAT, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
     FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_BEA, QUILT_EZRA, QUILT_HOLLIS, QUILT_WREN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
@@ -743,6 +743,78 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Sewed my square: a compass rose and a paw. Eight of twelve.",
                   "Quilt night. Put the dog on my square. Eight of twelve.") },
+    // Wind: a night gust can turn the almanac to "Mild till Midwinter"; without one Wren finds it while tidying.
+    Scene { id: 35, title: "Mild till Midwinter", when: &[After(34), DaysAfter(34, 1), Daytime, Near(House, 8.0)],
+        effects: &[Bond(1)],
+        lines: &[
+            l(Act, Both, "(A dream, silent. Late summer: Mira at the kitchen table, writing neat figures in a thick book.)"),
+            l(Act, Both, "(Over the fence a young Tobias rubs a knee and shakes his head. At the Kettle a crowd bends over Mira's book.)"),
+            l(Act, Both, "(From the sky, a rain that shines like glass. Split branches, iced fences, a woman alone on the far bank and sheep under snow.)"),
+            l(Act, Both, "(Wren wakes. Something taps on the roof. Biscuit sits at the foot of the attic ladder, looking up.)"),
+            l(Act, Both, "(In a dusty chest: Mira's almanacs, one a year, forty years. In the last, at the head of winter, in her own hand:)"),
+            l(Card, Both, "Mild till Midwinter. Plant late. Graze high. No frost before the solstice."),
+            l(Act, Both, "(Under it, in another ink, shakily, added later:)"),
+            l(Card, Both, "I was wrong. T. was right. God forgive my neat handwriting."),
+            l(Act, Both, "[ Silence ]"),
+            l(Wren, A, "Biscuit. She thought it was her fault."),
+            l(Act, A, "(Biscuit lays his head on Wren's knee.)"),
+            l(Act, B, "(Wren shuts the almanac, sets it beside the atlas, and writes a note there.)"),
+            l(Card, B, "The Glass Winter. Ask Tobias."),
+        ],
+        journal: ("Found Mira's almanacs. The last one says she was wrong and Tobias was right. I have to ask him.",
+                  "Mira's last almanac. \"I was wrong.\" Ask Tobias.") },
+    // Wind: no gust can be sent; the wind holds still while Tobias talks.
+    Scene { id: 36, title: "The Glass Winter", when: &[After(35), DaysAfter(35, 1), Daytime, Near(TobiasDoor, 4.0)],
+        effects: &[Warms(3), Bond(1)],
+        lines: &[
+            l(Act, Both, "(Wren sets the almanac on the table. Tobias looks at the cover a long time and does not open it.)"),
+            l(Tobias, Both, "I told you it was a winter story."),
+            l(Tobias, Both, "Twelve winters ago. Everybody in the valley planted by her almanac. Grazed by it. Married by it, some of them. She was never wrong."),
+            l(Tobias, Both, "That autumn, my knees said early frost. Bad one. I said so at the Kettle. She said her numbers said mild. The village looked at my knees, and they looked at her handwriting."),
+            l(Tobias, Both, "Can't blame them. She had lovely handwriting."),
+            l(Wren, A, "What happened?"),
+            l(Tobias, Both, "Rain came three weeks early, and it froze as it fell. Glass on everything. The orchard split. Fences snapped like biscuits. Sorry, dog."),
+            l(Tobias, Both, "Mira saw it coming two days before. Felt it in the air, finally. She ran door to door. Got most of the harvest in. Saved what could be saved."),
+            l(Tobias, Both, "She asked someone to cross the bridge and warn the Thornes. Their flock was up on the high pasture. Everyone thought someone else would go."),
+            l(Tobias, Both, "Ros was meant to go. Her mum took bad that same night. Ros stayed with her mum. Who could blame her?"),
+            l(Tobias, Both, "Nobody went. Agnes lost half her flock and her old dog with it. Then the ice took the bridge, and that was that."),
+            l(Act, Both, "[ Silence ]"),
+            l(Wren, B, "And Mira stopped the mill."),
+            l(Tobias, Both, "She stopped grinding flour for a village she thought she'd failed. Hid the gears so nobody could talk her out of it. Stopped making almanacs. Started drawing maps instead."),
+            l(Tobias, Both, "Never drew the other side of the river. Never crossed. Stood at that bridge every night with the dog and never crossed."),
+            l(Tobias, Both, "I told her it wasn't her fault. Every winter. She'd say: 'You were right, Tob. Don't be kind about it.' So I stopped being kind about it. Stopped being anything about it. We stopped talking, near the end."),
+            l(Tobias, Both, "Biggest mistake of my life, and I've made some beauties."),
+            l(Act, Both, "(Tobias opens the almanac at last, finds the shaking note and draws a finger along it.)"),
+            l(Tobias, Both, "'God forgive my neat handwriting.' Ha. Oh, Mira."),
+        ],
+        journal: ("Tobias told me about the Glass Winter. Nobody crossed to warn Agnes. Mira blamed her numbers.",
+                  "The Glass Winter. Nobody went across. Tobias misses her.") },
+    // Wind: a gust can drop the letter at Pip's feet; Hollis reads it either way. Breath 4.
+    Scene { id: 37, title: "The Miller's Letter", when: &[After(36), DaysAfter(36, 2), Daytime, Near(Whistler, 6.0)],
+        effects: &[Flag(FLAG_APPRENTICE), Friend(Hollis, 2), Friend(Pip, 1), Friend(Ezra, 1)],
+        lines: &[
+            l(Act, Both, "(The mill turns even through the snowstorm, ice flying off the sails. Hollis greases the bearings. Pip carries a bucket and asks about everything.)"),
+            l(Pip, Both, "Why's that gear bigger? What does this rope do? Can I pull it? I'm going to pull it."),
+            l(Hollis, Both, "Don't pull it."),
+            l(Card, Both, "The Valley Breath rises. The wind blows every day now."),
+            l(Act, Both, "(Ezra stands in the doorway, red from the walk, with a fourth envelope: Hollis.)"),
+            l(Act, Both, "(Hollis wipes both hands on the apron, reads, and holds it out to Wren to read.)"),
+            l(Card, Both, "Hollis, I know what you've been thinking, because I know you. You've been thinking it was your work. That I stopped the mill because something you built failed in the ice."),
+            l(Card, Both, "It was never your hands. It was my pen. The mill is yours. It always was. You kept it alive while I kept it asleep. Teach someone. Hands like yours shouldn't end with you. M."),
+            l(Act, Both, "[ Silence ]"),
+            l(Hollis, Both, "Twelve years I checked every joint. Every bolt. Looking for the one I got wrong."),
+            l(Hollis, Both, "There wasn't one."),
+            l(Wren, A, "There wasn't one."),
+            l(Act, B, "(Wren puts a hand on Hollis's shoulder.)"),
+            l(Act, Both, "(Hollis watches the sails a long while, then turns to Pip.)"),
+            l(Hollis, Both, "Pip. That rope. It's the brake line. You pull it when the wind gets mean."),
+            l(Pip, Both, "So I can pull it?"),
+            l(Hollis, Both, "When I say. Every Saturday, here, after school. If your mum agrees. I'll teach you the joints. Nobody else touches the joints."),
+            l(Pip, Both, "Am I a miller now? Am I an apprentice? Is there a hat?"),
+            l(Hollis, Both, "There might be a hat."),
+        ],
+        journal: ("Mira's letter told Hollis it was never their hands. Pip is the new apprentice.",
+                  "Hollis read the letter. There wasn't a bad joint. Pip wants a hat.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.
