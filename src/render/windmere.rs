@@ -71,7 +71,7 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32) {
     use macroquad::models::{draw_mesh, Mesh, Vertex};
     let ts = v.ts;
     let x0 = (v.cam.0 / ts).floor().max(0.0) as usize;
-    let y0 = ((v.cam.1 / ts).floor().max(0.0) as usize).max(THORNE_Y.saturating_sub(2));
+    let y0 = ((v.cam.1 / ts).floor().max(0.0) as usize).max(THORNE_Y.saturating_sub(3));
     let x1 = (((v.cam.0 + screen_width()) / ts).ceil() as usize + 1).min(MAP_W);
     let y1 = (((v.cam.1 + screen_height() - v.top) / ts).ceil() as usize + 1).min(MAP_H);
     if y1 <= y0 || x1 <= x0 { return; }
@@ -81,21 +81,35 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32) {
         let drift = ((x as f32 * 0.35 + vt * 0.12).sin() * (y as f32 * 0.4 - vt * 0.09).cos()) * 0.07;
         (((depth + 1.5) / 4.5).clamp(0.0, 1.0) * 0.85 + drift * (depth > 0.0) as u8 as f32).clamp(0.0, 0.9)
     };
-    let cols = x1 - x0;
-    let mut vertices = Vec::with_capacity((cols + 1) * (y1 - y0 + 1));
-    for y in y0..=y1 { for x in x0..=x1 {
-        let (sx, sy) = v.at(x as f32, y as f32);
-        let c = Color::new(0.88, 0.9, 0.93, thick(x, y));
-        vertices.push(Vertex::new(sx, sy, 0.0, 0.0, 0.0, c));
-    } }
-    let mut indices: Vec<u16> = Vec::new();
-    let w = cols + 1;
-    for j in 0..y1 - y0 { for i in 0..cols {
-        let a = (j * w + i) as u16;
-        let (b, c, d) = (a + 1, a + w as u16, a + w as u16 + 1);
-        indices.extend_from_slice(&[a, b, c, b, d, c]);
-    } }
-    if vertices.len() < u16::MAX as usize { draw_mesh(&Mesh { vertices, indices, texture: None }); }
+    // macroquad's draw batch holds only a few thousand vertices/indices, and a zoomed-out view spans far more
+    // tiles than that (the far corner was cut off). So draw blocks of BLOCK x BLOCK tiles; each block shares its
+    // edge corners with its neighbours, and thick() is per corner, so the blocks join without a seam.
+    const BLOCK: usize = 20;
+    let mut by = y0;
+    while by < y1 {
+        let ey = (by + BLOCK).min(y1);
+        let mut bx = x0;
+        while bx < x1 {
+            let ex = (bx + BLOCK).min(x1);
+            let cols = ex - bx;
+            let mut vertices = Vec::with_capacity((cols + 1) * (ey - by + 1));
+            for y in by..=ey { for x in bx..=ex {
+                let (sx, sy) = v.at(x as f32, y as f32);
+                let c = Color::new(0.88, 0.9, 0.93, thick(x, y));
+                vertices.push(Vertex::new(sx, sy, 0.0, 0.0, 0.0, c));
+            } }
+            let mut indices: Vec<u16> = Vec::with_capacity(cols * (ey - by) * 6);
+            let w = cols + 1;
+            for j in 0..ey - by { for i in 0..cols {
+                let a = (j * w + i) as u16;
+                let (b, c, d) = (a + 1, a + w as u16, a + w as u16 + 1);
+                indices.extend_from_slice(&[a, b, c, b, d, c]);
+            } }
+            draw_mesh(&Mesh { vertices, indices, texture: None });
+            bx = ex;
+        }
+        by = ey;
+    }
 }
 
 /// A place name on the map: small cream letters with a shadow, centred on (x, y) in tiles.
