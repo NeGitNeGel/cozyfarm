@@ -595,6 +595,8 @@ pub fn sheet() -> Vec<Vec<String>> {
     let still: Vec<Vec<String>> = (0..g::TREE_KINDS).flat_map(|k| (0..g::TREE_VARIANTS).map(move |v| g::tree(k, v as u32))).collect();
     for t in &still { for off in g::SWAYS { all.push(g::sway(t, off)); } }
     for t in [&APPLE_TREE, &APPLE_RIPE] { let t: Vec<String> = t.iter().map(|r| r.to_string()).collect(); for off in g::SWAYS { all.push(g::sway(&t, off)); } }
+    // bare winter trees
+    for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::bare_tree(k, v as u32)); } }
     all
 }
 
