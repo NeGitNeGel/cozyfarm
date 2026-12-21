@@ -132,6 +132,7 @@ pub const FLAG_GUARD: u32 = 128; // Biscuit keeps the crows off the field (Field
 pub const FLAG_MILL_OPEN: u32 = 256; // Hollis unlocked the Whistler's door
 pub const FLAG_BOAT: u32 = 8192; // Abe's boat floats again
 pub const FLAG_APPRENTICE: u32 = 16384; // Pip learns the mill on Saturdays
+pub const FLAG_BRIDGE: u32 = 32768; // Two-Penny Bridge stands again
 pub const FLAG_MILL_SPUN: u32 = 512; // the sails turned, a second or two, with all five gears in
 pub const FLAG_FISHPAL: u32 = 1024; // Biscuit wags at the water when something special is close (Fishing friend)
 pub const FLAG_LOAF: u32 = 4096; // Rosalind's mother's recipe, baked again: the Millbrook Loaf
@@ -189,7 +190,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 40;
+pub const STORY_UNTIL: u16 = 42;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -209,7 +210,9 @@ pub(crate) fn scene_open(id: u16) -> bool {
 
 /// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
 /// number), and opens with it.
-pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24), (53, 31), (54, 38)];
+pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24), (53, 31), (54, 38), (55, 42)];
+/// The finale on the mill hill: the Wind Song, the first morning of the second year.
+pub const WIND_SONG: u16 = 55;
 
 /// The second half of Across the Water plays on the Thorne bank: Wren is put there for it and rows back after.
 pub const ACROSS: u16 = 53;
@@ -407,6 +410,16 @@ impl World {
         Some((x as f32 + dx, y as f32 + dy))
     }
 
+    /// The last plank: the river tiles on the old bridge's row become road, for good (the map is saved).
+    pub(crate) fn mend_two_penny(&mut self) {
+        self.story.flags |= FLAG_BRIDGE;
+        let y = terrain::TWO_PENNY_Y;
+        let mid = terrain::river_x(y, self.seed) as usize;
+        for x in mid.saturating_sub(4)..(mid + 5).min(MAP_W) {
+            if self.tile(x, y) == Tile::Pond { self.map[y * MAP_W + x] = Tile::Path; }
+        }
+    }
+
     /// The Thorne bank, just short of the fog, where Agnes waits.
     pub fn far_bank(&self) -> (f32, f32) {
         let y = terrain::THORNE_Y - 4;
@@ -416,6 +429,7 @@ impl World {
     /// Where Agnes Thorne is: on her own bank by day once Wren has crossed.
     pub fn agnes_xy(&self) -> Option<(f32, f32)> {
         if !self.story.on { return None; }
+        if self.scene_now() == Some(WIND_SONG) { return Some(self.beside_wren(2.8, -0.8)); }
         let out = self.story_has(Who::Agnes) || (self.story.played(ACROSS) && self.daytime() && !self.storm_now());
         out.then(|| self.far_bank())
     }
@@ -509,7 +523,8 @@ impl World {
 
     /// Today's plan, written at dawn: the story's errand if one waits, else the work most likely to fill the day.
     fn plan_today(&mut self) {
-        let plan = if self.story.feeding && self.story.bond < 3 { "Today: chores, then food by the bench for Biscuit." }
+        let plan = if self.story.played(WIND_SONG) && self.day().is_multiple_of(3) { "Morning, wind." }
+            else if self.story.feeding && self.story.bond < 3 { "Today: chores, then food by the bench for Biscuit." }
             else if !self.story.played(2) { "Today: find the post office in the village." }
             else { match self.season() {
                 Season::Spring => "Today: soil, seeds and patience.",
@@ -579,6 +594,7 @@ impl World {
         let Some((id, _)) = self.story.waiting.take() else { return };
         let Some(s) = scene(id) else { return };
         let a = self.voice_a();
+        if id == 42 { self.mend_two_penny(); }
         if over_the_river(id) { let (x, y) = self.far_bank(); (self.agent.x, self.agent.y) = (x - 1.6, y); }
         match next_line(s, 0, a) {
             Some(j) => self.story.active = Some((s.id, j, line_secs(&s.lines[j]), a)),
@@ -621,6 +637,8 @@ impl World {
 
     fn finish_scene(&mut self, s: &Scene, a: bool) {
         self.story.active = None;
+        // the wind is recognised in every game; only the tone differs
+        if s.id == WIND_SONG { self.wind_journal(if self.story.trust >= 40 { "I knew it. I think I always knew." } else { "All year I thought it was just weather." }); }
         // row home: never leave Wren on the far bank, where no road leads back
         if over_the_river(s.id) { let (x, y) = self.place_xy(Place::NorthShore); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
         self.story.mark(s.id);
