@@ -201,7 +201,7 @@ pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
 pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
     if !world.story.on || !world.story.flag(sim::story::FLAG_BOAT) { return; }
     let (ts, s) = (v.ts, v.scale);
-    let away = world.scene_now() == Some(sim::story::ACROSS);
+    let away = world.scene_now().is_some_and(sim::story::over_the_river);
     let (_, fy) = world.far_bank();
     let by = if away { fy } else { sim::terrain::NORTH_SHORE.1 as f32 };
     let bx = if away { river_x(by as usize, seed) + 1.6 } else { sim::terrain::NORTH_SHORE.0 as f32 + 2.2 };
@@ -243,5 +243,29 @@ pub(crate) fn draw_quilt(v: &MapView, world: &World) {
         let c = if filled { let k = CLOTH[i as usize]; Color::new(k.0, k.1, k.2, 1.0) } else { Color::new(0.8, 0.76, 0.66, 1.0) };
         draw_rectangle(cx, cy, 0.4 * ts - s, 0.4 * ts - s, c);
         if filled { draw_rectangle(cx + 0.14 * ts, cy + 0.14 * ts, 0.1 * ts, 0.1 * ts, Color::new(1.0, 0.97, 0.88, 1.0)); }
+    }
+}
+
+/// The Long Night: a great fire on the square, drawn over the light layer so it lights the dark.
+pub(crate) fn draw_bonfire(v: &MapView, world: &World, vt: f32) {
+    if !world.story.on || world.scene_now() != Some(40) { return; }
+    let (px, py) = world.place_xy(Place::Kettle);
+    let (x, y) = (px as f32 + 3.4, py as f32 + 1.4);
+    if !v.visible(x, y, 4.0) { return; }
+    let ((sx, sy), ts) = (v.at(x, y), v.ts);
+    for (r, a) in [(2.6, 0.07), (1.6, 0.11), (0.9, 0.18)] { draw_circle(sx, sy - 0.3 * ts, r * ts, Color::new(1.0, 0.62, 0.22, a)); }
+    let log = Color::new(0.34, 0.2, 0.11, 1.0);
+    draw_line(sx - 0.7 * ts, sy + 0.2 * ts, sx + 0.7 * ts, sy - 0.1 * ts, 0.18 * ts, log);
+    draw_line(sx - 0.7 * ts, sy - 0.1 * ts, sx + 0.7 * ts, sy + 0.2 * ts, 0.18 * ts, log);
+    for i in 0..5 {
+        let k = i as f32;
+        let (dx, h) = ((k - 2.0) * 0.2 * ts, (1.1 - (k - 2.0).abs() * 0.28 + 0.12 * (vt * 7.0 + k * 2.1).sin()) * ts);
+        draw_triangle(vec2(sx + dx - 0.18 * ts, sy), vec2(sx + dx + 0.18 * ts, sy), vec2(sx + dx, sy - h), Color::new(0.96, 0.5, 0.12, 0.95));
+        draw_triangle(vec2(sx + dx - 0.09 * ts, sy), vec2(sx + dx + 0.09 * ts, sy), vec2(sx + dx, sy - h * 0.6), Color::new(1.0, 0.86, 0.35, 1.0));
+    }
+    for i in 0..9 {
+        let k = i as f32;
+        let age = (vt * 0.45 + k * 0.111).fract();
+        draw_rectangle(sx + (k * 2.3).sin() * 0.6 * ts * age, sy - (0.8 + 2.4 * age) * ts, v.scale, v.scale, Color::new(1.0, 0.75, 0.3, 1.0 - age));
     }
 }

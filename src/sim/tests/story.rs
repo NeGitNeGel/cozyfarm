@@ -433,3 +433,25 @@ fn the_almanac_the_glass_winter_and_the_millers_letter() {
         assert_eq!(w.breath(), 4, "seed {seed}");
     }
 }
+
+#[test]
+fn the_loaf_beas_night_and_the_long_night() {
+    use super::super::story::{over_the_river, QUILT_THORNE};
+    for seed in [7, 1, 42, 13] {
+        let mut w = World::new(seed);
+        let mut day_of = [0u32; 4];
+        while w.day() <= 4 * SEASON_DAYS && !w.story.played(40) {
+            w.step(0.05);
+            if w.story.waiting.is_some() { w.story_begin(); }
+            if w.story.active.is_some() {
+                let across = w.scene_now().is_some_and(over_the_river);
+                w.story_skip();
+                if across { assert!(w.agent.x < w.far_bank().0 - 3.0, "seed {seed}: left across the river"); }
+            }
+            for (k, id) in [38u16, 54, 39, 40].into_iter().enumerate() { if day_of[k] == 0 && w.story.played(id) { day_of[k] = w.day(); } }
+        }
+        println!("seed {seed}: loaf, Bea and the Long Night on days {day_of:?}");
+        assert!(day_of.windows(2).all(|p| p[0] <= p[1]) && day_of[0] > 3 * SEASON_DAYS && day_of[3] >= 104 && day_of[3] <= 108, "seed {seed}: {day_of:?}");
+        assert!(w.story.quilt & QUILT_THORNE != 0, "seed {seed}");
+    }
+}

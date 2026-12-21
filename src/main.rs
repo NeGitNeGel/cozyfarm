@@ -1338,8 +1338,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let mut veil = day_curve(world.phase());
         if world.storm_now() { veil = [veil[0] * 0.5 + 0.05, veil[1] * 0.5 + 0.06, veil[2] * 0.5 + 0.12, (veil[3] + 0.22).min(0.75)]; }
         else if world.raining_now() { veil[3] = (veil[3] + 0.06).min(0.7); }
-        // Lantern Night is told at night, whatever hour the sim starts it
-        if world.story.on && world.scene_now() == Some(30) { veil = day_curve(0.9); }
+        // Lantern Night and the Long Night are told at night, whatever hour the sim starts it
+        if world.story.on && matches!(world.scene_now(), Some(30 | 40)) { veil = day_curve(0.9); }
         let tf = get_time() as f32;
         let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
         let lit = lit_windows(&world, sleeping_inside);
@@ -1371,7 +1371,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // the Thorne side waits under fog; Windmere's place names
         if windmere { draw_thorne_fog(&mv, seed, vt as f32); draw_place_names(&mv, seed); }
         draw_light_layer(veil, &lights, (cam_x, cam_y), ts, hud_h, screen_width(), screen_height() - hud_h);
-        if windmere { draw_lanterns(&mv, &world, seed, vt as f32); }
+        if windmere { draw_lanterns(&mv, &world, seed, vt as f32); draw_bonfire(&mv, &world, vt as f32); }
 
         // storms: now and then lightning lights up the whole view
         if world.storm_now() {

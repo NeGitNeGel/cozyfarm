@@ -122,6 +122,7 @@ pub const QUILT_HOLLIS: u32 = 16; // Hollis's gear
 pub const QUILT_EZRA: u32 = 32; // Ezra's envelope
 pub const QUILT_BEA: u32 = 64; // Bea's teapot
 pub const QUILT_WREN: u32 = 128; // a compass rose with a small paw print
+pub const QUILT_THORNE: u32 = 256; // Nell keeps a square for the Thornes
 pub const FLAG_MARBLE: u32 = 4; // Pip's marble, for the Seed Swap
 pub const FLAG_FOLLOWS: u32 = 8; // Biscuit has decided Wren is his: he follows her everywhere
 pub const FLAG_SCENT: u32 = 16; // Biscuit's nose finds the atlas's new places first (the Scent trail)
@@ -188,7 +189,7 @@ pub struct Scene {
 }
 
 /// The last scene this build plays; later ones wait for their part of the story.
-pub const STORY_UNTIL: u16 = 37;
+pub const STORY_UNTIL: u16 = 40;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -208,10 +209,12 @@ pub(crate) fn scene_open(id: u16) -> bool {
 
 /// A script scene that runs over two days is two scenes: its second day gets an id from 48 (id, the scene's
 /// number), and opens with it.
-pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24), (53, 31)];
+pub const SECOND_DAYS: &[(u16, u16)] = &[(48, 20), (49, 24), (50, 24), (51, 24), (52, 24), (53, 31), (54, 38)];
 
 /// The second half of Across the Water plays on the Thorne bank: Wren is put there for it and rows back after.
 pub const ACROSS: u16 = 53;
+/// Every scene that is played over the river (the boat takes Wren there and back).
+pub fn over_the_river(id: u16) -> bool { id == ACROSS || id == 54 }
 
 /// Scene days the save keeps (the newest), for `Cond::DaysAfter`.
 pub const DAY_SLOTS: usize = 16;
@@ -369,7 +372,7 @@ impl World {
         // Marisol leaves with the swallows (scene 52) and is back in spring, in the second year
         if who == Who::Marisol && self.story.played(52) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
         // the others stay on the near bank while Wren is over the river
-        if self.scene_now() == Some(ACROSS) { return None; }
+        if self.scene_now().is_some_and(over_the_river) { return None; }
         let meeting = self.scene_now() == Some(first) && self.story_has(who);
         // Seed Swap: Bea and Pip run the tables on the square
         if self.scene_now() == Some(10) && self.story_has(who) && matches!(who, Who::Bea | Who::Pip) {
@@ -432,6 +435,7 @@ impl World {
     /// Biscuit's spot: on the bench until he decides Wren is his (he follows her up to the Whistler for scene 7).
     pub fn biscuit_xy(&self) -> (f32, f32) {
         // he will not get in the boat: he waits on the north shore
+        // he stays on the jetty the first time; later he rides along, eyes shut
         if self.scene_now() == Some(ACROSS) { let (x, y) = terrain::NORTH_SHORE; return (x as f32 + 1.4, y as f32 + 0.6); }
         // up the hill after Wren (scene 7), and out ahead of her to the north shore (scene 13)
         if self.scene_now() == Some(7) { return self.beside_wren(-1.4, 0.3); }
@@ -575,7 +579,7 @@ impl World {
         let Some((id, _)) = self.story.waiting.take() else { return };
         let Some(s) = scene(id) else { return };
         let a = self.voice_a();
-        if id == ACROSS { let (x, y) = self.far_bank(); (self.agent.x, self.agent.y) = (x - 1.6, y); }
+        if over_the_river(id) { let (x, y) = self.far_bank(); (self.agent.x, self.agent.y) = (x - 1.6, y); }
         match next_line(s, 0, a) {
             Some(j) => self.story.active = Some((s.id, j, line_secs(&s.lines[j]), a)),
             None => self.finish_scene(s, a),
@@ -618,7 +622,7 @@ impl World {
     fn finish_scene(&mut self, s: &Scene, a: bool) {
         self.story.active = None;
         // row home: never leave Wren on the far bank, where no road leads back
-        if s.id == ACROSS { let (x, y) = self.place_xy(Place::NorthShore); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
+        if over_the_river(s.id) { let (x, y) = self.place_xy(Place::NorthShore); (self.agent.x, self.agent.y) = (x as f32, y as f32); self.agent.task = None; }
         self.story.mark(s.id);
         self.story.days.push((s.id, self.day()));
         if self.story.days.len() > DAY_SLOTS { self.story.days.remove(0); }
