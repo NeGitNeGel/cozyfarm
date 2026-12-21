@@ -62,8 +62,8 @@ impl World {
     /// The viewer sends a gust to (x, y) in tiles.
     pub fn gust(&mut self, x: f32, y: f32) -> Gust {
         if self.gusts_left() == 0 { return Gust::NoneLeft; }
-        // Tobias's winter story is told into silence: nothing is spent
-        if self.scene_now() == Some(36) { return Gust::Drowned; }
+        // Tobias's story and Mira's last letter are told into silence: nothing is spent
+        if matches!(self.scene_now(), Some(36 | 40)) { return Gust::Drowned; }
         if self.storm_now() { self.wind_journal("The storm drowned out the little wind."); return Gust::Drowned; }
         let day = self.day();
         if self.story.gust_day != day { self.story.gust_day = day; self.story.gusts_used = 0; }

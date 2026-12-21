@@ -2,7 +2,7 @@
 //! ASCII. Add new scenes at the end with the script's number as id; never change a released id.
 
 use super::{Cond::*, Effect::*, Line, Place::*, Scene, Voice::{self, *}, Who::{self, *}, FLAG_APPRENTICE, FLAG_BOAT, FLAG_DIG, FLAG_FISHPAL, FLAG_FOLLOWS, FLAG_FROST_BOOK, FLAG_FROST_SENSE,
-    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_BEA, QUILT_EZRA, QUILT_HOLLIS, QUILT_WREN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
+    FLAG_GAUGE, FLAG_GUARD, FLAG_HERD, FLAG_LOAF, FLAG_MARBLE, FLAG_MILL_OPEN, FLAG_MILL_SPUN, FLAG_SCENT, JOB_MITTEN, QUILT_BEA, QUILT_EZRA, QUILT_HOLLIS, QUILT_THORNE, QUILT_WREN, QUILT_NELL, QUILT_PIP, QUILT_ROSALIND, QUILT_TOBIAS};
 use crate::sim::{Act as Job, Season};
 
 const fn l(who: Who, voice: Voice, text: &'static str) -> Line { Line { who, voice, text } }
@@ -815,6 +815,83 @@ pub static SCENES: &[Scene] = &[
         ],
         journal: ("Mira's letter told Hollis it was never their hands. Pip is the new apprentice.",
                   "Hollis read the letter. There wasn't a bad joint. Pip wants a hat.") },
+    // Wind: the smell of the loaf can be carried over, and Agnes is at her door before Wren is.
+    Scene { id: 38, title: "An Apology in a Loaf", when: &[After(37), Saturday, Daytime, Near(WarmCrust, 6.0)],
+        effects: &[Friend(Rosalind, 2)],
+        lines: &[
+            l(Act, Both, "(Rosalind waits at the bakery's back door with a warm loaf in a cloth and a folded paper.)"),
+            l(Rosalind, Both, "Tobias told you. About that night. About Mum."),
+            l(Rosalind, Both, "There's a part he doesn't know. After, Agnes came here. Furious. Grieving. So was I. And I said something cruel. Something about losing things. I meant every word for about a week, and I've regretted it for twelve years."),
+            l(Rosalind, Both, "Take her this. Mum's loaf. And the note. Don't wait for an answer. She won't give one."),
+        ],
+        journal: ("Rosalind gave me a loaf and a note for Agnes.", "A loaf to take over the river, from Rosalind.") },
+    Scene { id: 54, title: "An Apology in a Loaf", when: &[After(38)],
+        effects: &[Friend(Rosalind, 1), Bond(1)],
+        lines: &[
+            l(Act, Both, "(Wren rows over. This time Biscuit gets in the boat, wedged between Wren's knees with both eyes shut.)"),
+            l(Act, Both, "(Agnes takes the loaf and the note, opens it in front of Wren and, this time, reads aloud.)"),
+            l(Card, Both, "I was wrong, and I was cruel, and I was grieving. Only the first two are your business. I'm sorry. Ros."),
+            l(Act, Both, "(Agnes holds the bread to her nose and shuts her eyes.)"),
+            l(Agnes, Both, "Tell Rosalind the bread smelled like it used to."),
+            l(Agnes, Both, "Don't tell her I said so."),
+            l(Wren, A, "I'll tell her exactly that."),
+            l(Agnes, A, "Both parts?"),
+            l(Wren, A, "Both parts."),
+            l(Agnes, A, "Good. She'll understand."),
+            l(Act, B, "(Wren nods.)"),
+            l(Act, Both, "(Pepper finds Biscuit hunched in the boat. The two dogs look at each other. Biscuit will not get out; Pepper comes to the water's edge and touches his nose with hers.)"),
+            l(Act, Both, "(Agnes sees it and turns her head without a word. Wren does not see her smile.)"),
+        ],
+        journal: ("Agnes read Rosalind's note aloud. \"Tell her the bread smelled like it used to. Don't tell her I said so.\"",
+                  "Took the loaf over. Pepper and Biscuit touched noses. Agnes looked away.") },
+    // Wind: wind chimes lead Wren to the right doors first; the lanterns flicker as Bea walks in.
+    Scene { id: 39, title: "Bea's Night", when: &[After(54), DaysAfter(54, 1), Evening, Near(Kettle, 8.0)],
+        effects: &[Friend(Bea, 2), Friend(Hollis, 1), Friend(Nell, 1), Friend(Ezra, 1), Friend(Pip, 1), Warms(1)],
+        lines: &[
+            l(Act, Both, "(All winter Wren has gone round the village asking: what can we do for Bea? Rosalind baked Bea's favourite honey bun. Nell drew Old Whiskers, the fish Bea never caught. Tobias brought winter roses, and himself.)"),
+            l(Act, Both, "(Bea comes in and the lights go up.)"),
+            l(Bea, Both, "What's all this? Who let you in? It's my inn!"),
+            l(Pip, Both, "Surprise! It's for you! Because you do everything and nobody does anything back! Mum said I could say that."),
+            l(Rosalind, Both, "I said you could say it nicely."),
+            l(Act, Both, "(Bea turns back to the door, opens it and shuts it. The door does not creak.)"),
+            l(Bea, Both, "Hollis Brand. You fixed my door."),
+            l(Hollis, Both, "It was getting on my nerves."),
+            l(Act, Both, "[ Silence ]"),
+            l(Bea, Both, "Well. Well. I don't... I'm never without words. You've broken me. All of you."),
+            l(Act, Both, "(Ezra hands over an old letter from the archive, about the very first quilt. Bea reads it, laughs, cries, and laughs again. Pip sings a very long, very bad song.)"),
+            l(Bea, Both, "You did this."),
+            l(Wren, A, "Everyone did this."),
+            l(Bea, A, "Yes, but someone had to ask them. That's the hard part. Mira used to be the one who asked."),
+            l(Act, B, "(Wren points at Biscuit.)"),
+            l(Wren, B, "He helped."),
+            l(Bea, B, "Of course he did. Best dog in the valley. Don't tell Pepper."),
+        ],
+        journal: ("Bea's night. The whole village did something back. Bea ran out of words.",
+                  "Surprised Bea. Hollis fixed the door.") },
+    // Wind: none while Ezra reads; afterwards the sparks go up off the square.
+    Scene { id: 40, title: "The Long Night", when: &[After(39), FromDay(104), InSeason(Season::Winter), Evening, Near(Kettle, 8.0)],
+        effects: &[Quilt(QUILT_THORNE), Warms(3), Friend(Ezra, 1), Friend(Nell, 1), Bond(1)],
+        lines: &[
+            l(Act, Both, "(The longest night. A great fire burns on the square and the whole village is there. The quilt hangs on the inn wall: eight squares filled, four empty.)"),
+            l(Act, Both, "(Bea stands to speak, her voice shakes, and she sits down. Ezra stands instead, with the last envelope: To Millbrook. Long Night.)"),
+            l(Ezra, Both, "She asked me to read this one aloud. To all of you. On the longest night, if the mill was turning."),
+            l(Ezra, Both, "The mill is turning."),
+            l(Card, Both, "To Millbrook, all of you, even the stubborn ones. Tobias, that's you. Twelve winters ago, my almanac said the frost would come late. Tobias said it would come early. Tobias was right."),
+            l(Card, Both, "You trusted my numbers because I wrote them neatly, and I let you. I liked being trusted more than I liked being careful."),
+            l(Card, Both, "I stopped the mill because I couldn't bear to grind flour for a village I had failed. I hid the gears because I couldn't bear to break them either. That's the whole mystery. No curse, no ghost. Just a proud woman who didn't know how to say sorry out loud."),
+            l(Card, Both, "So I drew instead. Every path, every field, every one of your gardens. I wanted to keep the valley safe somewhere, even if only on paper."),
+            l(Card, Both, "I never crossed the bridge to draw the other half. That half is the part I owed the most."),
+            l(Card, Both, "A map is not the land. It's a promise to come back. I broke mine. Keep yours. Mira"),
+            l(Act, Both, "[ Silence. The fire crackles. Far off, the sails of the mill. ]"),
+            l(Act, Both, "(Nobody speaks. Then Nell gets up, walks to the quilt and touches one of the empty squares.)"),
+            l(Nell, Both, "One of these is for the Thornes. Don't argue."),
+            l(Act, A, "(Wren opens the atlas at the empty Thorne page.)"),
+            l(Act, B, "(Wren sits down beside Tobias.)"),
+            l(Tobias, B, "'Even the stubborn ones.' She would."),
+            l(Act, Both, "(The village stays by the fire. Pip falls asleep against Biscuit. At first light, across the river, Agnes's lantern blinks once.)"),
+        ],
+        journal: ("The Long Night. Ezra read Mira's letter. One quilt square is for the Thornes. \"A map is a promise to come back.\"",
+                  "Mira's letter, out loud, by the fire. Keep yours, it said.") },
 ];
 
 /// A windy day for the story (0-1): summer afternoons reach it every few days; the valley is quiet otherwise.
