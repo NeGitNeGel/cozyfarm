@@ -378,7 +378,7 @@ pub(crate) fn draw_quilt(v: &MapView, world: &World) {
 
 /// The Long Night: a great fire on the square, drawn over the light layer so it lights the dark.
 pub(crate) fn draw_bonfire(v: &MapView, world: &World, vt: f32) {
-    if !world.story.on || world.scene_now() != Some(40) { return; }
+    if !world.story.on || !matches!(world.scene_now(), Some(40 | 102)) { return; }
     let (px, py) = world.place_xy(Place::Kettle);
     let (x, y) = (px as f32 + 3.4, py as f32 + 1.4);
     if !v.visible(x, y, 4.0) { return; }

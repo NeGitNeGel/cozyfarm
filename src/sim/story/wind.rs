@@ -63,7 +63,7 @@ impl World {
     pub fn gust(&mut self, x: f32, y: f32) -> Gust {
         if self.gusts_left() == 0 { return Gust::NoneLeft; }
         // Tobias's story, Mira's last letter and Agnes's first step are left to silence: nothing is spent
-        if matches!(self.scene_now(), Some(36 | 40 | 42 | 84 | 86 | 97)) { return Gust::Drowned; }
+        if matches!(self.scene_now(), Some(36 | 40 | 42 | 84 | 86 | 97 | 99 | 102)) { return Gust::Drowned; }
         if self.storm_now() { self.wind_journal("The storm drowned out the little wind."); return Gust::Drowned; }
         let day = self.day();
         if self.story.gust_day != day { self.story.gust_day = day; self.story.gusts_used = 0; }

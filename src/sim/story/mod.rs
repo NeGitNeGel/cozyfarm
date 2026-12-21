@@ -202,7 +202,7 @@ pub const STORY_UNTIL: u16 = 42;
 
 /// Year 2's scenes (`scenes_y2.rs`), up to the last one this build plays.
 pub const YEAR2_FIRST: u16 = 80;
-pub const YEAR2_UNTIL: u16 = 97;
+pub const YEAR2_UNTIL: u16 = 102;
 
 /// Weekly Atlas pages (`scenes_atlas.rs`) have ids from `ATLAS_FIRST`; this many are open in this build, in
 /// order. Each Saturday update adds one scene and raises this by one.
@@ -445,7 +445,7 @@ impl World {
         if self.scene_now() == Some(WIND_SONG) { return Some(self.beside_wren(2.8, -0.8)); }
         let out = self.story_has(Who::Agnes) || (self.story.played(ACROSS) && self.daytime() && !self.storm_now());
         // the summer fair brings her to the square
-        if matches!(self.scene_now(), Some(92 | 96)) { return Some(self.beside_wren(-2.0, 0.8)); }
+        if matches!(self.scene_now(), Some(92 | 96 | 102)) { return Some(self.beside_wren(-2.0, 0.8)); }
         out.then(|| self.far_bank())
     }
 
