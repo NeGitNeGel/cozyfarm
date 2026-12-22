@@ -34,7 +34,10 @@ paths:
 - Effects (render-only): `wind_now` drives sway/smoke/sails/rain; reflections pass after the ground; `Obj::Building`
   shows construction; festival stalls/revellers/bunting in the village; camera tour (`tour_points` in render/camera.rs, key C).
   New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
-- HUD: `hud_open` (Up/Down or the arrow tab `hud_tab`) eases `hud_slide`; `draw_hud` takes the offset.
+- HUD: the map fills the screen and panels float over it. Everything over the map is laid out and drawn in HUD
+  pixels (`hud::scale`, screen / `ui`); `hud::Layout` places it without a window, so `hud::tests` check 13 screen sizes
+  for overflow and overlap: add new buttons and panels there. New panel text goes through `ui::Page` (it wraps and
+  scrolls). Up/Down or "Hide panels" ease `hud_slide`. Look at `node tools/shot_ui.js "name|390x844|seed=7&day=30|tap 195,365"`.
   Text goes through `draw_text`/`measure_text` in main.rs, which shadow macroquad's (pixel font at any size).
 - `web/index.html` overrides miniquad's `sapp_set_fullscreen` so it never throws (iPhone has no Fullscreen API).
 - Visual review: `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py`, then

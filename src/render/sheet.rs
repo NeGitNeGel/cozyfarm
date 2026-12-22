@@ -99,3 +99,13 @@ pub(crate) fn tool_for(act: Act) -> Option<usize> {
 pub(crate) const S_SAPLING: usize = 31;
 pub(crate) const S_APPLE: usize = 32;
 pub(crate) const S_APPLE_RIPE: usize = 33;
+
+/// The villagers of the story who are drawn from their own look (`sprites_life::LOOK_*`), in drawing order.
+pub(crate) const STORY_FOLK: [(story::Who, usize); 10] = {
+    use sprites_life::*;
+    use story::Who::*;
+    [(Ezra, LOOK_EZRA), (Bea, LOOK_BEA), (Rosalind, LOOK_ROSALIND), (Pip, LOOK_PIP), (Hollis, LOOK_HOLLIS), (Nell, LOOK_NELL),
+     (Marisol, LOOK_MARISOL), (Tobias, LOOK_TOBIAS), (Agnes, LOOK_AGNES), (June, LOOK_JUNE)]
+};
+
+pub(crate) fn look_of(who: story::Who) -> Option<usize> { STORY_FOLK.iter().find(|f| f.0 == who).map(|f| f.1) }

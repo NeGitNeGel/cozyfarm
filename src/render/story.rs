@@ -1,152 +1,142 @@
-//! Story text on screen (render-only): speech bubbles with the speaker's name over whoever talks on the map, the
-//! caption bar for voices not on the map and stage directions, letters or notes drawn on paper, the Next / Skip /
-//! Close buttons, and the name marker at the screen edge when a scene is about to start out of view.
+//! Story and speech on screen (render-only), in HUD pixels: cream bubbles and dark name tags over people on the
+//! map, the dialogue box above the bar for a scene's lines, letters and notes drawn on paper, and the name marker at
+//! the screen edge when a scene is about to start out of view.
 
+use crate::hud::Layout;
+use crate::ui::*;
 use crate::*;
 
-/// Splits text into lines no wider than `max_w` at this size; `\n` starts a new line.
-pub(crate) fn wrap(text: &str, size: f32, max_w: f32) -> Vec<String> {
-    let mut out = Vec::new();
-    for para in text.split('\n') {
-        let mut line = String::new();
-        for word in para.split(' ') {
-            let test = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if !line.is_empty() && measure_text(&test, None, size as u16, 1.0).width > max_w { out.push(std::mem::take(&mut line)); line = word.into(); } else { line = test; }
+/// A cream speech bubble whose tail points down at (x, y).
+pub(crate) fn draw_bubble(l: &Layout, text: &str, x: f32, y: f32) {
+    let lines = wrap(text, BODY, 230.0);
+    let w = lines.iter().map(|t| text_w(t, BODY)).fold(0.0, f32::max).ceil() + 18.0;
+    let h = lines.len() as f32 * 19.0 + 9.0;
+    let (bx, by) = ((x - w / 2.0).clamp(4.0, (l.w - w - 4.0).max(4.0)).round(), (y - h - 8.0).round());
+    let edge = Color::new(0.35, 0.27, 0.2, 0.9);
+    let tip = x.clamp(bx + 12.0, bx + w - 12.0).round();
+    panel(Rect::new(bx, by, w, h), PAPER, edge);
+    // the tail, in pixel steps
+    for (i, half) in [5.0, 3.0, 1.0].into_iter().enumerate() {
+        let ty = by + h - 2.0 + i as f32 * 2.0;
+        draw_rectangle(tip - half - 2.0, ty, 2.0 * half + 4.0, 2.0, edge);
+        draw_rectangle(tip - half, ty, 2.0 * half, 2.0, PAPER);
+    }
+    for (i, t) in lines.iter().enumerate() { draw_text(t, bx + 9.0, by + 18.0 + i as f32 * 19.0, BODY, INK); }
+}
+
+/// A small dark tag with someone's name, centred under (x, y).
+pub(crate) fn draw_name_tag(name: &str, x: f32, y: f32) {
+    let w = text_w(name, 13.0).ceil() + 12.0;
+    let r = Rect::new((x - w / 2.0).round(), y.round(), w, 17.0);
+    panel(r, Color { a: 0.7, ..PANEL }, Color::new(0.09, 0.08, 0.12, 0.7));
+    centred(name, r, 13.0, CREAM);
+}
+
+/// The dialogue box: who speaks, their words, Skip and Next. Placed for one line of a scene.
+pub(crate) struct Dialogue { pub rect: Rect, face: Option<Rect>, lines: Vec<String>, text: Vec2, pub next: Rect, pub skip: Rect }
+
+impl Dialogue {
+    /// A stage direction has no name or face, a voice never seen on the map no face.
+    pub fn new(l: &Layout, who: story::Who, text: &str) -> Dialogue {
+        let (named, seen) = (who.name().is_some(), pages::face(Person::Named(who)).is_some());
+        let w = (l.w - 16.0).min(620.0);
+        let (bw, pad) = (72.0, 12.0);
+        let face_w = if seen { 56.0 } else { 0.0 };
+        // on a narrow screen the buttons get a row of their own, else they stand to the right of the words
+        let beside = if l.narrow { 0.0 } else { 2.0 * bw + 8.0 + pad };
+        let lines = wrap(text, 18.0, w - 2.0 * pad - face_w - beside);
+        let head = if named { 24.0 } else { 0.0 };
+        let words = (head + lines.len() as f32 * 21.0).max(if seen { 48.0 } else { 0.0 });
+        let h = if l.narrow { words + TOUCH + 8.0 } else { words.max(TOUCH) } + 2.0 * pad;
+        let rect = Rect::new(((l.w - w) / 2.0).round(), l.bar.y - 8.0 - h, w, h);
+        let next = Rect::new(rect.right() - pad - bw, rect.bottom() - pad - TOUCH, bw, TOUCH);
+        Dialogue {
+            rect, lines, next, skip: Rect { x: next.x - 8.0 - bw, ..next },
+            face: seen.then(|| Rect::new(rect.x + pad, rect.y + pad, 48.0, 48.0)),
+            text: vec2(rect.x + pad + face_w, rect.y + pad + head),
         }
-        out.push(line);
     }
-    out
-}
 
-/// A speech bubble whose tail points down at (x, y), with the speaker's name on a tab above it.
-pub(crate) fn draw_bubble(name: &str, text: &str, x: f32, y: f32, ui: f32) {
-    let size = 18.0 * ui;
-    let lines = wrap(text, size, 240.0 * ui);
-    let w = lines.iter().map(|l| measure_text(l, None, size as u16, 1.0).width).fold(0.0, f32::max) + 12.0 * ui;
-    let lh = size * 1.05;
-    let h = lines.len() as f32 * lh + 8.0 * ui;
-    let (bx, by) = ((x - w / 2.0).clamp(4.0, screen_width() - w - 4.0), y - h - 8.0 * ui);
-    let paper = Color::new(1.0, 0.99, 0.94, 0.95);
-    draw_rectangle(bx, by, w, h, paper);
-    draw_rectangle_lines(bx, by, w, h, 2.0 * ui, Color::new(0.35, 0.27, 0.2, 0.9));
-    draw_triangle(vec2(x - 5.0 * ui, by + h), vec2(x + 5.0 * ui, by + h), vec2(x, by + h + 7.0 * ui), paper);
-    for (i, l) in lines.iter().enumerate() {
-        draw_text(l, bx + 6.0 * ui, by + 4.0 * ui + (i as f32 + 0.8) * lh, size, Color::new(0.15, 0.1, 0.08, 1.0));
+    /// `face` draws the speaker's picture into a square.
+    pub fn draw(&self, name: Option<&str>, face: &dyn Fn(Rect)) {
+        panel(self.rect, Color { a: 0.93, ..PANEL }, EDGE);
+        if let Some(r) = self.face {
+            panel(r, RAISED, EDGE);
+            face(inset(r, 4.0));
+        }
+        if let Some(n) = name { draw_text(n, self.text.x, self.text.y - 9.0, 18.0, GOLD_TEXT); }
+        let c = if name.is_some() { CREAM } else { Color::new(0.82, 0.86, 0.95, 1.0) };
+        for (i, t) in self.lines.iter().enumerate() { draw_text(t, self.text.x, self.text.y + 15.0 + i as f32 * 21.0, 18.0, c); }
+        button(self.skip, "Skip", false);
+        button(self.next, "Next", true);
     }
-    let ns = 15.0 * ui;
-    let nw = measure_text(name, None, ns as u16, 1.0).width + 10.0 * ui;
-    draw_rectangle(bx, by - ns - 4.0 * ui, nw, ns + 4.0 * ui, NAME_BG);
-    draw_text(name, bx + 5.0 * ui, by - 4.0 * ui, ns, Color::new(1.0, 0.95, 0.8, 1.0));
-}
 
-const NAME_BG: Color = Color::new(0.42, 0.25, 0.16, 0.95);
-
-/// Height of the story buttons' row at the bottom of the screen.
-fn btn_h(ui: f32) -> f32 { 34.0 * ui }
-
-/// The buttons for the line on screen, bottom right: Next and Skip for talk, Close for a letter or note.
-/// Returns each button's rect and what it does (0 next, 1 skip).
-pub(crate) fn story_buttons(card: bool, ui: f32) -> Vec<(Rect, u8)> {
-    let (w, h, gap) = (92.0 * ui, btn_h(ui), 8.0 * ui);
-    // above the footer line at the very bottom
-    let y = screen_height() - h - 26.0 * ui;
-    let right = screen_width() - 8.0 * ui;
-    if card { vec![(Rect::new(right - w, y, w, h), 0)] }
-    else { vec![(Rect::new(right - w, y, w, h), 0), (Rect::new(right - 2.0 * w - gap, y, w, h), 1)] }
-}
-
-pub(crate) fn draw_story_buttons(btns: &[(Rect, u8)], card: bool, ui: f32) {
-    let size = 18.0 * ui;
-    for &(r, what) in btns {
-        let label = match (what, card) { (0, true) => "Close", (0, false) => "Next >", _ => "Skip" };
-        draw_rectangle(r.x, r.y, r.w, r.h, if what == 0 { NAME_BG } else { Color::new(0.08, 0.07, 0.1, 0.78) });
-        draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0 * ui, Color::new(1.0, 0.95, 0.8, 0.8));
-        let tw = measure_text(label, None, size as u16, 1.0).width;
-        draw_text(label, r.x + (r.w - tw) / 2.0, r.y + r.h / 2.0 + size * 0.3, size, Color::new(1.0, 0.95, 0.8, 1.0));
+    #[cfg(test)]
+    pub fn fits(&self) -> bool {
+        self.lines.iter().enumerate().all(|(i, t)| {
+            let (right, bottom) = (self.text.x + text_w(t, 18.0), self.text.y + (i + 1) as f32 * 21.0);
+            right <= self.rect.right() - 8.0 && bottom <= self.rect.bottom() && (bottom <= self.skip.y || right <= self.skip.x)
+        })
     }
 }
 
-/// A scene is about to start out of view: the speaker's name on a tag at the screen edge, with an arrow toward
-/// (tx, ty), the spot on screen where it happens. `top` is where the map starts. Returns the tag's rect for taps.
-pub(crate) fn draw_edge_marker(name: &str, tx: f32, ty: f32, top: f32, ui: f32, vt: f32) -> Rect {
-    let size = 18.0 * ui;
-    let label = format!("{name} >");
-    let w = measure_text(&label, None, size as u16, 1.0).width + 16.0 * ui;
-    let h = size + 12.0 * ui;
-    let m = 10.0 * ui;
-    let (cx, cy) = (screen_width() / 2.0, (top + screen_height()) / 2.0);
-    // walk from the screen's middle toward the spot until the tag would leave the view
-    let (dx, dy) = (tx - cx, ty - cy);
-    let sx = if dx.abs() > 1e-3 { ((screen_width() / 2.0 - w / 2.0 - m) / dx.abs()).max(0.0) } else { f32::MAX };
-    let sy = if dy.abs() > 1e-3 { (((screen_height() - top) / 2.0 - h / 2.0 - m - btn_h(ui) - 18.0 * ui) / dy.abs()).max(0.0) } else { f32::MAX };
-    let k = sx.min(sy).min(1.0);
-    let (px, py) = (cx + dx * k, cy + dy * k);
+/// A letter or note on paper, above the bar, always whole: long letters on low screens get smaller writing.
+pub(crate) struct Letter { pub rect: Rect, pub size: f32, lines: Vec<String>, pub close: Rect }
+
+impl Letter {
+    pub fn new(l: &Layout, text: &str) -> Letter {
+        let w = (l.w - 24.0).min(if l.narrow { 480.0 } else { 640.0 });
+        let room = l.bar.y - 16.0;
+        let foot = TOUCH + 14.0;
+        let mut size = 20.0;
+        loop {
+            let lines = wrap(text, size, w - 40.0);
+            let h = lines.len() as f32 * size * 1.15 + 24.0 + foot;
+            if h <= room || size <= 11.0 {
+                let rect = Rect::new(((l.w - w) / 2.0).round(), (8.0 + (room - h) / 2.0).round().max(8.0), w, h);
+                return Letter { rect, size, lines, close: Rect::new(rect.right() - 16.0 - 96.0, rect.bottom() - 14.0 - TOUCH, 96.0, TOUCH) };
+            }
+            size -= 1.0;
+        }
+    }
+
+    pub fn draw(&self, l: &Layout) {
+        let r = self.rect;
+        draw_rectangle(0.0, 0.0, l.w, l.h, Color::new(0.0, 0.0, 0.0, 0.35));
+        panel(r, Color::new(0.97, 0.92, 0.79, 1.0), Color::new(0.45, 0.33, 0.22, 1.0));
+        let b = inset(r, 6.0);
+        draw_rectangle_lines(b.x, b.y, b.w, b.h, 2.0, Color::new(0.6, 0.48, 0.32, 0.5));
+        for (i, t) in self.lines.iter().enumerate() {
+            draw_text(t, r.x + 20.0, r.y + 16.0 + (i as f32 + 0.8) * self.size * 1.15, self.size, Color::new(0.18, 0.2, 0.42, 1.0));
+        }
+        button(self.close, "Close", true);
+    }
+}
+
+/// A scene is about to start out of view: the speaker's name on a tag inside `area`'s edge, with an arrow toward
+/// (tx, ty), the spot where it happens. Returns the tag's rect for taps.
+pub(crate) fn draw_edge_marker(name: &str, tx: f32, ty: f32, area: Rect, vt: f32) -> Rect {
+    let (w, h, m) = (text_w(name, 18.0) + 24.0, TOUCH, 16.0);
+    let c = area.center();
+    // walk from the middle toward the spot until the tag would leave the area
+    let (dx, dy) = (tx - c.x, ty - c.y);
+    let reach = |half: f32, d: f32| if d.abs() > 1e-3 { (half / d.abs()).max(0.0) } else { f32::MAX };
+    let k = reach((area.w - w) / 2.0 - m, dx).min(reach((area.h - h) / 2.0 - m, dy)).min(1.0);
+    let (px, py) = (c.x + dx * k, c.y + dy * k);
     let r = Rect::new(px - w / 2.0, py - h / 2.0, w, h);
-    let pulse = 0.85 + 0.15 * (vt * 4.0).sin();
-    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(NAME_BG.r, NAME_BG.g, NAME_BG.b, pulse));
-    draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0 * ui, Color::new(1.0, 0.95, 0.8, 0.9));
+    panel(r, Color { a: 0.85 + 0.1 * (vt * 4.0).sin(), ..PANEL }, GOLD_TEXT);
+    centred(name, r, 18.0, GOLD_TEXT);
     // the arrow sits on the tag's side that faces the spot
-    let len = (dx * dx + dy * dy).sqrt().max(1.0);
-    let (ux, uy) = (dx / len, dy / len);
-    let edge = (w / 2.0 / ux.abs().max(1e-3)).min(h / 2.0 / uy.abs().max(1e-3));
-    let tip = vec2(px + ux * (edge + 10.0 * ui), py + uy * (edge + 10.0 * ui));
-    let base = vec2(px + ux * edge, py + uy * edge);
-    let side = vec2(-uy, ux) * 6.0 * ui;
-    draw_triangle(tip, base + side, base - side, Color::new(1.0, 0.95, 0.8, 0.95));
-    draw_text(&label, r.x + 8.0 * ui, r.y + 6.0 * ui + size * 0.8, size, Color::new(1.0, 0.95, 0.8, 1.0));
+    let u = vec2(dx, dy) / dx.hypot(dy).max(1.0);
+    let edge = (w / 2.0 / u.x.abs().max(1e-3)).min(h / 2.0 / u.y.abs().max(1e-3)) + 2.0;
+    let (base, side) = (vec2(px, py) + u * edge, vec2(-u.y, u.x) * 7.0);
+    draw_triangle(base + u * 11.0, base + side, base - side, GOLD_TEXT);
     r
-}
-
-/// The caption bar near the bottom: a named voice ("Ezra: ...") or a stage direction.
-pub(crate) fn draw_caption(name: Option<&str>, text: &str, ui: f32) {
-    let size = 18.0 * ui;
-    let text = match name { Some(n) => format!("{n}: {text}"), None => text.to_string() };
-    let max_w = (screen_width() * 0.8).min(720.0 * ui);
-    let lines = wrap(&text, size, max_w);
-    let lh = size * 1.1;
-    let h = lines.len() as f32 * lh + 12.0 * ui;
-    let w = lines.iter().map(|l| measure_text(l, None, size as u16, 1.0).width).fold(0.0, f32::max) + 20.0 * ui;
-    let (bx, by) = ((screen_width() - w) / 2.0, screen_height() - h - 34.0 * ui - btn_h(ui));
-    draw_rectangle(bx, by, w, h, Color::new(0.08, 0.07, 0.1, 0.78));
-    let color = if name.is_some() { Color::new(1.0, 0.95, 0.8, 1.0) } else { Color::new(0.85, 0.88, 0.95, 1.0) };
-    for (i, l) in lines.iter().enumerate() {
-        draw_text(l, bx + 10.0 * ui, by + 6.0 * ui + (i as f32 + 0.8) * lh, size, color);
-    }
-}
-
-/// A letter or note on paper in the middle of the screen.
-pub(crate) fn draw_card(text: &str, ui: f32) {
-    let size = 20.0 * ui;
-    let w = (screen_width() * 0.86).min(520.0 * ui);
-    let lines = wrap(text, size, w - 36.0 * ui);
-    let lh = size * 1.15;
-    let h = lines.len() as f32 * lh + 32.0 * ui;
-    let (bx, by) = ((screen_width() - w) / 2.0, ((screen_height() - h) / 2.0).max(8.0));
-    draw_rectangle(bx + 4.0 * ui, by + 5.0 * ui, w, h, Color::new(0.0, 0.0, 0.0, 0.3));
-    draw_rectangle(bx, by, w, h, Color::new(0.96, 0.91, 0.78, 0.97));
-    draw_rectangle_lines(bx + 5.0 * ui, by + 5.0 * ui, w - 10.0 * ui, h - 10.0 * ui, 1.5 * ui, Color::new(0.6, 0.48, 0.32, 0.7));
-    for (i, l) in lines.iter().enumerate() {
-        draw_text(l, bx + 18.0 * ui, by + 16.0 * ui + (i as f32 + 0.8) * lh, size, Color::new(0.18, 0.2, 0.42, 1.0));
-    }
-}
-
-/// The wind button, left of the arrow tab (the camera button is on its right): how many gusts are left today;
-/// lit while a gust is armed (the next tap on the map sends it there).
-pub(crate) fn gust_button(tab: Rect) -> Rect { Rect::new(tab.x - 8.0 - 96.0, tab.y, 96.0, tab.h) }
-
-pub(crate) fn draw_gust_button(r: Rect, left: u32, armed: bool) {
-    let bg = if armed { Color::from_rgba(150, 200, 220, 235) } else if left == 0 { Color::from_rgba(40, 30, 35, 150) } else { Color::from_rgba(40, 30, 35, 220) };
-    draw_rectangle(r.x, r.y, r.w, r.h, bg);
-    draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::from_rgba(150, 120, 110, 255));
-    let label = if armed { "Tap map".to_string() } else { format!("Wind {left}") };
-    let tw = measure_text(&label, None, 18, 1.0).width;
-    let fg = if armed { BLACK } else if left == 0 { Color::from_rgba(200, 190, 185, 255) } else { WHITE };
-    draw_text(&label, r.x + (r.w - tw) / 2.0, r.y + r.h / 2.0 + 6.0, 18.0, fg);
 }
 
 /// A gust where the viewer tapped: three pale curls that spin out and fade over two seconds, with a short note
 /// on what came of it ("" when Wren went to look: walking there says it).
-pub(crate) fn draw_gust_swirl(x: f32, y: f32, age: f32, note: &str, ui: f32) {
+pub(crate) fn draw_gust_swirl(x: f32, y: f32, age: f32, note: &str) {
     if age >= 2.0 { return; }
     let fade = (1.0 - age / 2.0).clamp(0.0, 1.0);
     for k in 0..3 {
@@ -154,19 +144,19 @@ pub(crate) fn draw_gust_swirl(x: f32, y: f32, age: f32, note: &str, ui: f32) {
         // each curl is a short spiral of dots that drifts outward
         for i in 0..7 {
             let t = i as f32 / 6.0;
-            let r = (12.0 + 30.0 * age + 18.0 * t) * ui;
+            let r = 12.0 + 30.0 * age + 18.0 * t;
             let a = turn + t * 1.8;
-            let s = (5.0 - t * 2.5) * ui;
+            let s = 5.0 - t * 2.5;
             let (px, py) = (x + a.cos() * r - s / 2.0, y + a.sin() * r * 0.6 - s / 2.0);
             // a faint shadow keeps the pale curls readable on snow and bright grass
-            draw_rectangle(px + ui, py + ui, s, s, Color::new(0.1, 0.15, 0.25, 0.35 * fade));
+            draw_rectangle(px + 1.0, py + 1.0, s, s, Color::new(0.1, 0.15, 0.25, 0.35 * fade));
             draw_rectangle(px, py, s, s, Color::new(0.95, 0.98, 1.0, fade * (1.0 - t * 0.4)));
         }
     }
     if !note.is_empty() {
-        let size = 18.0 * ui;
+        let size = 18.0;
         let tw = measure_text(note, None, size as u16, 1.0).width;
-        draw_rectangle(x - tw / 2.0 - 4.0 * ui, y + 30.0 * ui, tw + 8.0 * ui, size + 6.0 * ui, Color::new(0.08, 0.07, 0.1, 0.7 * fade));
-        draw_text(note, x - tw / 2.0, y + 30.0 * ui + size * 0.95, size, Color::new(1.0, 0.95, 0.8, fade));
+        panel(Rect::new(x - tw / 2.0 - 8.0, y + 28.0, tw + 16.0, size + 10.0), Color { a: 0.8 * fade, ..PANEL }, Color { a: 0.8 * fade, ..EDGE });
+        draw_text(note, x - tw / 2.0, y + 30.0 + size * 0.95, size, Color::new(1.0, 0.95, 0.8, fade));
     }
 }

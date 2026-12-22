@@ -39,8 +39,8 @@ pub(crate) fn light_at(lights: &[Light], x: f32, y: f32) -> f32 {
 
 /// The light layer: the day-curve veil as a mesh over the view with a corner every half tile. Lights thin the
 /// veil and warm it, and the colours blend smoothly between corners, so pools of lamplight have soft edges.
-/// `cam` is the view's top-left in world pixels, `top` the screen y where the map starts.
-pub(crate) fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32), ts: f32, top: f32, w: f32, h: f32) {
+/// `cam` is the view's top-left in world pixels.
+pub(crate) fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32), ts: f32, w: f32, h: f32) {
     use macroquad::models::{draw_mesh, Mesh, Vertex};
     if veil[3] < 0.01 { return; }
     let step = ts / 2.0;
@@ -51,7 +51,7 @@ pub(crate) fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32)
         let l = light_at(lights, (cam.0 + sx) / ts, (cam.1 + sy) / ts);
         let warm = [1.0, 0.7, 0.35];
         let c = Color::new(veil[0] + (warm[0] - veil[0]) * l, veil[1] + (warm[1] - veil[1]) * l, veil[2] + (warm[2] - veil[2]) * l, veil[3] * (1.0 - 0.88 * l));
-        Vertex::new(sx, top + sy, 0.0, 0.0, 0.0, c)
+        Vertex::new(sx, sy, 0.0, 0.0, 0.0, c)
     };
     let mut upper: Vec<Vertex> = (0..=cols).map(|i| corner(i, 0)).collect();
     for j in 1..=rows {

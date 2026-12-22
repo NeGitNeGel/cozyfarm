@@ -5,6 +5,9 @@ Release notes. When a `vX.Y.Z` tag is pushed, that version's section becomes the
 ## [Unreleased] - Big map
 
 ### Added
+- A new look for everything over the map: rounded dark panels with gold accents, a small season/day/clock chip,
+  resource chips and one bar of buttons at the bottom; the map now fills the screen. Tap anyone to see what they are up
+  to. On phones nothing is cut off any more, letters always show whole, and lesser used buttons sit in a menu.
 - Time runs slower: at 1x a day lasts 8 minutes instead of 2. The farmer walks across the screen at the same speed, but
   a walk now takes minutes of game time instead of hours; jobs take a little longer, and a day's output stays the same.
 - The map grew from 48x28 to 160x96 and is generated from the seed: forest in the north, a rocky hill in the northeast,
