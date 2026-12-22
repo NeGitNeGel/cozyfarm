@@ -9,7 +9,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - `src/main.rs`: rendering and input only (speed keys, HUD buttons). No gameplay rules here. The `main()` loop
   draws the frame; render helpers live in `src/render/` (`sheet` atlas indices, `light`, `critters`, `villagers`,
   `fishing`, `camera`).
-  `src/hud.rs` top panel, `src/font.rs` pixel-font text.
+  `src/hud.rs` layout, top chips, bottom bar and menu, `src/pages.rs` what the character sheets, farm book and
+  diary say, `src/ui.rs` colours, panels and scrolling pages, `src/font.rs` pixel-font text.
 - Sprites: `src/sprites.rs` (palette, 16x16 char grids), `sprites_gen.rs` (code-made tiles/trees), `sprites_bld.rs`
   (buildings), `sprites_life.rs` (farmer, animals, villagers, icons), `src/art.rs` (season atlases).
 - `src/platform.rs`: desktop vs web (save, start options `COZY_*` env / `?seed=&day=...`, logging).

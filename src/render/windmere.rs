@@ -6,14 +6,14 @@ use crate::*;
 use sim::story::Place;
 use sim::terrain::{river_x, STILLWATER, THORNE_Y, TOBIAS, TOBIAS_FIELD, TWO_PENNY_Y, WHISTLER};
 
-/// Where the map is on screen: tile size, pixel scale, camera and the map's top edge.
-pub(crate) struct MapView { pub ts: f32, pub scale: f32, pub cam: (f32, f32), pub top: f32 }
+/// Where the map is on screen: tile size, pixel scale and camera.
+pub(crate) struct MapView { pub ts: f32, pub scale: f32, pub cam: (f32, f32) }
 
 impl MapView {
-    fn at(&self, x: f32, y: f32) -> (f32, f32) { (x * self.ts - self.cam.0, y * self.ts + self.top - self.cam.1) }
+    fn at(&self, x: f32, y: f32) -> (f32, f32) { (x * self.ts - self.cam.0, y * self.ts - self.cam.1) }
     fn visible(&self, x: f32, y: f32, pad: f32) -> bool {
         let (sx, sy) = self.at(x, y);
-        sx > -pad * self.ts && sx < screen_width() + pad * self.ts && sy > self.top - pad * self.ts && sy < screen_height() + pad * self.ts
+        sx > -pad * self.ts && sx < screen_width() + pad * self.ts && sy > -pad * self.ts && sy < screen_height() + pad * self.ts
     }
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32, thick_scale: f32)
     let x0 = (v.cam.0 / ts).floor().max(0.0) as usize;
     let y0 = ((v.cam.1 / ts).floor().max(0.0) as usize).max(THORNE_Y.saturating_sub(3));
     let x1 = (((v.cam.0 + screen_width()) / ts).ceil() as usize + 1).min(MAP_W);
-    let y1 = (((v.cam.1 + screen_height() - v.top) / ts).ceil() as usize + 1).min(MAP_H);
+    let y1 = (((v.cam.1 + screen_height()) / ts).ceil() as usize + 1).min(MAP_H);
     if y1 <= y0 || x1 <= x0 { return; }
     let thick = |x: usize, y: usize| -> f32 {
         let bank = river_x(y.min(MAP_H - 1), seed) + 1.2;

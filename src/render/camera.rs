@@ -1,4 +1,4 @@
-//! The camera tour and the arrow tab of the top panel.
+//! The camera: its tour of the land, following the farmer, and panning freely.
 
 use crate::*;
 
@@ -27,23 +27,6 @@ pub(crate) fn tour_at(points: &[(f32, f32)], t: f64) -> (f32, f32) {
     let f = f * f * (3.0 - 2.0 * f);
     let (a, b) = (points[k % points.len()], points[(k + 1) % points.len()]);
     (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
-}
-
-/// The arrow tab that opens and hides the top panel: centred just under the panel's visible edge, big enough
-/// for a thumb.
-pub(crate) fn hud_tab(hud_h: f32) -> Rect {
-    let (w, h) = (56.0, 26.0);
-    Rect::new((screen_width() - w) / 2.0, hud_h, w, h)
-}
-
-/// Draws the tab: a down arrow when the panel is hidden (tap to open), an up arrow when it is shown (tap to hide).
-pub(crate) fn draw_hud_tab(r: Rect, open: bool) {
-    draw_rectangle(r.x, r.y, r.w, r.h, Color::from_rgba(40, 30, 35, 220));
-    draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::from_rgba(150, 120, 110, 255));
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let c = Color::from_rgba(240, 220, 170, 255);
-    if open { draw_triangle(vec2(cx - 9.0, cy + 4.0), vec2(cx + 9.0, cy + 4.0), vec2(cx, cy - 5.0), c); }
-    else { draw_triangle(vec2(cx - 9.0, cy - 4.0), vec2(cx + 9.0, cy - 4.0), vec2(cx, cy + 5.0), c); }
 }
 
 /// One frame of pointer input: a held mouse button or the fingers on the screen.
@@ -177,17 +160,4 @@ impl CamCtl {
 pub(crate) fn clamp_view(c: (f32, f32), view: (f32, f32)) -> (f32, f32) {
     let axis = |v: f32, half: f32, size: f32| if size <= 2.0 * half { size / 2.0 } else { v.clamp(half, size - half) };
     (axis(c.0, view.0 / 2.0, MAP_W as f32), axis(c.1, view.1 / 2.0, MAP_H as f32))
-}
-
-/// The camera button beside the arrow tab: shows the mode and switches it on a tap (V on the keyboard).
-pub(crate) fn cam_button(tab: Rect) -> Rect { Rect::new(tab.right() + 8.0, tab.y, 96.0, tab.h) }
-
-pub(crate) fn cam_label(free: bool) -> &'static str { if free { "Free" } else { "Follow" } }
-
-pub(crate) fn draw_cam_button(r: Rect, free: bool) {
-    draw_rectangle(r.x, r.y, r.w, r.h, if free { Color::from_rgba(200, 160, 70, 230) } else { Color::from_rgba(40, 30, 35, 220) });
-    draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::from_rgba(150, 120, 110, 255));
-    let label = cam_label(free);
-    let tw = crate::font::measure_text(label, None, 18, 1.0).width;
-    crate::font::draw_text(label, r.x + (r.w - tw) / 2.0, r.y + r.h / 2.0 + 6.0, 18.0, if free { BLACK } else { WHITE });
 }
