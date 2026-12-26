@@ -31,8 +31,8 @@ pub(crate) fn sky(phase: f64) -> Sky {
     const K: [(f32, [[f32; 3]; 2]); 11] = [
         (0.0, NIGHT), (0.16, NIGHT), (DAWN, [[0.44, 0.44, 0.68]; 2]),
         (0.25, [[1.10, 0.82, 0.68], [0.54, 0.50, 0.74]]), (0.32, [[1.10, 0.99, 0.82], [0.60, 0.62, 0.81]]),
-        (0.42, DAY), (0.62, DAY), (0.73, [[1.16, 0.95, 0.70], [0.64, 0.57, 0.76]]),
-        (0.785, [[1.08, 0.72, 0.56], [0.50, 0.42, 0.66]]), (DUSK, [[0.44, 0.40, 0.66]; 2]), (0.88, NIGHT),
+        (0.42, DAY), (0.62, DAY), (0.73, [[1.14, 0.94, 0.78], [0.62, 0.58, 0.80]]),
+        (0.785, [[1.08, 0.80, 0.74], [0.50, 0.46, 0.74]]), (DUSK, [[0.44, 0.40, 0.66]; 2]), (0.88, NIGHT),
     ];
     let p = phase.rem_euclid(1.0) as f32;
     let i = K.iter().rposition(|k| k.0 <= p).unwrap_or(0);
@@ -188,9 +188,9 @@ void main() {
 #endif
   vec3 light = mix(Shade.rgb, Sun.rgb * face, lit);
   vec3 o = c * light;
-  // the eye loses colour in the dark, and low sun tints even green grass with its own colour
+  // the eye loses colour in the dark, and low sun takes a little of it too (more turns grass olive and water grey)
   float grey = dot(c, vec3(0.30, 0.55, 0.15));
-  o = mix(o, grey * light * 1.08, 0.30 * Sun.a + clamp((Sun.r - Sun.b) * 0.5, 0.0, 0.25));
+  o = mix(o, grey * light * 1.08, 0.30 * Sun.a + clamp((Sun.r - Sun.b) * 0.5, 0.0, 0.05));
   // lamps: brightest close by, falling off softly, on the side that faces them
   float sum = 0.0;
   for (int i = 0; i < LAMPS; i++) {
@@ -390,6 +390,14 @@ mod tests {
 
     /// Shadows point west in the morning and east in the evening, shortest around noon, and never jump: sun and
     /// moon change places only while nothing casts a shadow.
+    #[test]
+    fn low_sun_keeps_grass_green_and_water_blue() {
+        for p in [0.25, 0.70, 0.73, 0.75, 0.77, 0.785] {
+            let [r, g, b] = sky(p).sun;
+            assert!(0.70 * g > 0.49 * r, "grass turns olive at {p}");
+            assert!(0.66 * b > 0.50 * g && 0.50 * g > 0.35 * r, "water turns grey at {p}");
+        }
+    }
     #[test]
     fn shadows_turn_and_lengthen_with_the_hour() {
         let len = |p: f64| { let c = sky(p).cast; c.0.hypot(c.1) };
