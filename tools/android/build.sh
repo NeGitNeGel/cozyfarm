@@ -29,7 +29,11 @@ done
 mq=$(cargo metadata --format-version 1 --manifest-path "$here/Cargo.toml" | python3 -c '
 import json, sys, os
 print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"] == "miniquad"))')
-sed -e 's/TARGET_PACKAGE_NAME/com.cozyfarm.test/' -e 's/LIBRARY_NAME/cozyfarm/' "$mq/java/MainActivity.java" > "$work/java/MainActivity.java"
+# (Android may close the activity and make a new one in the same process; miniquad would then start a second game thread
+# beside the first and stop with "THREAD_ID": so the process ends with its activity, and the next one starts clean)
+sed -e 's/TARGET_PACKAGE_NAME/com.cozyfarm.test/' -e 's/LIBRARY_NAME/cozyfarm/' \
+  -e 's/QuadNative.activityOnDestroy();/& android.os.Process.killProcess(android.os.Process.myPid());/' "$mq/java/MainActivity.java" > "$work/java/MainActivity.java"
+grep -q killProcess "$work/java/MainActivity.java"
 cp "$mq/java/QuadNative.java" "$work/java/quad_native/"
 javac -nowarn --release 11 -cp "$jar" -d "$work/classes" "$work/java/MainActivity.java" "$work/java/quad_native/QuadNative.java"
 "$bt/d8" --release --min-api 24 --lib "$jar" --output "$work/pkg" $(find "$work/classes" -name '*.class')

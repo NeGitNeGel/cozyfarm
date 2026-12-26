@@ -43,6 +43,11 @@ adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 2)); sleep 8; alive tap;
 sleep 60; alive "a minute later"; memory "a minute later"
 adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell am start -W -n $pkg/.MainActivity; sleep 12; alive "back from the background"; shot 3_back; memory back
+# Android closes activities left behind when it needs room, but may keep their process: coming back must still work
+adb shell settings put global always_finish_activities 1
+adb shell input keyevent KEYCODE_HOME; sleep 5
+adb shell am start -W -n $pkg/.MainActivity; sleep 12; alive "back after Android closed it"; shot 3_reopened
+adb shell settings put global always_finish_activities 0
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 10; alive turned; shot 4_turned; memory turned
 adb root > /dev/null 2>&1 || true; sleep 3; adb wait-for-device
 # the game made its folders there, so a save has somewhere to live
