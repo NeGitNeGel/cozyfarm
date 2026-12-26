@@ -8,6 +8,8 @@ Release notes. When a `vX.Y.Z` tag is pushed, that version's section becomes the
 - Light and shadow: trees, buildings, people and animals cast shadows that turn and lengthen with the hour, mornings and
   evenings are warm, nights are blue, clouds pass over the land, and lamps and windows give a soft glow instead of a flat
   yellow one. A slow phone gets a simpler light by itself (`?light=1` or `2` picks one, `?fps=1` shows the speed).
+- Windows and lamps glow softly after dark, mist lies over the fields at dawn and lifts as the sun climbs, and the low sun
+  rims roofs and trees. The game draws each picture with far less work, most of all zoomed out.
 - A new look for everything over the map: rounded dark panels with gold accents, a small season/day/clock chip,
   resource chips and one bar of buttons at the bottom; the map now fills the screen. Tap anyone to see what they are up
   to. On phones nothing is cut off any more, letters always show whole, and lesser used buttons sit in a menu.

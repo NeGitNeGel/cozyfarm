@@ -1420,19 +1420,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
 
-        // low mist hangs over the ground at dawn on cool or damp mornings
-        {
-            let mist = (1.0 - (p - 0.28).abs() / 0.1).max(0.0);
-            if mist > 0.0 && (world.weather != Weather::Sunny || matches!(world.season(), Season::Autumn | Season::Winter)) {
-                let t = vt as f32;
-                for i in 0..6 {
-                    let y = wy + wh * (0.45 + i as f32 * 0.09);
-                    let off = (t * 6.0 + i as f32 * 140.0) % (screen_width() + 300.0) - 150.0;
-                    draw_ellipse(off, y, 260.0, 18.0 * scale, 0.0, Color::new(0.92, 0.94, 1.0, 0.10 * mist));
-                }
-            }
-        }
-
         // light: the sky's colours and shadows over the world only, warmed around lamps and lit windows
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
         grey += (greyness(&world) - grey) * (1.0 - (-get_frame_time() * 0.8).exp());
@@ -1477,7 +1464,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             if fog > 0.0 { draw_thorne_fog(&mv, seed, vt as f32, fog); } draw_place_names(&mv, seed); }
         // on clear days the shadows of clouds drift over the land
         let clouds = if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 { 0.4 } else { 0.0 } * (1.0 - grey);
-        lighting.finish(art, &Scene { sky, grey, clouds, clock: vt as f32, lights: &lights, marks: &marks.borrow(), cam: (cam_x, cam_y), scale, cheap: guard.cheap });
+        lighting.finish(art, &Scene { mist: mist(&world), drift: vt as f32 * 0.012 + drift * 0.02, sky, grey, clouds, clock: vt as f32, lights: &lights, marks: &marks.borrow(), cam: (cam_x, cam_y), scale, cheap: guard.cheap });
         font::flush_signs(|c| sky.over(c));
         if windmere { draw_lanterns(&mv, &world, seed, vt as f32); draw_bonfire(&mv, &world, vt as f32); }
 

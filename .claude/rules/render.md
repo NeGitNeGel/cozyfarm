@@ -36,6 +36,12 @@ paths:
   One shader pass (`LIGHT`) joins them with `sky()` (sun and shade colour per time of day), `Light`s and drifting cloud
   shadows. Drawn after `lighting.finish`: only things that should ignore the light (stars, fireflies, HUD).
   Words on signs wait in `font::hold_signs` and are drawn at full size after the light.
+- The still ground (grass, fields, paths, flowers, details) is baked into a texture (render/ground.rs) and baked again only
+  when a tile's looks, the season's art or the view changes. A new thing that lies still on the ground belongs in its
+  `draw_tile`; one that grows, moves or sits on water is drawn live. Soft shadows on the ground use `contact` (the disc in
+  the sprite atlas): switching texture between sprites costs a draw call each time.
+- Same shader pass, full light only: stepped morning mist (`mist()`), contact shade under what stands, the low sun's rim
+  (`Sky::rim`), a soft shoulder for bright spots. `HALO` lays a stepped glow round every `Mark::Glow` afterwards.
 - The shader has a cheap version (`#define CHEAP`): `LightGuard` switches to it after 3 seconds under 27 fps and stays
   there. `?light=1` cheap, `?light=2` full, `?fps=1` shows frames per second. Screenshots on a slow machine need `light=2`.
   `snow_cover` fades winter art in/out.

@@ -2,7 +2,7 @@
 //! puts them on the world.
 
 use crate::*;
-use macroquad::miniquad::{UniformDesc, UniformType};
+use macroquad::miniquad::{BlendFactor, BlendState, BlendValue, Equation, UniformDesc, UniformType};
 use macroquad::models::{draw_mesh, Mesh, Vertex};
 
 /// Darkness overlay alpha for the current time of day.
@@ -69,6 +69,13 @@ impl Sky {
         }
         self
     }
+    /// How strongly the low sun rims what stands: 0 at noon and at night, most in the hour after dawn and before dusk.
+    pub(crate) fn rim(&self) -> f32 {
+        if self.night > 0.0 { return 0.0; }
+        let low = ((self.cast.0.abs() - 0.75) / 0.7).clamp(0.0, 1.0);
+        // no sun, no rim: the light on top and in the shade are the same when it is down
+        low * ((self.sun[0] - self.shade[0]) / 0.4).clamp(0.0, 1.0)
+    }
     /// The colour to draw something with that is painted over the lit picture (signs' letters).
     pub(crate) fn over(&self, c: Color) -> Color {
         let m = |j: usize| ((self.sun[j] + self.shade[j]) * 0.5).min(1.0);
@@ -79,6 +86,15 @@ impl Sky {
 /// How much the weather greys the light, 0..1.
 pub(crate) fn greyness(world: &World) -> f32 {
     if world.storm_now() { 1.0 } else if world.raining_now() { 0.8 } else if world.weather == Weather::Snow { 0.75 } else { 0.0 }
+}
+
+/// How thick the morning mist lies, 0..1: it gathers before dawn and thins as the sun climbs, gone by nine. Cool, damp and
+/// autumn mornings have more of it; wind and storms blow it away.
+pub(crate) fn mist(world: &World) -> f32 {
+    let p = world.phase() as f32;
+    let hour = ((p - 0.17) / 0.06).clamp(0.0, 1.0) * ((0.37 - p) / 0.12).clamp(0.0, 1.0);
+    let damp = if world.weather != Weather::Sunny || matches!(world.season(), Season::Autumn | Season::Winter) { 1.0 } else { 0.65 };
+    if world.storm_now() { 0.0 } else { hour * damp * (1.0 - (world.wind - 0.5).max(0.0) * 1.6).clamp(0.0, 1.0) }
 }
 
 /// Eases the light down to the cheap setting when the frames come too slowly. Once down it stays down, so the
@@ -154,7 +170,22 @@ void main() {
   else gl_FragColor = vec4(0.5, 0.5, col.g, 1.0);
 }";
 
-/// The light itself. The cheap one (`#define CHEAP`) leaves out relief, soft shadow edges and drifting clouds.
+/// A soft halo round something that glows, in steps like the rest of the picture. The corners' texture coordinates
+/// count sprite pixels from the glowing middle; the vertex colour holds half its size, the reach and the strength.
+const HALO: &str = "#version 100
+precision highp float;
+varying vec2 uv; varying vec4 col;
+uniform sampler2D Texture;
+void main() {
+  vec2 d = max(abs(floor(uv) + 0.5) - col.rg * 64.0, 0.0);
+  float a = 1.0 - length(d) / (col.b * 64.0);
+  if (a <= 0.0) discard;
+  a = floor(a * a * 7.0 + 0.5) / 7.0;
+  gl_FragColor = vec4(vec3(1.0, 0.66, 0.30) * a * col.a, 1.0);
+}";
+
+/// The light itself. The cheap one (`#define CHEAP`) leaves out relief, soft shadow edges, drifting clouds, mist, contact
+/// shade, the sun's rim and the soft shoulder of bright spots.
 const LIGHT: &str = "
 precision highp float;
 varying vec2 uv; varying vec4 col;
@@ -163,6 +194,7 @@ uniform vec4 View;   // size of the picture, its corner on the map (world pixels
 uniform vec4 Sun;    // colour on whatever the sun reaches, night
 uniform vec4 Shade;  // colour in the shade, how thick the drifting clouds are
 uniform vec4 Way;    // towards the sun, animation clock, grey weather
+uniform vec4 Air;    // morning mist 0..1, how far it has drifted, the low sun's rim 0..1
 uniform vec4 Lamps[LAMPS]; // place in the picture, reach, strength
 float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) {
@@ -186,16 +218,37 @@ void main() {
     lit *= 1.0 - Shade.a * smoothstep(0.52, 0.76, k);
   }
 #endif
+  vec3 c0 = c; // before the contact shade
+#ifndef CHEAP
+  if (m.a < 0.25) {
+    // contact shade: the ground darkens in the three pixels below whatever stands on it
+    float near = texture2D(Plan, uv - vec2(0.0, 1.0) / View.xy).a, mid = texture2D(Plan, uv - vec2(0.0, 2.0) / View.xy).a, far = texture2D(Plan, uv - vec2(0.0, 3.0) / View.xy).a;
+    c *= near > 0.25 ? 0.72 : mid > 0.25 ? 0.83 : far > 0.25 ? 0.92 : 1.0;
+  }
+#endif
   vec3 light = mix(Shade.rgb, Sun.rgb * face, lit);
   vec3 o = c * light;
   // the eye loses colour in the dark, and low sun takes a little of it too (more turns grass olive and water grey)
   float grey = dot(c, vec3(0.30, 0.55, 0.15));
   o = mix(o, grey * light * 1.08, 0.30 * Sun.a + clamp((Sun.r - Sun.b) * 0.5, 0.0, 0.05));
+#ifndef CHEAP
+  // the low sun draws a thin bright line along the side that faces it
+  if (Air.z > 0.0 && m.a > 0.25 && m.a < 0.75 && texture2D(Plan, uv + vec2(sign(Way.x), 0.0) / View.xy).a < 0.25)
+    o += (c * 0.7 + vec3(0.20, 0.14, 0.07)) * Sun.rgb * Air.z * m.b;
+  // morning mist in flat steps, two pixels high, thinner over what stands up out of it
+  if (Air.x > 0.0) {
+    vec2 w = vec2(View.z + p.x, floor((View.w + p.y) * 0.5) * 2.0);
+    float k = noise(vec2(w.x * 0.011 - Air.y, w.y * 0.034)) * 0.65 + noise(vec2(w.x * 0.027 + Air.y * 0.6, w.y * 0.09 + 7.0)) * 0.35;
+    k = clamp((k - 0.78 + 0.50 * Air.x) * 2.6, 0.0, 1.0);
+    k = floor(k * 4.0 + 0.5) / 4.0 * (m.a > 0.25 ? 0.45 : 1.0);
+    o = mix(o, vec3(0.84, 0.88, 0.94) * (Sun.rgb * 0.35 + Shade.rgb * 0.45) + 0.16, k * (0.18 + 0.30 * Air.x));
+  }
+#endif
   // lamps: brightest close by, falling off softly, on the side that faces them
   float sum = 0.0;
   for (int i = 0; i < LAMPS; i++) {
     vec4 l = Lamps[i];
-    if (l.z < 1.0) continue;
+    if (l.z < 1.0) break; // the strongest come first, the rest are empty
     vec2 d = l.xy - p;
     float e = length(d * vec2(1.0, 1.25)) / l.z;
     if (e >= 1.0) continue;
@@ -208,7 +261,12 @@ void main() {
   // many lamps together never burn the picture out
   sum = 1.0 - exp(-1.3 * sum);
   o += mix(c, vec3(grey), 0.38) * vec3(1.42, 0.78, 0.36) * sum * max(1.15 - dot(light, vec3(0.33)), 0.15) + vec3(0.07, 0.03, 0.008) * sum;
-  if (m.a > 0.75) o = mix(o, c, m.b);
+  if (m.a > 0.75) o = mix(o, c0, m.b);
+#ifndef CHEAP
+  // a soft shoulder instead of a hard stop at white, on all three colours alike so the hue stays
+  float top = max(o.r, max(o.g, o.b));
+  if (top > 0.85) { float t = 1.0 - min((top - 0.85) / 0.30, 1.0); o *= (1.0 - 0.15 * t * t) / top; }
+#endif
   gl_FragColor = vec4(o, 1.0);
 }";
 
@@ -218,10 +276,12 @@ const LAMPS_CHEAP: usize = 6;
 /// The render targets and shaders of the light. The world is drawn into `picture` at one pixel per sprite pixel, a
 /// second small picture (`plan`) says what stands, what lies in shadow and what glows, and one pass over both of
 /// them makes `lit`, which is then laid on the screen as large pixels.
-pub(crate) struct Lighting { picture: RenderTarget, plan: RenderTarget, lit: RenderTarget, size: (u32, u32), plan_mat: Material, light_mat: [Material; 2] }
+pub(crate) struct Lighting { picture: RenderTarget, plan: RenderTarget, lit: RenderTarget, size: (u32, u32), plan_mat: Material, halo_mat: Material, light_mat: [Material; 2] }
 
 /// What the light pass needs to know about this frame.
 pub(crate) struct Scene<'a> {
+    /// `mist` 0..1, `drift` how far the wind has carried it.
+    pub(crate) mist: f32, pub(crate) drift: f32,
     pub(crate) sky: Sky, pub(crate) grey: f32, pub(crate) clouds: f32, pub(crate) clock: f32,
     pub(crate) lights: &'a [Light], pub(crate) marks: &'a [Mark], pub(crate) cam: (f32, f32), pub(crate) scale: f32, pub(crate) cheap: bool,
 }
@@ -258,7 +318,8 @@ impl Quads {
 impl Lighting {
     pub(crate) fn new() -> Self {
         let uniforms = || vec![UniformDesc::new("View", UniformType::Float4), UniformDesc::new("Sun", UniformType::Float4),
-            UniformDesc::new("Shade", UniformType::Float4), UniformDesc::new("Way", UniformType::Float4)];
+            UniformDesc::new("Shade", UniformType::Float4), UniformDesc::new("Way", UniformType::Float4),
+            UniformDesc::new("Air", UniformType::Float4)];
         let load = |fragment: &str, params: MaterialParams| load_material(ShaderSource::Glsl { vertex: VERTEX, fragment }, params).expect("light shader");
         let light = |head: &str, lamps: usize| {
             let mut u = uniforms();
@@ -268,6 +329,9 @@ impl Lighting {
         Lighting {
             picture: target(1, 1), plan: target(1, 1), lit: target(1, 1), size: (1, 1),
             plan_mat: load(PLAN, MaterialParams::default()),
+            // each halo brightens what is left up to white, so overlapping ones never burn out
+            halo_mat: load(HALO, MaterialParams { pipeline_params: PipelineParams { color_blend: Some(BlendState::new(Equation::Add,
+                BlendFactor::OneMinusValue(BlendValue::DestinationColor), BlendFactor::One)), ..Default::default() }, ..Default::default() }),
             light_mat: [light("", LAMPS), light("#define CHEAP\n", LAMPS_CHEAP)],
         }
     }
@@ -303,6 +367,7 @@ impl Lighting {
         mat.set_uniform("Sun", [s.sky.sun[0], s.sky.sun[1], s.sky.sun[2], s.sky.night]);
         mat.set_uniform("Shade", [s.sky.shade[0], s.sky.shade[1], s.sky.shade[2], s.clouds]);
         mat.set_uniform("Way", [way.x, way.y, s.clock, s.grey]);
+        mat.set_uniform("Air", [s.mist, s.drift, s.sky.rim() * (1.0 - s.grey), 0.0]);
         // the lamps in view, the strongest first when there are more than the shader takes
         let t = TILE as f32;
         let mut lamps: Vec<[f32; 4]> = s.lights.iter().map(|l| [l.x * t - left, l.y * t - top, l.r * t, l.k])
@@ -314,9 +379,27 @@ impl Lighting {
         gl_use_material(mat);
         draw_texture_ex(&self.picture.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
         gl_use_default_material();
+        if !s.cheap { self.draw_halos(s); }
         set_default_camera();
         draw_texture_ex(&self.lit.texture, -s.cam.0.rem_euclid(s.scale), -s.cam.1.rem_euclid(s.scale), WHITE,
             DrawTextureParams { dest_size: Some(vec2(w * s.scale, h * s.scale)), ..Default::default() });
+    }
+
+    /// A halo round every lit window, door and lamp, laid over the lit picture.
+    fn draw_halos(&self, s: &Scene) {
+        gl_use_material(&self.halo_mat);
+        let off = vec2(s.cam.0.rem_euclid(s.scale), s.cam.1.rem_euclid(s.scale));
+        for m in s.marks {
+            let Mark::Glow(r, k) = *m else { continue };
+            if k < 0.05 { continue; }
+            let (mid, half) = (((r.center() + off) / s.scale).round(), r.size() / s.scale / 2.0);
+            let reach = 7.0 + half.x.max(half.y) * 1.2;
+            let e = (half + reach).ceil();
+            let c = Color::new(half.x / 64.0, half.y / 64.0, reach / 64.0, 0.6 * k);
+            let v = [(-e.x, -e.y), (e.x, -e.y), (e.x, e.y), (-e.x, e.y)].map(|(x, y)| Vertex::new(mid.x + x, mid.y + y, 0.0, x, y, c)).to_vec();
+            draw_mesh(&Mesh { vertices: v, indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+        }
+        gl_use_default_material();
     }
 
     /// Draws the plan: first every shadow on the ground, then what stands up over them, then what glows.
@@ -448,6 +531,27 @@ mod tests {
         assert_eq!(noon.clouded(0.0), noon);
         let snowy = dusk.on_snow(1.0);
         assert!(snowy.sun[0] > snowy.sun[2] && snowy.sun[0] - snowy.sun[2] < 0.6 * (dusk.sun[0] - dusk.sun[2]));
+    }
+
+    #[test]
+    fn the_rim_belongs_to_the_low_sun() {
+        assert_eq!((sky(0.5).rim(), sky(0.95).rim(), sky(0.05).rim()), (0.0, 0.0, 0.0));
+        assert!(sky(0.27).rim() > 0.3 && sky(0.76).rim() > 0.3);
+        assert_eq!(sky(0.76).clouded(1.0).rim(), 0.0);
+        for i in 1..=2000 {
+            let (a, b) = (sky((i - 1) as f64 / 2000.0).rim(), sky(i as f64 / 2000.0).rim());
+            assert!((a - b).abs() < 0.06, "the rim jumps at {i}");
+        }
+    }
+
+    #[test]
+    fn mist_gathers_at_dawn_and_is_gone_by_nine() {
+        let mut world = World::new(7);
+        world.weather = Weather::Sunny;
+        world.wind = 0.2;
+        let mut at = |hour: f64| { world.time = hour / 24.0 * DAY; mist(&world) };
+        assert!(at(6.0) > 0.4 && at(7.5) < at(6.0) && at(7.5) > 0.0);
+        assert_eq!((at(9.0), at(12.0), at(20.0), at(3.0)), (0.0, 0.0, 0.0, 0.0));
     }
 
     #[test]
