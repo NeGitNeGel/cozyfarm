@@ -29,8 +29,16 @@ paths:
   HUD icons. Animals (`Critter`) and villagers are render-only state (render/critters.rs, villagers.rs), never in the sim.
 - `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide) plus the edge-tile atlas
   (autotiled borders of water, fields, paths, ice).
-- Lighting (render/light.rs): `day_curve` gives the veil colour per time of day; `draw_light_layer` draws it as a vertex-coloured mesh
-  thinned around `Light`s (lantern, farmer's lamp, `lit_windows`). `snow_cover` fades winter art in/out.
+- Lighting (render/light.rs): the world is drawn into a small picture, one pixel per sprite pixel (`Lighting::begin`; the
+  code still draws in screen coordinates, so keep lines at least `scale` wide or they vanish). What stands up is noted as
+  `Mark`s while it is drawn (`standing` in main.rs); `draw_plan` turns them into a second picture: shadows (each sprite's
+  outline laid on the ground along `Sky::cast`), which way pixels face (`Art::relief`, made at startup), and what glows.
+  One shader pass (`LIGHT`) joins them with `sky()` (sun and shade colour per time of day), `Light`s and drifting cloud
+  shadows. Drawn after `lighting.finish`: only things that should ignore the light (stars, fireflies, HUD).
+  Words on signs wait in `font::hold_signs` and are drawn at full size after the light.
+- The shader has a cheap version (`#define CHEAP`): `LightGuard` switches to it after 3 seconds under 27 fps and stays
+  there. `?light=1` cheap, `?light=2` full, `?fps=1` shows frames per second. Screenshots on a slow machine need `light=2`.
+  `snow_cover` fades winter art in/out.
 - Effects (render-only): `wind_now` drives sway/smoke/sails/rain; reflections pass after the ground; `Obj::Building`
   shows construction; festival stalls/revellers/bunting in the village; camera tour (`tour_points` in render/camera.rs, key C).
   New colours go in `PALETTE` (test `the_palette_stays_disciplined`).

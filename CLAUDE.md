@@ -13,8 +13,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   diary say, `src/ui.rs` colours, panels and scrolling pages, `src/font.rs` pixel-font text.
 - Sprites: `src/sprites.rs` (palette, 16x16 char grids), `sprites_gen.rs` (code-made tiles/trees), `sprites_bld.rs`
   (buildings), `sprites_life.rs` (farmer, animals, villagers, icons), `src/art.rs` (season atlases).
-- `src/platform.rs`: desktop vs web (save, start options `COZY_*` env / `?seed=&day=...`, logging).
-  `web/`: web shell. `tools/`: analyzer, web server, screenshots.
+- `src/platform.rs`: desktop vs web vs Android (save, start options `COZY_*` env / `?seed=&day=...`, logging).
+  `web/`: web shell. `tools/`: analyzer, web server, screenshots, `tools/android/` test package (`docs/android.md`).
 - `ROADMAP.md`: open work only. Finished items live in `docs/roadmap-archive.md` (read it only when you need history).
 - Detail for render and telemetry work loads from `.claude/rules/` when you open those files.
 - Autonomous agents: `docs/agents/decision-guide.md` (how to decide, Leo's standing decisions, what needs Leo),
@@ -25,7 +25,8 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   play every scene to the finale (test `the_story_plays_on_with_no_wind_at_all`). A gust may only make a scene a
   little earlier, change where it starts or its tone, or open a small side detail; every script moment that a
   gust "triggers" has a no-gust fallback (see `src/sim/story/wind.rs`). No `Cond` reads gust or trust state.
-- Keep the binary small: no new crates unless essential; no image/audio asset files.
+- Keep the binary small: no new crates unless essential. Generated PNG atlases (sprites, height and normal maps) are
+  allowed; no other image or audio asset files. The engine stays macroquad.
 - Every gameplay change needs a headless test (`cargo test --release -q`). The 10-day survival test must stay
   green: the farmer never faints in normal conditions.
 - Time: `TIME_SCALE` (sim seconds per real second at 1x; main.rs multiplies it in), `WALK_SPEED` in sim seconds,

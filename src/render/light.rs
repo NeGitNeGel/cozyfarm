@@ -1,75 +1,354 @@
-//! The day's colour veil, lamps and lit windows, snow cover and darkness.
+//! Light and shadow: the sky's colours through the day, cast shadows, lamps and lit windows, and the shader pass that
+//! puts them on the world.
 
 use crate::*;
+use macroquad::miniquad::{UniformDesc, UniformType};
+use macroquad::models::{draw_mesh, Mesh, Vertex};
 
 /// Darkness overlay alpha for the current time of day.
 /// Daylight hours (heat veils are drawn only then).
 pub(crate) fn p_day_ok(phase: f64) -> bool { (0.25..0.8).contains(&phase) }
 
-/// Colour and strength of the veil laid over the world through the day (phase 0 midnight .. 0.5 noon):
-/// deep blue at night, violet then amber at dawn and dusk, warm in the early and late hours, clear at midday.
-pub(crate) fn day_curve(phase: f64) -> [f32; 4] {
-    pub(crate) const K: [(f32, [f32; 4]); 11] = [
-        (0.00, [0.03, 0.05, 0.16, 0.62]), (0.17, [0.05, 0.07, 0.20, 0.58]), (0.215, [0.30, 0.20, 0.42, 0.40]),
-        (0.25, [0.95, 0.52, 0.30, 0.22]), (0.32, [1.00, 0.82, 0.55, 0.07]), (0.42, [1.0, 1.0, 1.0, 0.0]),
-        (0.64, [1.0, 1.0, 1.0, 0.0]), (0.74, [1.00, 0.62, 0.28, 0.16]), (0.79, [0.62, 0.26, 0.36, 0.34]),
-        (0.85, [0.07, 0.07, 0.22, 0.56]), (1.00, [0.03, 0.05, 0.16, 0.62]),
+/// The light over the whole view at one moment: what the sun (or the moon) lays on whatever it reaches, what is left
+/// in the shade, and where a shadow falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sky {
+    pub(crate) sun: [f32; 3],
+    pub(crate) shade: [f32; 3],
+    /// Shadow of a thing one pixel tall, in pixels right and down (always a little up the screen: the sun stands
+    /// on the viewer's side).
+    pub(crate) cast: (f32, f32),
+    /// 0 by day .. 1 at night.
+    pub(crate) night: f32,
+}
+
+/// Sun and shade colour through the day (phase 0 midnight .. 0.5 noon): moonlit blue at night, amber at dawn and
+/// dusk, clear at midday. Where the two colours meet (dawn 0.205, dusk 0.825) nothing casts a shadow, so sun and
+/// moon change places there unseen.
+pub(crate) fn sky(phase: f64) -> Sky {
+    const NIGHT: [[f32; 3]; 2] = [[0.42, 0.53, 0.86], [0.27, 0.35, 0.64]];
+    const DAY: [[f32; 3]; 2] = [[1.05, 1.03, 0.97], [0.62, 0.68, 0.84]];
+    const K: [(f32, [[f32; 3]; 2]); 11] = [
+        (0.0, NIGHT), (0.16, NIGHT), (DAWN, [[0.44, 0.44, 0.68]; 2]),
+        (0.25, [[1.10, 0.82, 0.68], [0.54, 0.50, 0.74]]), (0.32, [[1.10, 0.99, 0.82], [0.60, 0.62, 0.81]]),
+        (0.42, DAY), (0.62, DAY), (0.73, [[1.16, 0.95, 0.70], [0.64, 0.57, 0.76]]),
+        (0.785, [[1.08, 0.72, 0.56], [0.50, 0.42, 0.66]]), (DUSK, [[0.44, 0.40, 0.66]; 2]), (0.88, NIGHT),
     ];
     let p = phase.rem_euclid(1.0) as f32;
-    let i = K.iter().rposition(|k| k.0 <= p).unwrap_or(0).min(K.len() - 2);
-    let (a, b) = (K[i], K[i + 1]);
+    let i = K.iter().rposition(|k| k.0 <= p).unwrap_or(0);
+    let (a, b) = (K[i], K.get(i + 1).copied().unwrap_or((1.0, NIGHT)));
     let t = ((p - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
     let t = t * t * (3.0 - 2.0 * t);
-    std::array::from_fn(|j| a.1[j] + (b.1[j] - a.1[j]) * t)
+    let mix = |c: usize| std::array::from_fn(|j| a.1[c][j] + (b.1[c][j] - a.1[c][j]) * t);
+    // -1 rising .. 1 setting, for the sun by day and the moon by night
+    let day = (DAWN..DUSK).contains(&p);
+    let way = if day { (p - DAWN) / (DUSK - DAWN) } else { (p - DUSK).rem_euclid(1.0) / (1.0 - DUSK + DAWN) } * 2.0 - 1.0;
+    // long towards the west at sunrise, short at noon, long towards the east at sunset
+    let cast = if day { (0.25 + way * (0.8 + 1.4 * way * way), -0.42 + 0.14 * way.abs()) } else { (0.2 + way * 0.7, -0.4) };
+    let night = if day { 0.0 } else { ((1.0 - way.abs()) / 0.18).clamp(0.0, 1.0) };
+    Sky { sun: mix(0), shade: mix(1), cast, night }
+}
+const DAWN: f32 = 0.205;
+const DUSK: f32 = 0.825;
+
+impl Sky {
+    /// Clouds take the sun away: `grey` 0 clear .. 1 a storm. Shadows fade into an even, cooler light.
+    pub(crate) fn clouded(mut self, grey: f32) -> Sky {
+        let flat: [f32; 3] = std::array::from_fn(|j| (self.sun[j] * 0.5 + self.shade[j] * 0.5) * [0.93, 0.98, 1.05][j] * (1.06 - 0.24 * grey));
+        for j in 0..3 {
+            self.sun[j] += (flat[j] - self.sun[j]) * grey;
+            self.shade[j] += (flat[j] - self.shade[j]) * grey;
+        }
+        self
+    }
+    /// Snow takes on every tint of the light, so over white ground (`snow` 0..1) the colours are held back.
+    pub(crate) fn on_snow(mut self, snow: f32) -> Sky {
+        for c in [&mut self.sun, &mut self.shade] {
+            let mean = (c[0] + c[1] + c[2]) / 3.0;
+            for v in c { *v += (mean - *v) * 0.45 * snow; }
+        }
+        self
+    }
+    /// The colour to draw something with that is painted over the lit picture (signs' letters).
+    pub(crate) fn over(&self, c: Color) -> Color {
+        let m = |j: usize| ((self.sun[j] + self.shade[j]) * 0.5).min(1.0);
+        Color::new(c.r * m(0), c.g * m(1), c.b * m(2), c.a)
+    }
+}
+
+/// How much the weather greys the light, 0..1.
+pub(crate) fn greyness(world: &World) -> f32 {
+    if world.storm_now() { 1.0 } else if world.raining_now() { 0.8 } else if world.weather == Weather::Snow { 0.75 } else { 0.0 }
+}
+
+/// Eases the light down to the cheap setting when the frames come too slowly. Once down it stays down, so the
+/// picture never flips back and forth. (A phone in low-power mode is held at 30 frames a second: that is no reason.)
+pub(crate) struct LightGuard { pub(crate) cheap: bool, fixed: bool, time: f32, frames: u32, slow: u32, pub(crate) fps: f32 }
+
+impl LightGuard {
+    /// `choice` from the start options: 1 cheap, 2 full, anything else decides by itself.
+    pub(crate) fn new(choice: Option<u32>) -> Self {
+        LightGuard { cheap: choice == Some(1), fixed: matches!(choice, Some(1 | 2)), time: 0.0, frames: 0, slow: 0, fps: 0.0 }
+    }
+    /// Counts a frame of `dt` real seconds. Judged a second at a time; three slow seconds in a row bring the light down.
+    pub(crate) fn frame(&mut self, dt: f32) {
+        // a tab in the background or a page still loading says nothing about the light
+        if dt <= 0.0 || dt > 0.5 { (self.time, self.frames, self.slow) = (0.0, 0, 0); return; }
+        self.time += dt;
+        self.frames += 1;
+        if self.time < 1.0 { return; }
+        self.fps = self.frames as f32 / self.time;
+        (self.time, self.frames) = (0.0, 0);
+        self.slow = if self.fps < 27.0 { self.slow + 1 } else { 0 };
+        if self.slow >= 3 && !self.fixed { self.cheap = true; }
+    }
 }
 
 /// A light on the map: centre and radius in tiles, strength 0..1.
 #[derive(Clone, Copy)]
 pub(crate) struct Light { pub(crate) x: f32, pub(crate) y: f32, pub(crate) r: f32, pub(crate) k: f32 }
 
-/// How much a set of lights brightens the world point (x, y) in tiles, 0..1.
-pub(crate) fn light_at(lights: &[Light], x: f32, y: f32) -> f32 {
-    let mut l = 0.0;
-    for s in lights {
-        let d2 = (x - s.x).powi(2) + (y - s.y).powi(2);
-        if d2 < s.r * s.r { let f = 1.0 - d2.sqrt() / s.r; l += s.k * f * f; }
-    }
-    l.min(1.0)
+/// Something the light pass has to know about besides its picture, in the order it was drawn (screen pixels).
+pub(crate) enum Mark {
+    /// A picture that stands up: atlas index, top-left corner, flipped.
+    Stand(usize, f32, f32, bool),
+    /// A four-cornered piece of something that stands on the line `1` (a windmill's sail): it only casts a shadow.
+    Cast([Vec2; 4], f32),
+    /// Lit from within by `1` (0..1): a window, a lamp's flame.
+    Glow(Rect, f32),
 }
 
-/// The light layer: the day-curve veil as a mesh over the view with a corner every half tile. Lights thin the
-/// veil and warm it, and the colours blend smoothly between corners, so pools of lamplight have soft edges.
-/// `cam` is the view's top-left in world pixels.
-pub(crate) fn draw_light_layer(veil: [f32; 4], lights: &[Light], cam: (f32, f32), ts: f32, w: f32, h: f32) {
-    use macroquad::models::{draw_mesh, Mesh, Vertex};
-    if veil[3] < 0.01 { return; }
-    let step = ts / 2.0;
-    let (cols, rows) = ((w / step) as usize + 2, (h / step) as usize + 2);
-    let (ox, oy) = (-(cam.0.rem_euclid(step)), -(cam.1.rem_euclid(step)));
-    let corner = |i: usize, j: usize| -> Vertex {
-        let (sx, sy) = (ox + i as f32 * step, oy + j as f32 * step);
-        let l = light_at(lights, (cam.0 + sx) / ts, (cam.1 + sy) / ts);
-        let warm = [1.0, 0.7, 0.35];
-        let c = Color::new(veil[0] + (warm[0] - veil[0]) * l, veil[1] + (warm[1] - veil[1]) * l, veil[2] + (warm[2] - veil[2]) * l, veil[3] * (1.0 - 0.88 * l));
-        Vertex::new(sx, sy, 0.0, 0.0, 0.0, c)
-    };
-    let mut upper: Vec<Vertex> = (0..=cols).map(|i| corner(i, 0)).collect();
-    for j in 1..=rows {
-        let lower: Vec<Vertex> = (0..=cols).map(|i| corner(i, j)).collect();
-        // macroquad's batch holds ~5000 indices: a zoomed-out row can be wider, so draw it in pieces
-        const PIECE: usize = 300;
-        let mut c0 = 0;
-        while c0 < cols {
-            let c1 = (c0 + PIECE).min(cols);
-            let mut vertices = upper[c0..=c1].to_vec();
-            vertices.extend_from_slice(&lower[c0..=c1]);
-            let n = (c1 - c0 + 1) as u16;
-            let mut indices = Vec::with_capacity((c1 - c0) * 6);
-            for i in 0..(c1 - c0) as u16 { indices.extend_from_slice(&[i, i + 1, n + i + 1, i, n + i + 1, n + i]); }
-            draw_mesh(&Mesh { vertices, indices, texture: None });
-            c0 = c1;
+/// Where the point (x, y) of something standing on the line `base` throws its shadow on the ground.
+fn shadow_of(p: Vec2, base: f32, cast: (f32, f32)) -> Vec2 {
+    let h = base - p.y;
+    vec2(p.x + cast.0 * h, base + cast.1 * h)
+}
+
+/// How lit the feet at `f` are under a caster `r` (its picture on screen), 0 deep in its shadow .. 1 clear of it.
+fn lit_beside(f: Vec2, r: Rect, cast: (f32, f32), soft: f32) -> f32 {
+    let h = (f.y - r.bottom()) / cast.1;
+    let u = f.x - cast.0 * h;
+    // how far inside the shadow's edges; the crown is narrower than the picture
+    let d = (h - soft).min(r.h * 0.9 - h).min(u - r.x - r.w * 0.12).min(r.right() - r.w * 0.12 - u);
+    1.0 - (d / soft).clamp(0.0, 1.0)
+}
+
+const VERTEX: &str = "#version 100
+precision highp float;
+attribute vec3 position; attribute vec2 texcoord; attribute vec4 color0;
+varying vec2 uv; varying vec4 col;
+uniform mat4 Model; uniform mat4 Projection;
+void main() { gl_Position = Projection * Model * vec4(position, 1.0); uv = texcoord; col = color0 / 255.0; }";
+
+/// Writes the plan of the light: red and green the way a surface faces, blue how lit it is, alpha what it is
+/// (0 ground, 0.5 standing, 1 glowing). The vertex colour picks the kind.
+const PLAN: &str = "#version 100
+precision mediump float;
+varying vec2 uv; varying vec4 col;
+uniform sampler2D Texture;
+void main() {
+  vec4 a = texture2D(Texture, uv);
+  if (a.a < 0.5) discard;
+  if (col.r < 0.25) gl_FragColor = vec4(0.5, 0.5, 0.0, 0.0);
+  else if (col.r < 0.75) gl_FragColor = vec4(col.b > 0.5 ? 1.0 - a.r : a.r, a.g, col.g, 0.5);
+  else gl_FragColor = vec4(0.5, 0.5, col.g, 1.0);
+}";
+
+/// The light itself. The cheap one (`#define CHEAP`) leaves out relief, soft shadow edges and drifting clouds.
+const LIGHT: &str = "
+precision highp float;
+varying vec2 uv; varying vec4 col;
+uniform sampler2D Texture; uniform sampler2D Plan;
+uniform vec4 View;   // size of the picture, its corner on the map (world pixels)
+uniform vec4 Sun;    // colour on whatever the sun reaches, night
+uniform vec4 Shade;  // colour in the shade, how thick the drifting clouds are
+uniform vec4 Way;    // towards the sun, animation clock, grey weather
+uniform vec4 Lamps[LAMPS]; // place in the picture, reach, strength
+float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+// how lit the ground is a step away; a neighbour that stands up says nothing about it
+float ground(vec2 d, float here) { vec4 m = texture2D(Plan, uv + d / View.xy); return m.a < 0.25 ? m.b : here; }
+void main() {
+  vec3 c = texture2D(Texture, uv).rgb;
+  vec4 m = texture2D(Plan, uv);
+  vec2 p = floor(uv * View.xy) + 0.5;
+  float lit = m.b, face = 1.0;
+  vec2 n = m.rg * 2.0 - 1.0;
+#ifndef CHEAP
+  if (m.a < 0.25) lit = lit * 0.4 + 0.15 * (ground(vec2(1, 0), lit) + ground(vec2(-1, 0), lit) + ground(vec2(0, 1), lit) + ground(vec2(0, -1), lit));
+  else face = 1.0 + 0.30 * dot(n, Way.xy) * (1.0 - Way.w);
+  if (Shade.a > 0.0) {
+    vec2 w = (View.zw + p) * vec2(0.0036, 0.0062);
+    float k = noise(w + vec2(-Way.z * 0.02, Way.z * 0.004)) * 0.7 + noise(w * 2.7 - vec2(Way.z * 0.045, 0.0)) * 0.3;
+    lit *= 1.0 - Shade.a * smoothstep(0.52, 0.76, k);
+  }
+#endif
+  vec3 light = mix(Shade.rgb, Sun.rgb * face, lit);
+  vec3 o = c * light;
+  // the eye loses colour in the dark, and low sun tints even green grass with its own colour
+  float grey = dot(c, vec3(0.30, 0.55, 0.15));
+  o = mix(o, grey * light * 1.08, 0.30 * Sun.a + clamp((Sun.r - Sun.b) * 0.5, 0.0, 0.25));
+  // lamps: brightest close by, falling off softly, on the side that faces them
+  float sum = 0.0;
+  for (int i = 0; i < LAMPS; i++) {
+    vec4 l = Lamps[i];
+    if (l.z < 1.0) continue;
+    vec2 d = l.xy - p;
+    float e = length(d * vec2(1.0, 1.25)) / l.z;
+    if (e >= 1.0) continue;
+    float a = (1.0 - e * e); a *= a * l.w;
+#ifndef CHEAP
+    a *= 1.0 + 0.45 * dot(n, d / max(length(d), 4.0));
+#endif
+    sum += a;
+  }
+  // many lamps together never burn the picture out
+  sum = 1.0 - exp(-1.3 * sum);
+  o += mix(c, vec3(grey), 0.38) * vec3(1.42, 0.78, 0.36) * sum * max(1.15 - dot(light, vec3(0.33)), 0.15) + vec3(0.07, 0.03, 0.008) * sum;
+  if (m.a > 0.75) o = mix(o, c, m.b);
+  gl_FragColor = vec4(o, 1.0);
+}";
+
+const LAMPS: usize = 16;
+const LAMPS_CHEAP: usize = 6;
+
+/// The render targets and shaders of the light. The world is drawn into `picture` at one pixel per sprite pixel, a
+/// second small picture (`plan`) says what stands, what lies in shadow and what glows, and one pass over both of
+/// them makes `lit`, which is then laid on the screen as large pixels.
+pub(crate) struct Lighting { picture: RenderTarget, plan: RenderTarget, lit: RenderTarget, size: (u32, u32), plan_mat: Material, light_mat: [Material; 2] }
+
+/// What the light pass needs to know about this frame.
+pub(crate) struct Scene<'a> {
+    pub(crate) sky: Sky, pub(crate) grey: f32, pub(crate) clouds: f32, pub(crate) clock: f32,
+    pub(crate) lights: &'a [Light], pub(crate) marks: &'a [Mark], pub(crate) cam: (f32, f32), pub(crate) scale: f32, pub(crate) cheap: bool,
+}
+
+fn target(w: u32, h: u32) -> RenderTarget {
+    let t = render_target(w, h);
+    t.texture.set_filter(FilterMode::Nearest);
+    t
+}
+
+impl Lighting {
+    pub(crate) fn new() -> Self {
+        let uniforms = || vec![UniformDesc::new("View", UniformType::Float4), UniformDesc::new("Sun", UniformType::Float4),
+            UniformDesc::new("Shade", UniformType::Float4), UniformDesc::new("Way", UniformType::Float4)];
+        let load = |fragment: &str, params: MaterialParams| load_material(ShaderSource::Glsl { vertex: VERTEX, fragment }, params).expect("light shader");
+        let light = |head: &str, lamps: usize| {
+            let mut u = uniforms();
+            u.push(UniformDesc::new("Lamps", UniformType::Float4).array(lamps));
+            load(&format!("#version 100\n{head}#define LAMPS {lamps}\n{LIGHT}"), MaterialParams { uniforms: u, textures: vec!["Plan".into()], ..Default::default() })
+        };
+        Lighting {
+            picture: target(1, 1), plan: target(1, 1), lit: target(1, 1), size: (1, 1),
+            plan_mat: load(PLAN, MaterialParams::default()),
+            light_mat: [light("", LAMPS), light("#define CHEAP\n", LAMPS_CHEAP)],
         }
-        upper = lower;
+    }
+
+    /// A camera that draws screen coordinates into `t`: one target pixel for each `scale` screen pixels, on the
+    /// sprites' own pixel grid (`cam` is the view's top-left in screen pixels).
+    fn camera(&self, t: &RenderTarget, cam: (f32, f32), scale: f32) -> Camera2D {
+        let (w, h) = (self.size.0 as f32 * scale, self.size.1 as f32 * scale);
+        let off = (-cam.0.rem_euclid(scale), -cam.1.rem_euclid(scale));
+        Camera2D { target: vec2(off.0 + w / 2.0, off.1 + h / 2.0), zoom: vec2(2.0 / w, 2.0 / h), render_target: Some(t.clone()), ..Default::default() }
+    }
+
+    /// From here on the world is drawn into the small picture, in screen coordinates as before.
+    pub(crate) fn begin(&mut self, cam: (f32, f32), scale: f32) {
+        let size = ((screen_width() / scale).ceil() as u32 + 1, (screen_height() / scale).ceil() as u32 + 1);
+        if size != self.size {
+            self.size = size;
+            (self.picture, self.plan, self.lit) = (target(size.0, size.1), target(size.0, size.1), target(size.0, size.1));
+        }
+        set_camera(&self.camera(&self.picture, cam, scale));
+        clear_background(BLACK);
+    }
+
+    /// Lights the picture and lays it on the screen; drawing goes to the screen again afterwards.
+    pub(crate) fn finish(&self, art: &art::Art, s: &Scene) {
+        self.draw_plan(art, s);
+        let (w, h) = (self.size.0 as f32, self.size.1 as f32);
+        set_camera(&Camera2D { target: vec2(w / 2.0, h / 2.0), zoom: vec2(2.0 / w, 2.0 / h), render_target: Some(self.lit.clone()), ..Default::default() });
+        let mat = &self.light_mat[s.cheap as usize];
+        let (left, top) = ((s.cam.0 / s.scale).floor(), (s.cam.1 / s.scale).floor());
+        let way = vec2(-s.sky.cast.0, -0.8).normalize();
+        mat.set_uniform("View", [w, h, left, top]);
+        mat.set_uniform("Sun", [s.sky.sun[0], s.sky.sun[1], s.sky.sun[2], s.sky.night]);
+        mat.set_uniform("Shade", [s.sky.shade[0], s.sky.shade[1], s.sky.shade[2], s.clouds]);
+        mat.set_uniform("Way", [way.x, way.y, s.clock, s.grey]);
+        // the lamps in view, the strongest first when there are more than the shader takes
+        let t = TILE as f32;
+        let mut lamps: Vec<[f32; 4]> = s.lights.iter().map(|l| [l.x * t - left, l.y * t - top, l.r * t, l.k])
+            .filter(|l| l[0] > -l[2] && l[0] < w + l[2] && l[1] > -l[2] && l[1] < h + l[2]).collect();
+        lamps.sort_by(|a, b| (b[2] * b[3]).total_cmp(&(a[2] * a[3])));
+        lamps.resize(if s.cheap { LAMPS_CHEAP } else { LAMPS }, [0.0; 4]);
+        mat.set_uniform_array("Lamps", &lamps.iter().map(|l| Vec4::from(*l)).collect::<Vec<_>>());
+        mat.set_texture("Plan", self.plan.texture.clone());
+        gl_use_material(mat);
+        draw_texture_ex(&self.picture.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        gl_use_default_material();
+        set_default_camera();
+        draw_texture_ex(&self.lit.texture, -s.cam.0.rem_euclid(s.scale), -s.cam.1.rem_euclid(s.scale), WHITE,
+            DrawTextureParams { dest_size: Some(vec2(w * s.scale, h * s.scale)), ..Default::default() });
+    }
+
+    /// Draws the plan: first every shadow on the ground, then what stands up over them, then what glows.
+    fn draw_plan(&self, art: &art::Art, s: &Scene) {
+        set_camera(&self.camera(&self.plan, s.cam, s.scale));
+        clear_background(Color::new(0.5, 0.5, 1.0, 0.0));
+        gl_use_material(&self.plan_mat);
+        let (cast, size) = (s.sky.cast, vec2(art.relief.width(), art.relief.height()));
+        // a picture's place on screen, down to its lowest drawn row
+        let place = |i: usize, x: f32, y: f32| { let r = art.rects[i]; Rect::new(x, y, r.w * s.scale, art.foot[i] * s.scale) };
+        let small = |i: usize| art.rects[i].w <= TILE as f32 && !(S_TREES..S_ROCKS).contains(&i) && !(S_SWAY..).contains(&i) && !(S_BLD..S_LIFE).contains(&i);
+        let quad = |p: [Vec2; 4], uv: Rect, texture: Option<Texture2D>| {
+            let uvs = [(uv.x, uv.y), (uv.right(), uv.y), (uv.right(), uv.bottom()), (uv.x, uv.bottom())];
+            let vertices = (0..4).map(|k| Vertex::new(p[k].x, p[k].y, 0.0, uvs[k].0, uvs[k].1, BLACK)).collect();
+            draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 3], texture });
+        };
+        for m in s.marks {
+            match *m {
+                Mark::Stand(i, x, y, flip) => {
+                    // ducks lie on the water, and the cheap light leaves small things to their contact shadow
+                    if (S_LIFE + sprites_life::DUCK..S_LIFE + sprites_life::FOX).contains(&i) || s.cheap && small(i) { continue; }
+                    let (r, a) = (place(i, x, y), art.rects[i]);
+                    let mut uv = Rect::new(a.x / size.x, a.y / size.y, a.w / size.x, art.foot[i] / size.y);
+                    if flip { uv = Rect::new(uv.right(), uv.y, -uv.w, uv.h); }
+                    // a building is as deep as its walls: its shadow is swept back over them
+                    let deep = if !(S_BLD..S_SWAY).contains(&i) || a.w < 32.0 { 0 } else if a.w >= 48.0 { 20 } else { 12 };
+                    for k in 0..=deep {
+                        let back = vec2(0.0, -(k as f32) * s.scale);
+                        let corners = [r.point(), vec2(r.right(), r.y), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom())];
+                        quad(corners.map(|p| shadow_of(p, r.bottom(), cast) + back), uv, Some(art.relief.clone()));
+                    }
+                }
+                Mark::Cast(p, base) => quad(p.map(|p| shadow_of(p, base, cast)), Rect::new(0.0, 0.0, 1.0, 1.0), None),
+                Mark::Glow(..) => {}
+            }
+        }
+        // (whoever walks under a tree or behind a house is shaded as a whole)
+        let casters: Vec<Rect> = if s.cheap { Vec::new() } else {
+            s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()
+        };
+        for m in s.marks {
+            match *m {
+                Mark::Stand(i, x, y, flip) => {
+                    let r = place(i, x, y);
+                    let feet = vec2(r.center().x, r.bottom());
+                    let lit = if small(i) { casters.iter().fold(1.0f32, |l, c| l.min(lit_beside(feet, *c, cast, 3.0 * s.scale))) } else { 1.0 };
+                    let a = art.rects[i];
+                    draw_texture_ex(&art.relief, x, y, Color::new(0.5, lit, if flip { 1.0 } else { 0.0 }, 1.0),
+                        DrawTextureParams { source: Some(a), dest_size: Some(vec2(a.w, a.h) * s.scale), flip_x: flip, ..Default::default() });
+                }
+                Mark::Glow(r, k) => draw_rectangle(r.x, r.y, r.w, r.h, Color::new(1.0, k, 0.0, 1.0)),
+                Mark::Cast(..) => {}
+            }
+        }
+        gl_use_default_material();
     }
 }
 
@@ -103,4 +382,70 @@ pub(crate) fn darkness(phase: f64) -> f32 {
     // brightest at noon (0.5), darkest at midnight (0.0)
     let light = (phase * std::f64::consts::TAU - std::f64::consts::PI).cos() as f32; // -1 midnight .. 1 noon
     ((0.3 - light) * 0.55).clamp(0.0, 0.6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Shadows point west in the morning and east in the evening, shortest around noon, and never jump: sun and
+    /// moon change places only while nothing casts a shadow.
+    #[test]
+    fn shadows_turn_and_lengthen_with_the_hour() {
+        let len = |p: f64| { let c = sky(p).cast; c.0.hypot(c.1) };
+        assert!(sky(0.27).cast.0 < -1.0 && sky(0.77).cast.0 > 1.0);
+        assert!(len(0.5) < 0.6 && len(0.27) > 2.0 * len(0.5) && len(0.77) > 2.0 * len(0.5));
+        let mut last = sky(0.0);
+        for i in 1..=2000 {
+            let s = sky(i as f64 / 2000.0);
+            let depth = (0..3).map(|j| (s.sun[j] - s.shade[j]).abs()).fold(0.0, f32::max);
+            assert!(depth < 0.03 || (s.cast.0 - last.cast.0).abs() < 0.03, "a shadow jumps at {i}");
+            for j in 0..3 { assert!((s.sun[j] - last.sun[j]).abs() < 0.05 && (s.shade[j] - last.shade[j]).abs() < 0.05, "the light jumps at {i}"); }
+            assert!(s.cast.1 < -0.2, "a shadow always falls a little behind (lit_beside divides by it)");
+            last = s;
+        }
+    }
+
+    #[test]
+    fn dusk_is_warm_night_is_blue_and_a_storm_takes_the_shadows() {
+        let (noon, dusk, night) = (sky(0.5), sky(0.75), sky(0.95));
+        assert!(dusk.sun[0] > 1.45 * dusk.sun[2] && noon.sun[0] < 1.2 * noon.sun[2]);
+        assert!(night.sun[2] > 1.5 * night.sun[0] && night.sun[1] < 0.6 * noon.sun[1]);
+        assert_eq!((noon.night, night.night), (0.0, 1.0));
+        let storm = noon.clouded(1.0);
+        assert!((0..3).all(|j| (storm.sun[j] - storm.shade[j]).abs() < 1e-5 && storm.sun[j] < noon.sun[j]));
+        assert_eq!(noon.clouded(0.0), noon);
+        let snowy = dusk.on_snow(1.0);
+        assert!(snowy.sun[0] > snowy.sun[2] && snowy.sun[0] - snowy.sun[2] < 0.6 * (dusk.sun[0] - dusk.sun[2]));
+    }
+
+    #[test]
+    fn feet_in_a_shadow_are_shaded() {
+        let tree = Rect::new(100.0, 100.0, 16.0, 30.0);
+        let cast = (1.5, -0.3);
+        // halfway up the tree's shadow, beside it, and in front of the tree
+        assert!(lit_beside(vec2(108.0 + 22.5, 130.0 - 4.5), tree, cast, 3.0) < 0.1);
+        assert_eq!(lit_beside(vec2(108.0 - 22.5, 130.0 - 4.5), tree, cast, 3.0), 1.0);
+        assert_eq!(lit_beside(vec2(108.0, 134.0), tree, cast, 3.0), 1.0);
+    }
+
+    #[test]
+    fn the_light_gets_cheaper_only_when_frames_stay_slow() {
+        let run = |g: &mut LightGuard, fps: f32, secs: f32| for _ in 0..(fps * secs) as u32 { g.frame(1.0 / fps); };
+        let mut g = LightGuard::new(None);
+        run(&mut g, 60.0, 10.0);
+        run(&mut g, 30.0, 10.0); // a phone saving power
+        run(&mut g, 15.0, 2.0); // a hiccup
+        run(&mut g, 60.0, 5.0);
+        for _ in 0..20 { g.frame(2.0); } // a hidden tab
+        assert!(!g.cheap);
+        run(&mut g, 18.0, 5.0);
+        assert!(g.cheap);
+        run(&mut g, 60.0, 10.0);
+        assert!(g.cheap, "it never flips back");
+        // the URL option decides for good
+        let mut full = LightGuard::new(Some(2));
+        run(&mut full, 10.0, 10.0);
+        assert!(!full.cheap && LightGuard::new(Some(1)).cheap);
+    }
 }
