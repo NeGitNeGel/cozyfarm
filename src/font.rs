@@ -5,11 +5,24 @@
 use crate::sprites::{FONT, FONT_BASE, FONT_H, FONT_W};
 use macroquad::prelude::*;
 
+/// From now on `draw_text` keeps its words until `flush_signs`.
+pub fn hold_signs() { SIGNS.set(Some(Vec::new())); }
+
+/// Draws the held words on the screen, their colours changed by `light`.
+pub fn flush_signs(light: impl Fn(Color) -> Color) {
+    for (t, x, y, size, c) in SIGNS.take().into_iter().flatten() { draw_str(&t, x, y, size, light(c)); }
+}
+
 /// Per glyph: the character, then its atlas slot, first lit column and advance in font pixels (proportional;
 /// digits keep full width).
 type Glyph = (char, (usize, usize, usize));
 
+/// Words on signs in the world: text, place, size, colour.
+type Sign = (String, f32, f32, f32, Color);
+
 thread_local! {
+    /// While the world is drawn small for the light pass, letters would be mush: they wait here for `flush_signs`.
+    static SIGNS: std::cell::RefCell<Option<Vec<Sign>>> = const { std::cell::RefCell::new(None) };
     /// The letters' sizes: no texture, so text can be measured (and layouts tested) without a window.
     static GLYPHS: Vec<Glyph> = FONT.iter().enumerate().map(|(i, (c, g))| {
         let cols: Vec<usize> = (0..FONT_W).filter(|&x| g.split('/').any(|r| r.as_bytes()[x] == b'#')).collect();
@@ -48,7 +61,9 @@ pub fn font_px(size: f32) -> f32 { size * 0.09 }
 
 /// Same use as macroquad's: `y` is the baseline.
 pub fn draw_text(text: impl AsRef<str>, x: f32, y: f32, size: f32, color: Color) -> TextDimensions {
-    draw_str(text.as_ref(), x, y, size, color)
+    let text = text.as_ref();
+    let held = SIGNS.with_borrow_mut(|s| s.as_mut().map(|s| s.push((text.into(), x, y, size, color))).is_some());
+    if held { measure_str(text, size as u16 as f32) } else { draw_str(text, x, y, size, color) }
 }
 
 /// One copy of the drawing code for every kind of text argument (the generic wrappers stay tiny).

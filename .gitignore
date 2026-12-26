@@ -2,3 +2,5 @@
 /cozyfarm.sav
 /logs
 /web/cozyfarm.wasm
+/tools/android/Cargo.lock
+/tools/android/target

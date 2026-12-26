@@ -13,6 +13,11 @@ pub struct Art {
     /// Sprite atlas per season (0 spring .. 3 winter), all with the same layout.
     pub atlas: [Texture2D; 4],
     pub rects: Vec<Rect>,
+    /// Same layout as the atlas: which way each pixel faces (red right, green down, 0.5 straight at the viewer), for the
+    /// light pass; alpha is the sprite's outline.
+    pub relief: Texture2D,
+    /// Each sprite's height down to its lowest drawn row: where it touches the ground.
+    pub foot: Vec<f32>,
     /// Edge tiles: `EDGE_KINDS` kinds x 256 neighbour masks, 64 per row.
     pub edges: Texture2D,
 }
@@ -62,7 +67,17 @@ impl Art {
             tex.set_filter(FilterMode::Nearest);
             tex
         });
-        Art { atlas, rects, edges: build_edges() }
+        let mut img = Image::gen_image_color(w, h, Color::new(0., 0., 0., 0.));
+        for (s, r) in sheet.iter().zip(&rects) {
+            for (y, row) in relief(s).iter().enumerate() {
+                for (x, n) in row.iter().enumerate() {
+                    if let Some((nx, ny)) = n { img.set_pixel(r.x as u32 + x as u32, r.y as u32 + y as u32, Color::new(nx * 0.5 + 0.5, ny * 0.5 + 0.5, 0.0, 1.0)); }
+                }
+            }
+        }
+        let relief = Texture2D::from_image(&img);
+        relief.set_filter(FilterMode::Nearest);
+        Art { atlas, rects, relief, foot: sheet.iter().map(|s| foot(s)).collect(), edges: build_edges() }
     }
 
     /// Source rect of an edge tile.
@@ -70,6 +85,40 @@ impl Art {
         let i = kind * 256 + mask as usize;
         Rect::new(((i % EDGE_COLS) * TILE) as f32, ((i / EDGE_COLS) * TILE) as f32, TILE as f32, TILE as f32)
     }
+}
+
+/// Height of a sprite down to its lowest drawn row.
+fn foot(s: &[String]) -> f32 {
+    s.iter().rposition(|row| row.bytes().any(|c| color_of(c)[3] > 0)).map_or(s.len(), |y| y + 1) as f32
+}
+
+/// Which way each drawn pixel of a sprite faces, guessed from the flat picture: rounded across each row and towards
+/// the top like a crown or a body, roughened by the picture's own light and dark. Wide pictures (houses) are
+/// flat in the middle and only turn near their edges.
+fn relief(s: &[String]) -> Vec<Vec<Option<(f32, f32)>>> {
+    let (w, h) = (s[0].len(), s.len());
+    let px = |x: i32, y: i32| -> Option<f32> {
+        if x < 0 || y < 0 || x as usize >= w || y as usize >= h { return None; }
+        let [r, g, b, a] = season_color(s[y as usize].as_bytes()[x as usize], 1);
+        (a > 0).then(|| (r as f32 * 0.3 + g as f32 * 0.55 + b as f32 * 0.15) / 255.0)
+    };
+    // first and last drawn pixel of each row, and the first of each column
+    let span = |y: usize| (0..w).find(|&x| px(x as i32, y as i32).is_some()).zip((0..w).rfind(|&x| px(x as i32, y as i32).is_some()));
+    let top: Vec<Option<usize>> = (0..w).map(|x| (0..h).find(|&y| px(x as i32, y as i32).is_some())).collect();
+    (0..h).map(|y| {
+        let row = span(y);
+        (0..w).map(|x| {
+            let here = px(x as i32, y as i32)?;
+            let (a, b) = row?;
+            let across = ((x as f32 + 0.5) - (a + b + 1) as f32 / 2.0) / ((b - a + 1) as f32 / 2.0);
+            let bend = if w > 2 * TILE { across.signum() * across.abs().powi(6) } else { across * across.abs().sqrt() };
+            let up = 1.0 - ((y - top[x]?) as f32 / 9.0).min(1.0);
+            let slope = |dx: i32, dy: i32| px(x as i32 + dx, y as i32 + dy).unwrap_or(here);
+            // a pixel brighter than the one below or beside it sticks out that way
+            let (gx, gy) = (slope(-1, 0) - slope(1, 0), slope(0, -1) - slope(0, 1));
+            Some(((bend * 0.8 - gx * 0.6).clamp(-1.0, 1.0), (-up * 0.6 - gy * 0.6).clamp(-1.0, 1.0)))
+        }).collect()
+    }).collect()
 }
 
 /// How far the border wanders in and out along an edge, 0..1; repeats every 16 px so neighbours line up.
@@ -151,4 +200,21 @@ fn build_edges() -> Texture2D {
     let tex = Texture2D::from_image(&img);
     tex.set_filter(FilterMode::Nearest);
     tex
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relief_is_round_and_the_foot_is_the_lowest_row() {
+        let s: Vec<String> = ["................", "....11111111....", "....11111111....", "................"].map(String::from).to_vec();
+        assert_eq!(foot(&s), 3.0);
+        let r = relief(&s);
+        assert!(r[0].iter().all(Option::is_none) && r[1][3].is_none());
+        let (left, right) = (r[1][4].expect("drawn"), r[1][11].expect("drawn"));
+        assert!(left.0 < -0.4 && right.0 > 0.4, "the sides face outwards");
+        assert!(left.1 < 0.0 && r[2][4].expect("drawn").1 > left.1, "the top faces up");
+        for s in crate::sprites::sheet() { assert!(relief(&s).iter().flatten().flatten().all(|n| n.0.abs() <= 1.0 && n.1.abs() <= 1.0)); }
+    }
 }

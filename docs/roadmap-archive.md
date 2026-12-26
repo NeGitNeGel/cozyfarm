@@ -4,6 +4,8 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- Light and shadow (new look, step 1 of 7, 2026-12-26): low-resolution render targets and one light shader pass
+  (`render/light.rs`), cheap setting for slow phones, `?fps=1` readout, Android test package (`docs/android.md`).
 - UI restyle and phone layout (2026-12-22): the map fills the screen, panels float over it (`hud::Layout`, `pages.rs`,
   `ui.rs`); character sheets, farm book, dialogue box; `hud::tests` check 13 screen sizes and every story line.
 - 28-day seasons (story part 2, 2026-12-19): year = 112 days; festivals on the story's dates (Flower spring 14,

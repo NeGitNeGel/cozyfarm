@@ -1,0 +1,23 @@
+# The game as an Android library: same sources, loaded by miniquad's Java activity. Built by build.sh.
+[package]
+name = "cozyfarm-android"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "cozyfarm"
+path = "../../src/main.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+macroquad = { version = "0.4", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

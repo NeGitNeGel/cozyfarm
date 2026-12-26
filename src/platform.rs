@@ -64,6 +64,16 @@ mod imp {
     }
 }
 
+/// Android starts an app in the read-only root folder: move to the app's own one, so the save has somewhere to live.
+#[cfg(target_os = "android")]
+pub fn start() {
+    let dir = "/data/data/com.cozyfarm.test/files"; // the package name in tools/android/AndroidManifest.xml
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::env::set_current_dir(dir);
+}
+#[cfg(not(target_os = "android"))]
+pub fn start() {}
+
 pub use imp::{clear_save, load_save, open_url, param, store_save, FILES};
 
 /// The feedback form that the HUD's "Feedback" button opens (web: a new tab, desktop: the browser).
@@ -88,6 +98,10 @@ pub struct Options {
     pub quiet: bool,
     /// Start with the free camera on this stop of the camera tour (screenshots of a place).
     pub look: Option<u32>,
+    /// Light: 1 the cheap setting, 2 the full one; left out, the game chooses by its frame rate.
+    pub light: Option<u32>,
+    /// Show frames per second and the light setting in a corner (measuring on real phones).
+    pub fps: bool,
 }
 
 impl Options {
@@ -106,6 +120,8 @@ impl Options {
             speed: u("speed").filter(|s| [0, 1, 4, 16, 64].contains(s)),
             quiet: get("quiet").is_some_and(|v| v != 0),
             look: u("look"),
+            light: u("light").filter(|l| [1, 2].contains(l)),
+            fps: get("fps").is_some_and(|v| v != 0),
         }
     }
 }
@@ -127,5 +143,8 @@ mod tests {
         assert_eq!(opts(&[("speed", 3)]).speed, None, "only the HUD speeds are allowed");
         assert!(opts(&[("new", 1)]).new);
         assert!(!opts(&[("day", 0)]).new, "day 0 is ignored");
+        let o = opts(&[("fps", 1), ("light", 1)]);
+        assert!(o.fps && o.light == Some(1) && !o.new, "measuring keeps the player's own farm");
+        assert_eq!(opts(&[("light", 7)]).light, None);
     }
 }
