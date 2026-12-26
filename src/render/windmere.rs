@@ -84,10 +84,11 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32, thick_scale: f32)
         let drift = ((x as f32 * 0.35 + vt * 0.12).sin() * (y as f32 * 0.4 - vt * 0.09).cos()) * 0.07;
         (((depth + 1.5) / 4.5).clamp(0.0, 1.0) * 0.85 + drift * (depth > 0.0) as u8 as f32).clamp(0.0, 0.9) * thick_scale
     };
-    // macroquad's draw batch holds only a few thousand vertices/indices, and a zoomed-out view spans far more
+    // a draw batch holds only `BATCH` vertices/indices, and a zoomed-out view spans far more
     // tiles than that (the far corner was cut off). So draw blocks of BLOCK x BLOCK tiles; each block shares its
     // edge corners with its neighbours, and thick() is per corner, so the blocks join without a seam.
-    const BLOCK: usize = 20;
+    const BLOCK: usize = 16;
+    const { assert!((BLOCK + 1) * (BLOCK + 1) < crate::BATCH.0 && BLOCK * BLOCK * 6 < crate::BATCH.1) };
     let mut by = y0;
     while by < y1 {
         let ey = (by + BLOCK).min(y1);

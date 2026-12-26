@@ -36,15 +36,20 @@ const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
 enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Place(u8), Building(Building), Reveller(usize), Stall(usize) }
 
-fn window_conf() -> Conf {
-    Conf {
+/// Vertices and indices one draw batch holds. Every batch owns buffers of this size, full or not, and a busy screen has
+/// hundreds of batches: macroquad's default (10000, 5000) took half a gigabyte on a phone. A single shape must fit in one.
+pub(crate) const BATCH: (usize, usize) = (1200, 1800);
+
+fn window_conf() -> macroquad::conf::Conf {
+    let window = Conf {
         window_title: "Cozy Farm".into(),
         window_width: 1152,
         window_height: 842,
         fullscreen: true,
         window_resizable: false,
         ..Default::default()
-    }
+    };
+    macroquad::conf::Conf { draw_call_vertex_capacity: BATCH.0, draw_call_index_capacity: BATCH.1, ..window.into() }
 }
 
 /// Opt-in anonymous feedback. The web page (web/index.html) owns the form address and the
