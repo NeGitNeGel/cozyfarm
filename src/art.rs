@@ -8,6 +8,8 @@ use macroquad::prelude::*;
 
 /// Atlas width in px; sprites are packed left to right in shelves as tall as their tallest sprite.
 const ATLAS_W: usize = 1024;
+/// Across the white disc, in px.
+const DISC: usize = 64;
 
 pub struct Art {
     /// Sprite atlas per season (0 spring .. 3 winter), all with the same layout.
@@ -18,6 +20,8 @@ pub struct Art {
     pub relief: Texture2D,
     /// Each sprite's height down to its lowest drawn row: where it touches the ground.
     pub foot: Vec<f32>,
+    /// A white disc in every atlas, for the contact shadows: drawn from the same texture as the sprites, they share a batch.
+    pub disc: Rect,
     /// Edge tiles: `EDGE_KINDS` kinds x 256 neighbour masks, 64 per row.
     pub edges: Texture2D,
 }
@@ -48,6 +52,9 @@ impl Art {
             x += w;
             shelf = shelf.max(s.len() + 2);
         }
+        if x + DISC + 2 > ATLAS_W { x = 0; y += shelf; shelf = 0; }
+        let disc = Rect::new((x + 1) as f32, (y + 1) as f32, DISC as f32, DISC as f32);
+        shelf = shelf.max(DISC + 2);
         let (w, h) = (ATLAS_W as u16, (y + shelf) as u16);
         let atlas = [0, 1, 2, 3].map(|season| {
             let mut img = Image::gen_image_color(w, h, Color::new(0., 0., 0., 0.));
@@ -61,6 +68,12 @@ impl Art {
                         let [r, g, b, a] = season_color(c, season);
                         img.set_pixel((ox as i32 + x) as u32, (oy as i32 + y) as u32, Color::from_rgba(r, g, b, a));
                     }
+                }
+            }
+            let r = DISC as f32 / 2.0;
+            for y in 0..DISC {
+                for x in 0..DISC {
+                    if (x as f32 + 0.5 - r).hypot(y as f32 + 0.5 - r) <= r { img.set_pixel(disc.x as u32 + x as u32, disc.y as u32 + y as u32, WHITE); }
                 }
             }
             let tex = Texture2D::from_image(&img);
@@ -77,7 +90,7 @@ impl Art {
         }
         let relief = Texture2D::from_image(&img);
         relief.set_filter(FilterMode::Nearest);
-        Art { atlas, rects, relief, foot: sheet.iter().map(|s| foot(s)).collect(), edges: build_edges() }
+        Art { atlas, disc, rects, relief, foot: sheet.iter().map(|s| foot(s)).collect(), edges: build_edges() }
     }
 
     /// Source rect of an edge tile.

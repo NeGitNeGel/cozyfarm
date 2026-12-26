@@ -232,6 +232,29 @@ fn target(w: u32, h: u32) -> RenderTarget {
     t
 }
 
+/// Gathers quads of one texture into meshes as large as a draw batch takes.
+struct Quads { mesh: Mesh }
+
+impl Quads {
+    const MOST: usize = 256;
+    fn new(texture: &Texture2D) -> Self {
+        const { assert!(Self::MOST * 4 < crate::BATCH.0 && Self::MOST * 6 < crate::BATCH.1) };
+        Quads { mesh: Mesh { vertices: Vec::with_capacity(Self::MOST * 4), indices: Vec::with_capacity(Self::MOST * 6), texture: Some(texture.clone()) } }
+    }
+    fn add(&mut self, p: [Vec2; 4], uv: Rect) {
+        let uvs = [(uv.x, uv.y), (uv.right(), uv.y), (uv.right(), uv.bottom()), (uv.x, uv.bottom())];
+        let n = self.mesh.vertices.len() as u16;
+        self.mesh.vertices.extend((0..4).map(|k| Vertex::new(p[k].x, p[k].y, 0.0, uvs[k].0, uvs[k].1, BLACK)));
+        self.mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| n + i));
+        if self.mesh.vertices.len() == Self::MOST * 4 { self.flush(); }
+    }
+    fn flush(&mut self) {
+        if !self.mesh.vertices.is_empty() { draw_mesh(&self.mesh); }
+        self.mesh.vertices.clear();
+        self.mesh.indices.clear();
+    }
+}
+
 impl Lighting {
     pub(crate) fn new() -> Self {
         let uniforms = || vec![UniformDesc::new("View", UniformType::Float4), UniformDesc::new("Sun", UniformType::Float4),
@@ -305,11 +328,10 @@ impl Lighting {
         // a picture's place on screen, down to its lowest drawn row
         let place = |i: usize, x: f32, y: f32| { let r = art.rects[i]; Rect::new(x, y, r.w * s.scale, art.foot[i] * s.scale) };
         let small = |i: usize| art.rects[i].w <= TILE as f32 && !(S_TREES..S_ROCKS).contains(&i) && !(S_SWAY..).contains(&i) && !(S_BLD..S_LIFE).contains(&i);
-        let quad = |p: [Vec2; 4], uv: Rect, texture: Option<Texture2D>| {
-            let uvs = [(uv.x, uv.y), (uv.right(), uv.y), (uv.right(), uv.bottom()), (uv.x, uv.bottom())];
-            let vertices = (0..4).map(|k| Vertex::new(p[k].x, p[k].y, 0.0, uvs[k].0, uvs[k].1, BLACK)).collect();
-            draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 3], texture });
-        };
+        // shadows are all one flat colour, so their order does not matter: gathered into a few large meshes
+        let mut shadows = Quads::new(&art.relief);
+        // (the sails cast whole quads: they borrow the middle of a drawn pixel)
+        let solid = { let r = art.rects[S_GROUND]; Rect::new((r.x + 8.5) / size.x, (r.y + 8.5) / size.y, 0.0, 0.0) };
         for m in s.marks {
             match *m {
                 Mark::Stand(i, x, y, flip) => {
@@ -323,13 +345,14 @@ impl Lighting {
                     for k in 0..=deep {
                         let back = vec2(0.0, -(k as f32) * s.scale);
                         let corners = [r.point(), vec2(r.right(), r.y), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom())];
-                        quad(corners.map(|p| shadow_of(p, r.bottom(), cast) + back), uv, Some(art.relief.clone()));
+                        shadows.add(corners.map(|p| shadow_of(p, r.bottom(), cast) + back), uv);
                     }
                 }
-                Mark::Cast(p, base) => quad(p.map(|p| shadow_of(p, base, cast)), Rect::new(0.0, 0.0, 1.0, 1.0), None),
+                Mark::Cast(p, base) => shadows.add(p.map(|p| shadow_of(p, base, cast)), solid),
                 Mark::Glow(..) => {}
             }
         }
+        shadows.flush();
         // (whoever walks under a tree or behind a house is shaded as a whole)
         let casters: Vec<Rect> = if s.cheap { Vec::new() } else {
             s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()
