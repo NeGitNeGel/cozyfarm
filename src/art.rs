@@ -100,7 +100,7 @@ fn relief(s: &[String]) -> Vec<Vec<Option<(f32, f32)>>> {
     let px = |x: i32, y: i32| -> Option<f32> {
         if x < 0 || y < 0 || x as usize >= w || y as usize >= h { return None; }
         let [r, g, b, a] = season_color(s[y as usize].as_bytes()[x as usize], 1);
-        (a > 0).then(|| (r as f32 * 0.3 + g as f32 * 0.55 + b as f32 * 0.15) / 255.0)
+        (a > 0).then_some((r as f32 * 0.3 + g as f32 * 0.55 + b as f32 * 0.15) / 255.0)
     };
     // first and last drawn pixel of each row, and the first of each column
     let span = |y: usize| (0..w).find(|&x| px(x as i32, y as i32).is_some()).zip((0..w).rfind(|&x| px(x as i32, y as i32).is_some()));

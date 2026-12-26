@@ -61,6 +61,14 @@ impl Sky {
         }
         self
     }
+    /// Snow takes on every tint of the light, so over white ground (`snow` 0..1) the colours are held back.
+    pub(crate) fn on_snow(mut self, snow: f32) -> Sky {
+        for c in [&mut self.sun, &mut self.shade] {
+            let mean = (c[0] + c[1] + c[2]) / 3.0;
+            for v in c { *v += (mean - *v) * 0.45 * snow; }
+        }
+        self
+    }
     /// The colour to draw something with that is painted over the lit picture (signs' letters).
     pub(crate) fn over(&self, c: Color) -> Color {
         let m = |j: usize| ((self.sun[j] + self.shade[j]) * 0.5).min(1.0);
@@ -70,7 +78,7 @@ impl Sky {
 
 /// How much the weather greys the light, 0..1.
 pub(crate) fn greyness(world: &World) -> f32 {
-    if world.storm_now() { 1.0 } else if world.raining_now() { 0.8 } else if world.weather == Weather::Snow { 0.6 } else { 0.0 }
+    if world.storm_now() { 1.0 } else if world.raining_now() { 0.8 } else if world.weather == Weather::Snow { 0.75 } else { 0.0 }
 }
 
 /// Eases the light down to the cheap setting when the frames come too slowly. Once down it stays down, so the
@@ -407,6 +415,8 @@ mod tests {
         let storm = noon.clouded(1.0);
         assert!((0..3).all(|j| (storm.sun[j] - storm.shade[j]).abs() < 1e-5 && storm.sun[j] < noon.sun[j]));
         assert_eq!(noon.clouded(0.0), noon);
+        let snowy = dusk.on_snow(1.0);
+        assert!(snowy.sun[0] > snowy.sun[2] && snowy.sun[0] - snowy.sun[2] < 0.6 * (dusk.sun[0] - dusk.sun[2]));
     }
 
     #[test]

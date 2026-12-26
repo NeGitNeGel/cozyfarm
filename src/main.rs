@@ -1462,7 +1462,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let mut sky = sky(if told_at_night { 0.9 } else { world.phase() });
         // the winter sun stays low
         if winter { sky.cast.0 *= 1.25; }
-        let sky = sky.clouded(grey);
+        let sky = sky.clouded(grey).on_snow(snow);
         let tf = get_time() as f32;
         let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
         // lamps are lit as it gets dark
