@@ -41,6 +41,15 @@ adb shell settings put system accelerometer_rotation 0; adb shell settings put s
 adb root > /dev/null 2>&1 || true; sleep 3; adb wait-for-device
 # the game made its folders there, so a save has somewhere to live
 adb shell ls -l /data/data/$pkg/files | grep logs || echo "(cannot look into the app's folder on this system image)"
+# again and again from cold: a crash that comes only sometimes shows here
+fails=0
+for i in $(seq 12); do
+  adb shell am force-stop $pkg; sleep 1; adb logcat -c || true
+  adb shell am start -W -n $pkg/.MainActivity > /dev/null; sleep 7
+  (alive "cold start $i") || fails=$((fails + 1))
+done
+echo "cold starts: $((12 - fails)) of 12 stayed up"
+[ $fails = 0 ]
 adb logcat -d > "$out/logcat.txt"
 if grep -E "FATAL EXCEPTION|Fatal signal|panicked" "$out/logcat.txt" | head; then echo "the log has a crash"; exit 1; fi
 echo "started, played, came back from the background and turned without a crash"
