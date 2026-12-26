@@ -4,6 +4,11 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- Glow, mist and speed (new look, 2026-12-26): halos round lit windows and lamps, stepped morning mist, contact shade, sun
+  rim, soft shoulder for bright spots (all full light only); still ground baked (`render/ground.rs`), shadows batched.
+  Zoomed out 2536 -> 162 draw calls and 10.7 -> 2.4 ms of script a frame.
+- Light and shadow (new look, step 1 of 7, 2026-12-26): low-resolution render targets and one light shader pass
+  (`render/light.rs`), cheap setting for slow phones, `?fps=1` readout, Android test package (`docs/android.md`).
 - UI restyle and phone layout (2026-12-22): the map fills the screen, panels float over it (`hud::Layout`, `pages.rs`,
   `ui.rs`); character sheets, farm book, dialogue box; `hud::tests` check 13 screen sizes and every story line.
 - 28-day seasons (story part 2, 2026-12-19): year = 112 days; festivals on the story's dates (Flower spring 14,

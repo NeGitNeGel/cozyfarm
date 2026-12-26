@@ -5,7 +5,7 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 `docs/roadmap-archive.md` (the full history of finished work lives there).
 
 ## Vision
-- Tiny, system-friendly: single binary, all art as text grids in `src/sprites*.rs`, no asset files.
+- Tiny, system-friendly: single binary, art as text grids in `src/sprites*.rs`; generated PNG atlases are allowed.
 - Utility AI in `src/sim/` makes every decision; rendering in `src/main.rs` only draws.
 - Cozy 16x16 pixel art, one shared palette. The map grows roughly weekly (Leo, 2026-12-10).
 

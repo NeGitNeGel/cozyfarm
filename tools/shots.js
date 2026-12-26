@@ -29,7 +29,7 @@ moments.push({ name: 'storm', q: 'day=45&phase=40&weather=2' });
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(`${name}: ${e}`));
     page.on('console', m => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
-    await page.goto(`${base}?seed=${seed}&quiet=1&speed=0&${q}`);
+    await page.goto(`${base}?seed=${seed}&quiet=1&speed=0&light=2&${q}`);
     await page.waitForTimeout(3500); // the day banner fades out after 3 s
     await page.screenshot({ path: `${out}/${name}.png` });
     await ctx.close();

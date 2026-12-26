@@ -44,6 +44,8 @@ In the address bar on the web, or as environment variables on desktop (like `COZ
 | `?speed=16` | `COZY_SPEED` | Starting speed (0 = paused) |
 | `?new=1` | `COZY_NEW=1` | Delete the save and start over |
 | `?quiet=1` | `COZY_QUIET=1` | Skip the welcome card |
+| `?light=1` / `?light=2` | `COZY_LIGHT` | The simple or the full light (left out, the game picks by its speed) |
+| `?fps=1` | `COZY_FPS` | Shows frames per second and the light setting |
 
 ## Building
 

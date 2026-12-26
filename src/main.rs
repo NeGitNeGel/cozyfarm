@@ -36,15 +36,20 @@ const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
 enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Place(u8), Building(Building), Reveller(usize), Stall(usize) }
 
-fn window_conf() -> Conf {
-    Conf {
+/// Vertices and indices one draw batch holds. Every batch owns buffers of this size, full or not, and a busy screen has
+/// hundreds of batches: macroquad's default (10000, 5000) took half a gigabyte on a phone. A single shape must fit in one.
+pub(crate) const BATCH: (usize, usize) = (1200, 1800);
+
+fn window_conf() -> macroquad::conf::Conf {
+    let window = Conf {
         window_title: "Cozy Farm".into(),
         window_width: 1152,
         window_height: 842,
         fullscreen: true,
         window_resizable: false,
         ..Default::default()
-    }
+    };
+    macroquad::conf::Conf { draw_call_vertex_capacity: BATCH.0, draw_call_index_capacity: BATCH.1, ..window.into() }
 }
 
 /// Opt-in anonymous feedback. The web page (web/index.html) owns the form address and the
@@ -74,8 +79,14 @@ fn append(path: &str, line: &str) {
     }
 }
 
+/// Android starts the game through this symbol (called from miniquad's Java activity, see tools/android).
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn quad_main() { main(); }
+
 #[macroquad::main(window_conf)]
 async fn main() {
+    platform::start();
     let art = art::Art::new(&sheet());
     // New Game (HUD button, confirmed) ends `play` with Some: the save is wiped and a fresh farm starts
     let mut fullscreen = cfg!(not(target_arch = "wasm32")); // the web page starts windowed
@@ -167,6 +178,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     let mut camctl = CamCtl::default(); // V or the camera button: follow the farmer, or pan freely over the map
     if let Some(&p) = opts.look.and_then(|i| tour_pts.get(i as usize)) { cam = p; camctl.set_free(true); }
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
+    let mut lighting = Lighting::new();
+    let mut ground = Ground::default();
+    let mut guard = LightGuard::new(opts.light);
+    let mut grey = greyness(&world); // how clouded the light is, eased towards the weather
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
 
     loop {
@@ -403,19 +418,29 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             };
             gust_fx = Some((gx, gy, get_time(), note));
         }
-        let season_ix = world.season() as usize;
+        // the world goes into a small picture first, one pixel per sprite pixel; `lighting.finish` puts it on screen
+        guard.frame(get_frame_time());
+        let coat = coat(&world);
+        // Rows below the screen still matter: tall trees standing there reach up into view.
+        let (y_end, x_end) = ((ty0 + vis_h + 3).min(MAP_H), (tx0 + vis_w + 1).min(MAP_W));
+        ground.refresh(art, &world, (tx0, ty0), (x_end, y_end), coat);
+        lighting.begin((cam_x, cam_y), scale);
+        font::hold_signs();
+        // what stands up, in drawing order, for the light pass
+        let marks = std::cell::RefCell::new(Vec::<Mark>::with_capacity(256));
+        let standing = std::cell::Cell::new(false);
         // snow lies as the sim says (it settles in cold snowfall and melts in a thaw): the winter art is laid over the
         // season's art as it settles, fading in or out; a winter without snow shows bare late-autumn ground
         let snow = world.snow;
-        let bare = if world.season() == Season::Winter { 2 } else { season_ix };
+        let (base_ix, over) = (coat.base, coat.snow);
         let winter_trees = world.season() == Season::Winter;
-        let (base_ix, over) = if snow >= 0.999 { (3, 0.0) } else { (bare, snow) };
         let atlas = &art.atlas[base_ix];
         let rects = &art.rects;
         let draw = |idx: usize, x: f32, y: f32, flip_x: bool| {
             let r = rects[idx];
             let params = DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default() };
             draw_texture_ex(atlas, x, y, WHITE, params.clone());
+            if standing.get() { marks.borrow_mut().push(Mark::Stand(idx, x, y, flip_x)); }
             if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over), params); }
         };
         // the same, see-through by `alpha` (someone stepping through a door)
@@ -423,6 +448,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             let r = rects[idx];
             let params = DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x, ..Default::default() };
             draw_texture_ex(atlas, x, y, Color::new(1.0, 1.0, 1.0, alpha), params.clone());
+            if standing.get() && alpha > 0.5 { marks.borrow_mut().push(Mark::Stand(idx, x, y, flip_x)); }
             if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over * alpha), params); }
         };
         let draw_edge = |kind: usize, mask: u8, x: f32, y: f32| {
@@ -431,26 +457,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             });
         };
         let seed = world.seed;
-        // A path tile with water on both sides is a bridge: water flows under it.
-        let is_bridge = |x: usize, y: usize| {
-            let wet = |dx: i32, dy: i32| {
-                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                nx >= 0 && ny >= 0 && (nx as usize) < MAP_W && (ny as usize) < MAP_H && world.tile(nx as usize, ny as usize) == Tile::Pond
-            };
-            world.tile(x, y) == Tile::Path && (wet(-1, 0) && wet(1, 0) || wet(0, -1) && wet(0, 1))
-        };
-        // Which of the 8 neighbours count as the same kind, for the edge tiles; off the map counts as same.
-        let mask = |x: usize, y: usize, same: &dyn Fn(usize, usize) -> bool| -> u8 {
-            let mut m = 0;
-            for (bit, dx, dy) in [(art::N, 0, -1), (art::E, 1, 0), (art::S, 0, 1), (art::W, -1, 0), (art::NE, 1, -1), (art::SE, 1, 1), (art::SW, -1, 1), (art::NW, -1, -1)] {
-                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                if nx < 0 || ny < 0 || nx as usize >= MAP_W || ny as usize >= MAP_H || same(nx as usize, ny as usize) { m |= bit; }
-            }
-            m
-        };
+        let is_bridge = |x: usize, y: usize| is_bridge(&world, x, y);
         let water = |x: usize, y: usize| world.tile(x, y) == Tile::Pond || is_bridge(x, y);
-        let field = |x: usize, y: usize| matches!(world.tile(x, y), Tile::Soil | Tile::Crop { .. });
-        let paved = |x: usize, y: usize| world.tile(x, y) == Tile::Path;
         let winter = world.season() == Season::Winter;
         // the pond ices over in a sustained frost and thaws when it warms (sim::climate)
         let icy = world.ice > 0.5;
@@ -475,23 +483,17 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             let t = sway_ph - x as f32 * 0.35 * wx.signum() + (hash(x, y) % 7) as f32 * 0.2;
             ((t.sin() * 0.5 + 0.35) * wind * 2.6 * wx.signum()).round().clamp(-2.0, 2.0) as i32
         };
-        // Rows below the screen still matter: tall trees standing there reach up into view.
-        let (y_end, x_end) = ((ty0 + vis_h + 3).min(MAP_H), (tx0 + vis_w + 1).min(MAP_W));
 
-        // 1. Ground: grass shades, then water, fields and paths with blended edges, flowers and small details.
+        // 1. Ground: grass, fields, paths, flowers and small details are baked (render/ground.rs); water, bridges and
+        // crops are drawn over them.
+        ground.draw((cam_x, cam_y), ts);
         for y in ty0..y_end {
             for x in tx0..x_end {
                 let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts - cam_y);
                 if py > screen_height() { continue; }
                 let t = world.tile(x, y);
-                let th = sim::terrain::tile_hash(x, y, seed);
-                if !(t == Tile::Pond && mask(x, y, &water) == 255) {
-                    let g = sim::terrain::ground(x, y, seed) as usize;
-                    draw(S_GROUND + g * GROUND_VARIANTS + th as usize % GROUND_VARIANTS, px, py, false);
-                }
                 match t {
                     Tile::Pond => draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py),
-                    Tile::Soil | Tile::Crop { .. } => draw_edge(art::EDGE_SOIL, mask(x, y, &field), px, py),
                     Tile::Path if is_bridge(x, y) => {
                         draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py);
                         // wooden bridge: planks across the stream with a rail on each side
@@ -507,14 +509,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             draw_rectangle(px + 0.15 * ts, py, 0.7 * ts, ts, plank);
                             for k in 0..4 { draw_rectangle(px + 0.15 * ts, py + k as f32 * 0.25 * ts, 0.7 * ts, scale, gap); }
                         }
-                    }
-                    Tile::Path => draw_edge(art::EDGE_PATH, mask(x, y, &paved), px, py),
-                    Tile::Flower => draw(S_FLOWERS + (th >> 4) as usize % 2, px, py, false),
-                    Tile::Garden => draw(S_GARDEN, px, py, false),
-                    Tile::Grass if th.is_multiple_of(7) => {
-                        let d = (th >> 8) as usize % DETAILS;
-                        let ok = match d { 0 | 2 | 5 => !winter, 4 => sim::terrain::ground(x, y, seed) == sim::terrain::Ground::Forest, _ => true };
-                        if ok { draw(S_DETAIL + d, px, py, false); }
                     }
                     _ => {}
                 }
@@ -640,10 +634,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
 
         // 2. Everything that stands up, drawn back to front (by where it touches the ground), each on its shadow.
         let mut objs: Vec<(f32, Obj)> = Vec::with_capacity(256);
-        // a building stands on its bottom-left tile and reaches up to 2 tiles right and 3 up, so look that far
-        // past the view's left and bottom edges or buildings would pop in only once their corner tile shows
+        // a building stands on its bottom-left tile and reaches up to 2 tiles right and 3 up, and low sun throws
+        // shadows a few tiles sideways, so look that far past the view's edges or they would pop in
         for y in ty0..(y_end + 1).min(MAP_H) {
-            for x in tx0.saturating_sub(3)..x_end {
+            for x in tx0.saturating_sub(4)..(x_end + 4).min(MAP_W) {
                 if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden | Tile::Wall) {
                     objs.push((y as f32 + 0.6, Obj::Tile(x, y)));
                 }
@@ -699,7 +693,11 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); }
             for i in (0..7).filter(|_| dancers > 0.0) { let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
         }
-        let shade = 1.0 - darkness(world.phase());
+        // from the sprites' own atlas, so a wood full of trees is still a few batches
+        let contact = |x: f32, y: f32, rx: f32, ry: f32, c: Color| draw_texture_ex(atlas, x - rx, y - ry, c,
+            DrawTextureParams { source: Some(art.disc), dest_size: Some(vec2(rx, ry) * 2.0), ..Default::default() });
+        // the soft contact shadow under everything; the light pass adds the one the sun casts
+        let shade = (1.0 - darkness(world.phase())) * 0.6;
         // the cow grazes beside the barn by day (render-only); in winter she stays inside
         // at dusk she ambles back to the barn doors and goes in (and comes out again in the morning)
         let cow_home = winter || snow > 0.3 || darkness(world.phase()) >= 0.4;
@@ -739,8 +737,26 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             let glow = darkness(world.phase()) / 0.6;
             let room = Color::new(0.28 + 0.62 * glow, 0.17 + 0.47 * glow, 0.09 + 0.2 * glow, 1.0);
             draw_rectangle(left + 20.0 * scale, top + 32.0 * scale, 8.0 * scale, 12.0 * scale, room);
+            marks.borrow_mut().push(Mark::Glow(Rect::new(left + 20.0 * scale, top + 32.0 * scale, 8.0 * scale, 12.0 * scale), glow));
             draw_rectangle(left + 20.0 * scale, top + 32.0 * scale, 2.0 * scale, 12.0 * scale, Color::new(0.45, 0.3, 0.17, 1.0));
         };
+        // the panes that glow after dark, painted on a building's picture (`left`, `top` on screen) right after it
+        let lit = lit_windows(&world, sleeping_inside);
+        let glow = (darkness(world.phase()) * 2.2).min(0.95);
+        let panes = |left: f32, top: f32, r: Rect| {
+            for &(_, _, (x, y), (w, h), _) in &lit {
+                let p = Rect::new((x * ts - cam_x).round(), (y * ts - cam_y).round(), w * ts, h * ts);
+                if !Rect::new(left, top, r.w * scale, r.h * scale).contains(p.center()) { continue; }
+                draw_rectangle(p.x, p.y, p.w, p.h, Color::new(1.0, 0.80, 0.42, glow));
+                // brighter towards the lamp inside, with the bars of the window across
+                draw_rectangle(p.x + scale, p.y + p.h - 2.0 * scale, p.w - 2.0 * scale, 2.0 * scale, Color::new(1.0, 0.93, 0.66, glow));
+                draw_rectangle(p.x + ((p.w / scale / 2.0).floor()) * scale, p.y, scale, p.h, Color::new(0.55, 0.33, 0.16, glow));
+                marks.borrow_mut().push(Mark::Glow(p, glow));
+            }
+        };
+        // a turning sail, from the hub (hx, hy), standing on the line `base`
+        let sail_shadow = |c: [Vec2; 4], base: f32| marks.borrow_mut().push(Mark::Cast(c, base));
+        standing.set(true);
         for (_, o) in &objs {
             match *o {
                 Obj::Tile(x, y) => {
@@ -751,9 +767,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let wide = sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).map(|b| b.footprint().0 as f32);
                     let (wx, ww) = if t == Tile::House { (px - ts, 3.0) } else { (px, wide.unwrap_or(1.0)) };
                     let (rx, ry) = match t { Tile::Tree => (0.42, 0.13), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5 * ww, 0.16) };
-                    draw_ellipse(wx + ts * 0.5 * ww, py + ts * 0.88, rx * ts, ry * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    contact(wx + ts * 0.5 * ww, py + ts * 0.88, rx * ts, ry * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     // a building picture stands on the bottom-left tile of its footprint
-                    let bld = |i: usize, left: f32| { let r = rects[S_BLD + i]; draw(S_BLD + i, left, py + ts - r.h * scale, false); py + ts - r.h * scale };
+                    let bld = |i: usize, left: f32| { let r = rects[S_BLD + i]; let top = py + ts - r.h * scale; draw(S_BLD + i, left, top, false); panes(left, top, r); top };
                     match t {
                         Tile::House => {
                             let top = bld(world.agent.house_lvl.min(3) as usize, px - ts);
@@ -801,7 +817,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         }
                         Tile::Coop => { bld(sprites_bld::COOP, px); }
                         Tile::Fence => draw(S_FENCE, px, py, false),
-                        Tile::Lantern => { bld(sprites_bld::LANTERN, px); }
+                        Tile::Lantern => {
+                            let top = bld(sprites_bld::LANTERN, px);
+                            if glow > 0.05 { marks.borrow_mut().push(Mark::Glow(Rect::new(px + 5.0 * scale, top + 4.0 * scale, 6.0 * scale, 6.0 * scale), glow)); }
+                        }
                         Tile::Beehive => draw(S_BEEHIVE, px, py, false),
                         Tile::Barn => { bld(sprites_bld::BARN, px); }
                         Tile::Scarecrow => draw(S_SCARECROW, px, py, false),
@@ -823,6 +842,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                                 let at = |r: f32, side: f32| vec2(hx + (c * r - s * side) * scale, hy + (s * r + c * side) * scale);
                                 draw_triangle(at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), cloth);
                                 draw_triangle(at(5.0, 0.5), at(21.0, 5.0), at(5.0, 4.0), cloth);
+                                sail_shadow([at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), at(5.0, 4.0)], py + ts);
                                 for r in [9.0, 13.0, 17.0] { let (p, q) = (at(r, 0.5), at(r, 4.6)); draw_line(p.x, p.y, q.x, q.y, scale * 0.5, wood); }
                                 let (p, q) = (at(0.0, 0.0), at(22.0, 0.0));
                                 draw_line(p.x, p.y, q.x, q.y, scale * 1.2, wood);
@@ -836,14 +856,14 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     // garden decor the farmer bought after the weathervane; the fountain sparkles
                     let (dx, dy) = decor_site(i);
                     let (px, py) = (dx as f32 * ts - cam_x, dy as f32 * ts - cam_y);
-                    draw_ellipse(px + ts * 0.5, py + ts * 0.88, 0.4 * ts, 0.12 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.25 * shade));
+                    contact(px + ts * 0.5, py + ts * 0.88, 0.4 * ts, 0.12 * ts, Color::new(0.05, 0.08, 0.1, 0.25 * shade));
                     draw(S_DECOR + i, px, py, false);
                     if i == 2 && !winter && (vt * 3.0).fract() < 0.5 {
                         draw_rectangle(px + 7.0 * scale, py + scale, scale, scale, Color::new(0.85, 0.95, 1.0, 0.9));
                     }
                 }
                 Obj::Cow => if let Some((cx, cy, flip, alpha)) = cow {
-                    draw_ellipse(cx * ts - cam_x + ts * 0.5, cy * ts - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.22 * shade * alpha));
+                    contact(cx * ts - cam_x + ts * 0.5, cy * ts - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, Color::new(0.05, 0.08, 0.1, 0.22 * shade * alpha));
                     draw_a(S_COW, cx * ts - cam_x, cy * ts - cam_y, flip, alpha);
                 }
                 Obj::Chicken(i) => {
@@ -853,7 +873,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 Obj::Farmer => {
                     // soft shadow under the farmer, fainter at night
                     let fa = 1.0 - farmer_in;
-                    draw_ellipse(ax * ts - cam_x, a.y * ts - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.25 * shade * fa));
+                    contact(ax * ts - cam_x, a.y * ts - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, Color::new(0.0, 0.0, 0.0, 0.25 * shade * fa));
                     // legs step in real time (a little quicker when the clock runs fast), not on sim steps
                     let frame = if walking { 1 + (walk_clock as usize % 2) } else { 0 };
                     // working (digging, chopping, casting) is a quick up-and-down bob
@@ -909,7 +929,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 }
                 Obj::Dog => {
                     let bob = if dog_running { (vt as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
-                    draw_ellipse(dog.0 * ts - cam_x, dog.1 * ts - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
+                    contact(dog.0 * ts - cam_x, dog.1 * ts - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
                     draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts - cam_y - bob, dog_flip);
                     // a little heart floats up when the dog has caught up with the farmer and they both stand still
                     if !dog_running && !a.moving && !sleeping_inside {
@@ -932,7 +952,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         Kind::Fox => (sprites_life::FOX + if moving { tick } else { 0 }, 1.0, 1.0),
                     };
                     let (px, py) = ((c.x - w / 2.0) * ts - cam_x, (c.y - h + 0.15) * ts - cam_y);
-                    if c.kind != Kind::Duck { draw_ellipse(c.x * ts - cam_x, c.y * ts - cam_y, 0.28 * w * ts, 0.07 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade)); }
+                    if c.kind != Kind::Duck { contact(c.x * ts - cam_x, c.y * ts - cam_y, 0.28 * w * ts, 0.07 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade)); }
                     draw(S_LIFE + idx, px, py, c.flip);
                 }
                 Obj::Village(i) => {
@@ -940,7 +960,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let (px, py) = (vx as f32 * ts - cam_x, (vy + 1) as f32 * ts - cam_y);
                     if kind == 4 { if windmere { draw_rumor_board(px, py, scale, 2 + world.story.open_jobs() as usize); } continue; }
                     let (idx, wide) = match kind { 0 | 1 => (S_LIFE + sprites_life::VHOUSE + kind as usize, 3.0), 2 => (S_BLD + sprites_bld::WELL, 1.0), _ => (S_LIFE + sprites_life::SIGN, 1.0) };
-                    draw_ellipse(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    contact(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     let r = rects[idx];
                     draw(idx, px, py - r.h * scale, false);
                     if kind < 2 && doors_open.iter().any(|d| (d.0 - (vx as f32 + 1.5)).abs() < 0.1 && (d.1 - (vy as f32 + 1.2)).abs() < 0.1) {
@@ -965,7 +985,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             let (x, y) = sim::terrain::TOBIAS;
                             let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
                             let idx = S_LIFE + sprites_life::VHOUSE + 1;
-                            draw_ellipse(px + 1.5 * ts, py - ts * 0.12, 1.5 * ts, 0.16 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            contact(px + 1.5 * ts, py - ts * 0.12, 1.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                             draw(idx, px, py - rects[idx].h * scale, false);
                         }
                         1 => {
@@ -990,6 +1010,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                                     let cloth = if kk % 2 == 0 { gingham } else { gingham2 };
                                     draw_triangle(at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), cloth);
                                     draw_triangle(at(5.0, 0.5), at(21.0, 5.0), at(5.0, 4.0), cloth);
+                                    sail_shadow([at(5.0, 0.5), at(21.0, 0.5), at(21.0, 5.0), at(5.0, 4.0)], py);
                                     let (p, q) = (at(0.0, 0.0), at(22.0, 0.0));
                                     draw_line(p.x, p.y, q.x, q.y, scale * 1.2, wood);
                                 }
@@ -1026,7 +1047,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             }
                             // hull: a half-dome of planks, keel up
                             let cx = px + 1.2 * ts;
-                            draw_ellipse(cx, py - 0.08 * ts, 1.1 * ts, 0.12 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            contact(cx, py - 0.08 * ts, 1.1 * ts, 0.12 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                             for k in 0..7 {
                                 let f = k as f32 / 7.0;
                                 let w = 2.0 * ts * (1.0 - f * f).sqrt();
@@ -1052,7 +1073,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             let (x, y) = sim::terrain::OLD_WELL;
                             let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
                             let cx = px + 0.5 * ts;
-                            draw_ellipse(cx, py - 0.05 * ts, 0.62 * ts, 0.14 * ts, 0.0, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            contact(cx, py - 0.05 * ts, 0.62 * ts, 0.14 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                             draw_rectangle(cx - 0.5 * ts, py - 0.45 * ts, 1.0 * ts, 0.4 * ts, Color::new(0.5, 0.5, 0.48, 1.0));
                             for k in 0..4 {
                                 let sx = cx - 0.5 * ts + k as f32 * 0.25 * ts;
@@ -1091,7 +1112,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 Obj::Villager(i) => {
                     let (x, y, back, left, frame, alpha) = villagers[i];
                     let look = if i >= folk_from { folk_looks[i - folk_from] } else { i % sprites_life::VILLAGER_LOOKS };
-                    draw_ellipse(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
+                    contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
                     draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(back) * 3 + frame, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale - cam_y, left, alpha);
                 }
                 Obj::Building(b) => {
@@ -1126,7 +1147,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let (x, y) = (square.0 + a.cos() * 1.8, square.1 + 2.0 + a.sin() * 1.1);
                     let hop = ((vt as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
                     let look = i % sprites_life::VILLAGER_LOOKS;
-                    draw_ellipse(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
+                    contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
                     draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (vt * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale - cam_y - hop, a.cos() > 0.0, dancers);
                 }
                 Obj::Snowman => {
@@ -1144,6 +1165,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 }
             }
         }
+
+        standing.set(false);
 
         // while the farmer sleeps, little z's float up from the chimney side of the house
         if sleeping_inside {
@@ -1181,7 +1204,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             for i in 1..=8 {
                 let k = i as f32 / 8.0;
                 let q = tip * (1.0 - k) * (1.0 - k) + mid * 2.0 * k * (1.0 - k) + end * k * k;
-                draw_line(p.x, p.y, q.x, q.y, 1.0, line);
+                draw_line(p.x, p.y, q.x, q.y, scale, line);
                 p = q;
             }
             if let Some(age) = caught {
@@ -1215,17 +1238,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
 
-        // soft cloud shadows drift across the ground on sunny days
-        if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 {
-            let t = vt as f32;
-            for i in 0..5 {
-                let h = hash(i, 733) as f32;
-                let x = (t * (9.0 + h % 7.0) + h * 5.0) % (screen_width() + 600.0) - 300.0;
-                let y = (h * 0.37 % 1.0) * screen_height() * 0.9 + (t * 0.3 + h).sin() * 12.0;
-                draw_ellipse(x, y, 130.0 + h % 50.0, 36.0 + h % 14.0, 0.0, Color::new(0.0, 0.05, 0.15, 0.07));
-            }
-        }
-
         // season tint and weather over the world
         let (wy, wh) = (0.0, screen_height());
         let tint = match world.season() {
@@ -1243,8 +1255,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let fall = (vt as f32 * if snow { 40. } else { 380. } + h) % wh;
                 // the wind drives the drops and flakes along, and slants the rain
                 let x = (h * 0.37 + drift * if snow { 30. } else { 120. } + (fall * wind * wx * 0.4)).rem_euclid(screen_width());
-                if snow { draw_rectangle(x, wy + fall, 3., 3., WHITE); }
-                else { draw_line(x, wy + fall, x + wind * wx * 7.0, wy + fall + 9., 1.5, Color::new(0.7, 0.8, 1.0, 0.6)); }
+                if snow { draw_rectangle(x, wy + fall, scale, scale, WHITE); }
+                else { draw_line(x, wy + fall, x + wind * wx * 7.0, wy + fall + 9.0f32.max(3.0 * scale), scale, Color::new(0.75, 0.85, 1.0, 0.6)); }
             }
         }
 
@@ -1338,7 +1350,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let age = (t * 3.0).fract();
                 let h = hash(slot, i + 91);
                 let (x, y) = (h as f32 % screen_width(), wy + (h >> 12) as f32 % wh);
-                draw_circle_lines(x, y, (1.0 + age * 3.0) * scale / 2.0, 1.0, Color::new(0.8, 0.9, 1.0, 0.5 * (1.0 - age)));
+                draw_circle_lines(x, y, (1.0 + age * 3.0) * scale / 2.0, scale, Color::new(0.8, 0.9, 1.0, 0.5 * (1.0 - age)));
             }
         }
         // icicles hang from the house eaves in winter, longer on snowy days (the roofs' snow is in the winter art)
@@ -1355,7 +1367,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             draw_rectangle(0., wy, screen_width(), wh, Color::new(1.0, 0.85, 0.3, 0.10));
             for i in 0..6 {
                 let y = wy + wh * (0.55 + 0.07 * i as f32) + (vt as f32 * 1.5 + i as f32).sin() * 3.0;
-                draw_rectangle(0., y, screen_width(), 2.0, Color::new(1.0, 0.95, 0.6, 0.12));
+                draw_rectangle(0., y, screen_width(), scale, Color::new(1.0, 0.95, 0.6, 0.12));
             }
         }
         // harvest festival: confetti drifts down all day
@@ -1366,7 +1378,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let x = (h % 1000) as f32 / 1000.0 * screen_width() + (t * 0.7 + i as f32).sin() * 12.0;
                 let y = wy + ((t * (20.0 + (h % 30) as f32) + (h >> 8) as f32 % wh) % wh);
                 let c = [Color::new(1.0, 0.4, 0.4, 0.9), Color::new(1.0, 0.85, 0.3, 0.9), Color::new(0.4, 0.8, 1.0, 0.9), Color::new(0.5, 1.0, 0.5, 0.9)][(h >> 4) as usize % 4];
-                draw_rectangle(x, y, 3.0, 5.0, c);
+                draw_rectangle(x, y, 3.0f32.max(scale), 5.0f32.max(scale), c);
             }
         }
         let p = world.phase() as f32;
@@ -1408,36 +1420,26 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
 
-        // low mist hangs over the ground at dawn on cool or damp mornings
-        {
-            let mist = (1.0 - (p - 0.28).abs() / 0.1).max(0.0);
-            if mist > 0.0 && (world.weather != Weather::Sunny || matches!(world.season(), Season::Autumn | Season::Winter)) {
-                let t = vt as f32;
-                for i in 0..6 {
-                    let y = wy + wh * (0.45 + i as f32 * 0.09);
-                    let off = (t * 6.0 + i as f32 * 140.0) % (screen_width() + 300.0) - 150.0;
-                    draw_ellipse(off, y, 260.0, 18.0 * scale, 0.0, Color::new(0.92, 0.94, 1.0, 0.10 * mist));
-                }
-            }
-        }
-
-        // light layer: the day's colour veil over the world only, thinned and warmed around lamps and lit windows
+        // light: the sky's colours and shadows over the world only, warmed around lamps and lit windows
         let dark = darkness(world.phase()) + if world.storm_now() { 0.2 } else { 0.0 };
-        let mut veil = day_curve(world.phase());
-        if world.storm_now() { veil = [veil[0] * 0.5 + 0.05, veil[1] * 0.5 + 0.06, veil[2] * 0.5 + 0.12, (veil[3] + 0.22).min(0.75)]; }
-        else if world.raining_now() { veil[3] = (veil[3] + 0.06).min(0.7); }
+        grey += (greyness(&world) - grey) * (1.0 - (-get_frame_time() * 0.8).exp());
         // Lantern Night and the Long Night are told at night, whatever hour the sim starts it
-        if world.story.on && matches!(world.scene_now(), Some(30 | 40 | 96 | 102)) { veil = day_curve(0.9); }
+        let told_at_night = world.story.on && matches!(world.scene_now(), Some(30 | 40 | 96 | 102));
+        let mut sky = sky(if told_at_night { 0.9 } else { world.phase() });
+        // the winter sun stays low
+        if winter { sky.cast.0 *= 1.25; }
+        let sky = sky.clouded(grey).on_snow(snow);
         let tf = get_time() as f32;
         let flicker = 1.0 + (tf * 11.0).sin() * 0.025 + (tf * 23.0).sin() * 0.02;
-        let lit = lit_windows(&world, sleeping_inside);
-        let mut lights: Vec<Light> = lit.iter().map(|&(x, y, _, _, k)| Light { x, y, r: 2.4 * k, k: 0.55 * k }).collect();
+        // lamps are lit as it gets dark
+        let lamplight = if told_at_night { 1.0 } else { (darkness(world.phase()) * 2.5).min(1.0) };
+        let mut lights: Vec<Light> = lit.iter().map(|&(x, y, _, _, k)| Light { x, y, r: 1.4 + 2.0 * k, k: 0.45 * k * lamplight }).collect();
         if world.has(Building::Lantern) {
             let (lx, ly) = Building::Lantern.site();
-            lights.push(Light { x: lx as f32 + 0.5, y: ly as f32 - 0.2, r: 5.5 * flicker, k: 0.95 });
+            lights.push(Light { x: lx as f32 + 0.5, y: ly as f32 - 0.2, r: 6.0 * flicker, k: 0.95 * lamplight });
         }
         // with a lantern built the farmer carries a warm glow through the night
-        if world.has(Building::Lantern) && !indoors { lights.push(Light { x: rx, y: ry - 0.3, r: 3.2, k: 0.8 }); }
+        if world.has(Building::Lantern) && !indoors { lights.push(Light { x: rx, y: ry - 0.3, r: 3.4, k: 0.5 * lamplight }); }
         // festival bunting: strings of little flags between the village roofs, lit by lanterns after dark
         if world.festival_today() || world.fishing_festival_today() || world.flower_festival_today() {
             let roofs: Vec<(f32, f32)> = village.iter().filter(|v| v.2 < 2).map(|v| (v.0 as f32 + 1.5, v.1 as f32 - 1.6)).collect();
@@ -1460,7 +1462,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         if windmere { // the fog thins as the valley breathes again, and lifts for good after the Wind Song
             let fog = if world.story.on && world.story.played(sim::story::WIND_SONG) { 0.0 } else { 1.0 - 0.09 * world.breath() as f32 };
             if fog > 0.0 { draw_thorne_fog(&mv, seed, vt as f32, fog); } draw_place_names(&mv, seed); }
-        draw_light_layer(veil, &lights, (cam_x, cam_y), ts, screen_width(), screen_height());
+        // on clear days the shadows of clouds drift over the land
+        let clouds = if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 { 0.4 } else { 0.0 } * (1.0 - grey);
+        lighting.finish(art, &Scene { mist: mist(&world), drift: vt as f32 * 0.012 + drift * 0.02, sky, grey, clouds, clock: vt as f32, lights: &lights, marks: &marks.borrow(), cam: (cam_x, cam_y), scale, cheap: guard.cheap });
+        font::flush_signs(|c| sky.over(c));
         if windmere { draw_lanterns(&mv, &world, seed, vt as f32); draw_bonfire(&mv, &world, vt as f32); }
 
         // storms: now and then lightning lights up the whole view
@@ -1861,17 +1866,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
 
-        // lit windows and a soft bloom around the lamps at night
-        if dark > 0.05 {
-            let glass = Color::new(1.0, 0.85, 0.45, (dark * 2.2).min(0.95));
-            for &(_, _, (x, y), (w, h), _) in &lit { draw_rectangle(x * ts - cam_x, y * ts - cam_y, w * ts, h * ts, glass); }
-            if world.has(Building::Lantern) {
-                let (lx, ly) = Building::Lantern.site();
-                let (cx, cy) = ((lx as f32 + 0.5) * ts - cam_x, (ly + 1) as f32 * ts - 21.0 * scale - cam_y);
-                for i in 0..4 { draw_circle(cx, cy, ts * (0.9 - i as f32 * 0.2) * flicker, Color::new(1.0, 0.85, 0.45, dark * 0.16)); }
-            }
-        }
-
         // on tour the view gets cinema bars
         if tour {
             let bar = screen_height() * 0.06;
@@ -1989,6 +1983,12 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         }
         // the cards that wait for an answer
         if asking { consent_card(&layout).draw(&layout, 1); } else if confirm_new { confirm_card(&layout).draw(&layout, 1); } else if welcome { welcome_card(&layout).draw(&layout, 0); }
+        if opts.fps {
+            let text = format!("{:.0} fps  {} light  {:.0}x{:.0} at {scale}x", guard.fps, if guard.cheap { "cheap" } else { "full" }, view_w, view_h);
+            let (x, y) = (layout.chip.x, layout.chip.bottom() + 6.0);
+            draw_rectangle(x, y, ui::text_w(&text, 15.0) + 12.0, 20.0, Color::new(0.0, 0.0, 0.0, 0.7));
+            draw_text(&text, x + 6.0, y + 15.0, 15.0, ui::CREAM);
+        }
         set_default_camera();
 
         // Telemetry for offline review: daily stats row, event log, and a noon screenshot.
