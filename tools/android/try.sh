@@ -25,6 +25,7 @@ alive() {
   echo "the game is not running ($1)"
   adb logcat -d > "$out/logcat.txt"
   adb logcat -b crash -d | tail -60
+  grep -E "cozyfarm|lowmemorykiller" "$out/logcat.txt" | grep -v " DEBUG " | cut -c1-300 | tail -40
   grep -E " (SAPP|AndroidRuntime|DEBUG|ActivityManager|ActivityTaskManager|miniquad) *:|cozyfarm" "$out/logcat.txt" | tail -60
   exit 1
 }
