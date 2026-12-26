@@ -20,7 +20,14 @@ sys.exit(len(c) < 100)
 PY
   rm "$out/raw"
 }
-alive() { adb shell pidof $pkg > /dev/null || { echo "the game is not running ($1)"; adb logcat -d | grep -E "SAPP|AndroidRuntime|DEBUG|libc|panick" | tail -60; exit 1; }; }
+alive() {
+  adb shell pidof $pkg > /dev/null && return
+  echo "the game is not running ($1)"
+  adb logcat -d > "$out/logcat.txt"
+  adb logcat -b crash -d | tail -60
+  grep -E " (SAPP|AndroidRuntime|DEBUG|ActivityManager|ActivityTaskManager|miniquad) *:|cozyfarm" "$out/logcat.txt" | tail -60
+  exit 1
+}
 echo "Android $(adb shell getprop ro.build.version.release), API $(adb shell getprop ro.build.version.sdk), memory pages of $(adb shell getconf PAGE_SIZE) bytes, $(adb shell getprop ro.product.cpu.abi)"
 adb logcat -c || true
 adb install -r "$apk"
