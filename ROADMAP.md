@@ -12,6 +12,9 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 ## Open
 - [ ] Wren's story, Year 1, 16 parts ([plan](https://claude.ai/artifact/TcQhkBfBmXWemGkQVoPvgb)): parts 1-2 and the dialogue fix merged (PRs 27-29); part 3, the Windmere map, merged (PR 30); part 4, Tobias, merged (PR 31); part 5, the village cast and rumor board, merged (PR 32); fix before part 6 (walking routes round water, every character's own look) merged (PR 33); part 6, Biscuit's bond and the Atlas pages, merged (PR 34); part 7, the wind's gusts, merged (PR 35); part 8, Marisol and the Five Gears, merged (PR 36); part 9, the bottle, the bridge, the storm night and Kite Day, merged (PR 37); part 10, Wake the Whistler and Bread Day (scenes 24, 49-52, 25-27; the first flour raises the Breath to 2, three gusts a day), in review
 - [ ] Weekly map update (recurring, `weekly-cycle` skill): grow the map or add a place/thing each week
+- [ ] Look review (2026-12-28, `game-designer` skill), small things left: Wren tends the greenhouse at its corner, not its
+  door (`Building::Greenhouse.site()`, a sim change); the pond mirrors the greenhouse with a hard edge, also in ice; ripe
+  wheat ends in a straight edge; an off-screen bubble can hide under the top chips; Wren may choose fishing on solid ice
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo

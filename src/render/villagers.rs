@@ -38,14 +38,17 @@ impl Villager {
             route.push((x as f32 + 0.5, here as f32 + 0.6));
             if next != here && x > end { route.push((x as f32 + 0.5, next as f32 + 0.6)); }
         }
-        route.push((HOUSE.0 as f32 + 3.5, DOCK.1 as f32 + 0.6));
-        route.push((HOUSE.0 as f32 + 3.5, HOUSE.1 as f32 + 4.6));
+        // round the south side of Wren's field, never through the crops, and up to the counter, side by side
+        let (hx, hy, spot) = (HOUSE.0 as f32, HOUSE.1 as f32, HOUSE.0 as f32 + 1.4 + (i % 3) as f32 * 0.6);
+        route.extend([(hx + 12.0, hy + 9.4), (spot, hy + 9.4), (spot, hy + 4.7)]);
         let lens: Vec<f32> = route.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).collect();
         let total = lens.iter().sum();
         let mut v = Villager { route, lens, total, at_home: 40.0 + i as f32 * 25.0, s: 0.0 };
         v.s = (i as f32 * 61.0) % v.cycle();
         v
     }
+    /// Puts the villager indoors (the game was opened after dark, or in a storm).
+    pub(crate) fn stay_in(&mut self) { self.s = 2.0 * self.walk() + VILLAGER_AT_MARKET + 0.1; }
     pub(crate) fn walk(&self) -> f32 { self.total / VILLAGER_SPEED }
     pub(crate) fn cycle(&self) -> f32 { 2.0 * self.walk() + VILLAGER_AT_MARKET + self.at_home }
 
@@ -75,7 +78,7 @@ impl Villager {
                 let (a, b) = (self.route[k], self.route[k + 1]);
                 let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
                 let (dx, dy) = if back { (a.0 - b.0, a.1 - b.1) } else { (b.0 - a.0, b.1 - a.1) };
-                let view = if !moving { FRONT } else { heading(dx, dy) };
+                let view = if !moving { BACK } else { heading(dx, dy) };
                 return Some((x, y, view, dx < 0.0, moving.then_some(dist / STEP), alpha));
             }
             left -= l;

@@ -212,9 +212,10 @@ fn draw_minimap(world: &World, r: Rect) {
 }
 
 /// Little season pictures for the top chip: blossom, sun, leaf, snowflake.
+/// Blossom, a slice of melon, a leaf, a snowflake: never a sun, which would argue with the weather written under it.
 const SEASON_ART: [[&str; 9]; 4] = [
     ["..pp.pp..", ".pppppp..", "ppppppppp", ".pppyypp.", "..pyyyp..", ".pppyypp.", "ppppppppp", "..pppppp.", "..pp.pp.."],
-    ["y...y...y", ".y.....y.", "...yyy...", "..yyyyy..", "y.yyyyy.y", "..yyyyy..", "...yyy...", ".y.....y.", "y...y...y"],
+    [".........", "gmmmmmmmg", "gmmkmkmmg", "gmmmmmmmg", ".gmkmkmg.", ".gmmmmmg.", "..ggmgg..", "....g....", "........."],
     [".......o.", "....ooooo", "...ooroo.", "..oorooo.", ".ooroooo.", ".oroooo..", ".rooooo..", "r.ooo....", "r........"],
     ["....w....", ".w..w..w.", "..w.w.w..", "...www...", "wwwwwwwww", "...www...", "..w.w.w..", ".w..w..w.", "....w...."],
 ];
@@ -224,7 +225,8 @@ fn season_icon(s: Season, x: f32, y: f32) {
         for (i, c) in row.chars().enumerate() {
             let c = match c {
                 'p' => Color::new(0.96, 0.62, 0.72, 1.0), 'y' => Color::new(0.98, 0.82, 0.3, 1.0), 'o' => Color::new(0.93, 0.55, 0.22, 1.0),
-                'r' => Color::new(0.66, 0.3, 0.16, 1.0), 'w' => Color::new(0.8, 0.92, 1.0, 1.0), _ => continue,
+                'r' => Color::new(0.66, 0.3, 0.16, 1.0), 'w' => Color::new(0.8, 0.92, 1.0, 1.0),
+                'g' => Color::new(0.45, 0.72, 0.35, 1.0), 'm' => Color::new(0.92, 0.36, 0.34, 1.0), 'k' => Color::new(0.2, 0.12, 0.14, 1.0), _ => continue,
             };
             draw_rectangle(x + i as f32 * 2.0, y + j as f32 * 2.0, 2.0, 2.0, c);
         }

@@ -91,7 +91,7 @@ fn umbrella() -> Vec<String> {
 
 // ---- the village at the end of the road ----
 
-/// A village cottage, 48x48: house level 0 with a slate (`[`/`]`) or wooden roof and other wall colours.
+/// A village cottage, 48x60: house level 0 with a slate (`[`/`]`) or wooden roof and other wall colours.
 pub fn village_house(v: usize) -> Vec<String> {
     let base = crate::sprites_bld::house(if v == 0 { 0 } else { 1 });
     match v {
@@ -100,13 +100,118 @@ pub fn village_house(v: usize) -> Vec<String> {
     }
 }
 
-/// A signpost by the road, 16x32: a post with a board (the renderer writes the name on it).
+/// A signpost by the road, 32x32: a post with a board wide enough for the name the renderer writes on it.
 pub fn signpost() -> Vec<String> {
-    let mut g = Grid::new(16, 32, b'.');
-    for y in 10..31 { g.set(7, y, b'n'); g.set(8, y, b't'); }
-    for y in 4..12 { for x in 1..15 { g.set(x, y, if y == 4 || y == 11 { b'w' } else { b'H' }); } }
-    for x in 2..14 { g.set(x, 10, b'h'); }
-    for x in 5..11 { g.set(x, 30, b'R'); }
+    let mut g = Grid::new(32, 32, b'.');
+    for y in 10..31 { g.set(15, y, b'n'); g.set(16, y, b't'); }
+    for y in 3..12 { for x in 1..31 { g.set(x, y, if y == 3 || y == 11 { b'w' } else { b'H' }); } }
+    for x in 2..30 { g.set(x, 10, b'h'); }
+    for x in 13..19 { g.set(x, 30, b'R'); }
+    g.outline(b'o');
+    g.rows()
+}
+
+fn rect(g: &mut Grid, x: i32, y: i32, w: i32, h: i32, c: u8) {
+    for j in y..y + h { for i in x..x + w { g.set(i, j, c); } }
+}
+
+/// What is left of a wild flower (0) or a flower bed (1) in winter, 16x16: bent brown stalks and seed heads.
+fn winter_stalks(bed: bool) -> Vec<String> {
+    let mut g = Grid::new(16, 16, b'.');
+    let at: &[(i32, i32)] = if bed { &[(1, 6), (4, 5), (7, 6), (10, 5), (13, 6), (2, 13), (5, 12), (8, 13), (11, 12), (14, 13)] } else { &[(4, 9), (6, 7), (11, 12)] };
+    for &(x, y) in at {
+        g.set(x, y, b'n');
+        g.set(x, y + 1, b'R');
+        g.set(x, y + 2, b'R');
+        g.set(x + 1, y, b'5');
+    }
+    g.rows()
+}
+
+/// The travelling trader's covered cart, 32x32: a patched canvas on hoops, a plank body with goods, two spoked wheels, shafts.
+fn cart() -> Vec<String> {
+    let mut g = Grid::new(32, 32, b'.');
+    for y in 5..18 {
+        let half = [5, 7, 9, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11][(y - 5) as usize];
+        for x in 14 - half..14 + half {
+            g.set(x, y, if x > 14 + half - 4 { b'v' } else if (x - 3) % 6 == 0 { b'}' } else if y < 8 { b'q' } else { b'W' });
+        }
+    }
+    rect(&mut g, 16, 10, 4, 4, b'1');
+    rect(&mut g, 2, 17, 24, 1, b'n');
+    rect(&mut g, 2, 18, 24, 6, b'4');
+    for y in [20, 23] { rect(&mut g, 2, y, 24, 1, b'5'); }
+    rect(&mut g, 2, 18, 24, 1, b'6');
+    // the shafts rest on the grass in front
+    for k in 0..6 { g.set(25 + k, 23 + k, b'n'); g.set(25 + k, 22 + k, b'6'); }
+    for cx in [7, 20] {
+        for y in -5i32..=4 { for x in -5i32..=4 {
+            let d = (2 * x + 1).pow(2) + (2 * y + 1).pow(2);
+            if d <= 90 { g.set(cx + x + 1, 26 + y, if d > 50 { b'n' } else if d < 6 { b'y' } else if x == 0 || x == -1 || y == 0 || y == -1 { b'6' } else { b'm' }); }
+        } }
+    }
+    g.outline(b'o');
+    g.rows()
+}
+
+/// Abe's old boat, keel up in the grass, 32x16.
+fn boat() -> Vec<String> {
+    let mut g = Grid::new(32, 16, b'.');
+    for y in 4..15 {
+        let half = [5, 8, 10, 12, 13, 14, 14, 15, 15, 15, 14][(y - 4) as usize];
+        for x in 16 - half..16 + half {
+            g.set(x, y, if (y - 4) % 3 == 2 { b'm' } else if y < 7 { b'6' } else if x > 16 + half - 5 || y > 11 { b'5' } else { b'4' });
+        }
+    }
+    rect(&mut g, 9, 4, 14, 1, b'(');
+    // a plank stove in, moss on the shady side
+    rect(&mut g, 20, 8, 4, 2, b'e');
+    for (x, y) in [(5, 12), (6, 12), (7, 13), (4, 13), (10, 13)] { g.set(x, y, b'J'); }
+    g.outline(b'o');
+    g.rows()
+}
+
+/// A forgotten washing line, 48x32: two leaning posts, a sagging line, one grey rag.
+fn washing() -> Vec<String> {
+    let mut g = Grid::new(48, 32, b'.');
+    for y in 10..31 { rect(&mut g, 4 - (y - 10) / 12, y, 2, 1, b'4'); rect(&mut g, 42, y, 2, 1, b'5'); }
+    rect(&mut g, 2, 10, 5, 1, b'6');
+    rect(&mut g, 40, 10, 6, 1, b'6');
+    for x in 6..42 { g.set(x, 11 + (x - 6) * (41 - x) / 90, b'}'); }
+    for y in 14..23 { rect(&mut g, 20, y, 8 - (y - 14) / 5, 1, if y % 4 == 3 { b'u' } else { b'v' }); }
+    g.outline(b'o');
+    g.rows()
+}
+
+/// Mira's old well, 48x32: a broken ring of mossy stones, a dark mouth, what is left of the frame, brambles either side.
+fn old_well() -> Vec<String> {
+    let mut g = Grid::new(48, 32, b'.');
+    // brambles with a few late berries
+    for (cx, cy, r) in [(6, 26, 5), (12, 28, 3), (40, 26, 5), (35, 28, 3)] {
+        for y in -r..=r { for x in -r..=r {
+            let lump = crate::sprites_gen::h((cx + x) as u32, (cy + y) as u32, 77) % 6;
+            if x * x + y * y <= r * r + 1 && cy + y < 31 {
+                g.set(cx + x, cy + y, if lump == 0 { b'3' } else if y < 0 && lump < 3 { b'8' } else if y > 1 { b'%' } else { b'G' });
+            }
+        } }
+    }
+    // the frame: one post whole, one snapped, the beam hanging
+    rect(&mut g, 16, 6, 2, 16, b'5');
+    rect(&mut g, 30, 13, 2, 9, b'5');
+    g.set(30, 12, b'5');
+    for k in 0..12 { rect(&mut g, 15 + k, 6 + k / 4, 1, 2, b'4'); }
+    // the ring of stones
+    for y in 18..30 {
+        let half = if y < 20 { 7 + y - 18 } else { 9 };
+        for x in 24 - half..24 + half {
+            let row = (y - 18) / 3;
+            let seam = (y - 18) % 3 == 2 || (x + row % 2 * 3) % 6 == 0;
+            g.set(x, y, if seam { b'z' } else if x > 29 { b'X' } else { b'x' });
+        }
+    }
+    for (y, half) in [(18, 5), (19, 6), (20, 7), (21, 6)] { rect(&mut g, 24 - half, y, 2 * half, 1, b'e'); }
+    for (x, y) in [(16, 24), (17, 24), (18, 25), (16, 25), (27, 27), (28, 27), (29, 28), (20, 23)] { g.set(x, y, b'J'); }
+    rect(&mut g, 29, 18, 4, 2, b'.');
     g.outline(b'o');
     g.rows()
 }
@@ -248,7 +353,14 @@ pub const VHOUSE: usize = TOOL + TOOLS;
 pub const SIGN: usize = VHOUSE + 2;
 pub const ICON: usize = SIGN + 1;
 pub const UMBRELLA: usize = ICON + ICONS;
-pub const COUNT: usize = UMBRELLA + 1;
+/// The wild flower and the flower bed in winter, then the cart, the boat, the washing line and the old well.
+pub const WINTER_FLOWER: usize = UMBRELLA + 1;
+pub const WINTER_BED: usize = WINTER_FLOWER + 1;
+pub const CART: usize = WINTER_BED + 1;
+pub const BOAT: usize = CART + 1;
+pub const WASHING: usize = BOAT + 1;
+pub const OLD_WELL: usize = WASHING + 1;
+pub const COUNT: usize = OLD_WELL + 1;
 
 pub fn all() -> Vec<Vec<String>> {
     let mut v: Vec<Vec<String>> = (0..TOOLS).map(tool).collect();
@@ -257,6 +369,7 @@ pub fn all() -> Vec<Vec<String>> {
     v.push(signpost());
     v.extend((0..ICONS).map(icon));
     v.push(umbrella());
+    v.extend([winter_stalks(false), winter_stalks(true), cart(), boat(), washing(), old_well()]);
     v
 }
 
