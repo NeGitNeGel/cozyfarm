@@ -31,6 +31,8 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'T', [164, 184, 84, 255]), (b'Y', [196, 204, 112, 255]),
     (b'J', [66, 118, 64, 255]), (b'Q', [46, 90, 56, 255]), (b'R', [128, 100, 56, 255]),
     (b'u', [156, 150, 132, 255]), (b'U', [110, 104, 96, 255]), (b'v', [196, 190, 172, 255]),
+    // bare earth of paths and shores (render/ground.rs)
+    (b'}', [188, 160, 120, 255]), (b'|', [148, 122, 88, 255]),
     // generated trees: leaves light to deepest, pine needles, birch bark, dark and mid bark
     (b'E', [134, 200, 86, 255]), (b'F', [86, 158, 70, 255]), (b'M', [50, 112, 66, 255]), (b'P', [30, 74, 60, 255]),
     (b'C', [78, 150, 96, 255]), (b'I', [38, 96, 76, 255]),
@@ -56,6 +58,8 @@ pub const SEASON_PALETTE: &[(u8, [[u8; 3]; 4])] = &[
     (b'R', [[118, 104, 60], [128, 100, 56], [176, 98, 42], [196, 206, 222]]),
     (b'u', [[156, 150, 132], [156, 150, 132], [150, 142, 124], [206, 210, 218]]),
     (b'v', [[196, 190, 172], [196, 190, 172], [190, 182, 164], [238, 242, 248]]),
+    (b'}', [[188, 160, 120], [188, 160, 120], [180, 152, 112], [214, 216, 224]]),
+    (b'|', [[148, 122, 88], [148, 122, 88], [142, 116, 82], [176, 172, 180]]),
     (b'E', [[150, 214, 100], [134, 200, 86], [244, 186, 72], [242, 246, 252]]),
     (b'F', [[96, 172, 78], [86, 158, 70], [224, 124, 44], [204, 212, 224]]),
     (b'M', [[56, 122, 70], [50, 112, 66], [176, 74, 38], [132, 128, 130]]),
@@ -286,10 +290,10 @@ pub const BEEHIVE: [&str; 16] = [
 
 /// Flower bed laid over grass.
 pub const GARDEN: [&str; 16] = [
-    "................", "................", "..oooooooooooo..", ".o555555555555o.",
-    ".o4p44f44p44f4o.", ".o4g44g44g44g4o.", ".o444444444444o.", ".o4f44p44f44p4o.",
-    ".o4g44g44g44g4o.", ".o444444444444o.", ".o4p44f44p44f4o.", ".o4g44g44g44g4o.",
-    ".o555555555555o.", "..oooooooooooo..", "................", "................",
+    "................", "................", "................", "...p...f...p....",
+    "..pfp.fqf.pfp...", "..gpg.gfg.gpg.f.", "..Ggg.Ggg.Ggg.g.", "................",
+    "................", "................", "...f...p...f....", "..fqf.pfp.fqf...",
+    "..gfg.gpg.gfg.p.", "..Ggg.Ggg.Ggg.g.", "................", "................",
 ];
 
 /// Scarecrow in a straw hat.
@@ -572,7 +576,7 @@ pub const FONT: &[(char, &str)] = &[
 ];
 
 /// Every sprite in atlas order: the hand-drawn ones (indices in main.rs), then the generated ones
-/// (ground, trees, rocks, ground details, flowers, cobbles; see `main.rs` S_GROUND and on).
+/// (trees, rocks, ground details, flowers; see render/sheet.rs, S_TREES and on).
 pub fn sheet() -> Vec<Vec<String>> {
     use crate::sprites_gen as g;
     let f = [farmer(0), farmer(1), farmer(2)];
@@ -584,7 +588,6 @@ pub fn sheet() -> Vec<Vec<String>> {
         &BENCH, &BIRDHOUSE, &FOUNTAIN, &STATUE, &BARN, &COW,
     ];
     let mut all: Vec<Vec<String>> = hand.iter().map(|s| s.iter().map(|r| r.to_string()).collect()).collect();
-    for k in 0..g::GROUND_KINDS { for v in 0..g::GROUND_VARIANTS { all.push(g::ground(k, v as u32)); } }
     for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::tree(k, v as u32)); } }
     for v in 0..g::ROCK_VARIANTS { all.push(g::rock(v as u32)); }
     for i in 0..g::DETAILS { all.push(g::detail(i)); }

@@ -23,7 +23,7 @@ use render::*;
 use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
-use sprites_gen::{DETAILS, GROUND_KINDS, GROUND_VARIANTS, ROCK_VARIANTS, TREE_KINDS, TREE_VARIANTS};
+use sprites_gen::{DETAILS, ROCK_VARIANTS, TREE_KINDS, TREE_VARIANTS};
 
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 /// Height of the name, role and picture at the top of a character sheet.
@@ -179,7 +179,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     if let Some(&p) = opts.look.and_then(|i| tour_pts.get(i as usize)) { cam = p; camctl.set_free(true); }
     let mut banner = (0u32, -1e9_f64); // (day shown, wall-clock start) of the day banner, render-only
     let mut lighting = Lighting::new();
-    let mut ground = Ground::default();
+    let mut ground = Ground::new();
+    let water = Water::new();
     let mut guard = LightGuard::new(opts.light);
     let mut grey = greyness(&world); // how clouded the light is, eased towards the weather
     let mut last_rain = -1e9_f64; // sim time of the last rain, for the rainbow (render-only)
@@ -451,18 +452,11 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             if standing.get() && alpha > 0.5 { marks.borrow_mut().push(Mark::Stand(idx, x, y, flip_x)); }
             if over > 0.0 { draw_texture_ex(&art.atlas[3], x, y, Color::new(1.0, 1.0, 1.0, over * alpha), params); }
         };
-        let draw_edge = |kind: usize, mask: u8, x: f32, y: f32| {
-            draw_texture_ex(&art.edges, x, y, WHITE, DrawTextureParams {
-                source: Some(art::Art::edge(kind, mask)), dest_size: Some(vec2(ts, ts)), ..Default::default()
-            });
-        };
         let seed = world.seed;
         let is_bridge = |x: usize, y: usize| is_bridge(&world, x, y);
-        let water = |x: usize, y: usize| world.tile(x, y) == Tile::Pond || is_bridge(x, y);
         let winter = world.season() == Season::Winter;
         // the pond ices over in a sustained frost and thaws when it warms (sim::climate)
         let icy = world.ice > 0.5;
-        let wave = (vt * 1.5) as usize % 2;
 
         // the wind sways trees, apple trees and the scarecrow: a pixel now and then in a breeze, two in a storm;
         // a gust rolls across the land from the west, so neighbouring trees lean one after another
@@ -484,18 +478,18 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             ((t.sin() * 0.5 + 0.35) * wind * 2.6 * wx.signum()).round().clamp(-2.0, 2.0) as i32
         };
 
-        // 1. Ground: grass, fields, paths, flowers and small details are baked (render/ground.rs); water, bridges and
-        // crops are drawn over them.
+        // 1. Ground: grass, fields, paths, shores, flowers and small details are baked (render/ground.rs); water
+        // (render/water.rs), bridges and crops are drawn over them.
         ground.draw((cam_x, cam_y), ts);
+        let rain = if world.storm_now() { 0.9 } else if world.raining_now() { 0.6 } else { 0.0 };
+        water.draw(&ground, seed, &Mood { clock: vt as f32, ice: world.ice, rain, cheap: guard.cheap }, (cam_x, cam_y), scale);
         for y in ty0..y_end {
             for x in tx0..x_end {
                 let (px, py) = (x as f32 * ts - cam_x, y as f32 * ts - cam_y);
                 if py > screen_height() { continue; }
                 let t = world.tile(x, y);
                 match t {
-                    Tile::Pond => draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py),
                     Tile::Path if is_bridge(x, y) => {
-                        draw_edge(if icy { art::EDGE_ICE } else { art::EDGE_WATER + wave }, mask(x, y, &water), px, py);
                         // wooden bridge: planks across the stream with a rail on each side
                         let along_x = world.tile(x, y.saturating_sub(1)) == Tile::Pond;
                         let plank = Color::new(0.56, 0.38, 0.22, 1.0);
@@ -587,40 +581,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             let step = (4.2 * adt).min(dd);
             dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
             if ddx.abs() > 0.02 { dog_flip = ddx < 0.0; }
-        }
-
-        // 1b. Reflections: trees, rocks and buildings standing on a shore show upside down in the water below them,
-        // rippling a little (fainter on ice).
-        for y in ty0.saturating_sub(1)..y_end.saturating_sub(1) {
-            for x in tx0..x_end {
-                let t = world.tile(x, y);
-                let below = |k: usize| y + k < MAP_H && world.tile(x, y + k) == Tile::Pond;
-                if !below(1) { continue; }
-                let th = sim::terrain::tile_hash(x, y, seed);
-                let (idx, flip, left) = match t {
-                    Tile::Tree => (if winter_trees { S_BARE } else { S_TREES } + sim::terrain::tree_kind(x, y, seed) as usize * TREE_VARIANTS + (th >> 3) as usize % TREE_VARIANTS, (th >> 5).is_multiple_of(2), x as f32),
-                    Tile::Rock => (S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, (th >> 6).is_multiple_of(2), x as f32),
-                    Tile::Apple { ripe } => (if ripe { S_APPLE_RIPE } else if winter_trees { S_BARE_SMALL } else { S_APPLE }, false, x as f32),
-                    _ => match sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).and_then(|b| bld_pic(*b)) {
-                        Some(pic) => (S_BLD + pic, false, x as f32),
-                        None => continue,
-                    },
-                };
-                let r = rects[idx];
-                let deep = (1..=3).take_while(|k| below(*k)).count() as f32;
-                let hh = r.h.min(deep * TILE as f32);
-                let (px, py) = (left * ts - cam_x, (y + 1) as f32 * ts - cam_y);
-                let a = if icy { 0.12 } else { 0.3 };
-                for band in 0..(hh as usize).div_ceil(2) {
-                    // two pixel rows at a time, each shifted by the ripple
-                    let ry = band as f32 * 2.0;
-                    let wob = ((vt as f32 * 2.0 + ry * 0.7).sin() * if icy { 0.0 } else { 0.6 }).round() * scale;
-                    let src = Rect::new(r.x, r.y + r.h - ry - 2.0, r.w, 2.0);
-                    draw_texture_ex(atlas, px + wob, py + ry * scale, Color::new(0.75, 0.88, 1.0, a), DrawTextureParams {
-                        source: Some(src), dest_size: Some(vec2(r.w * scale, 2.0 * scale)), flip_x: flip, flip_y: true, ..Default::default()
-                    });
-                }
-            }
         }
 
         // which way the farmer faces: from behind while walking mostly up the screen
@@ -1464,7 +1424,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             if fog > 0.0 { draw_thorne_fog(&mv, seed, vt as f32, fog); } draw_place_names(&mv, seed); }
         // on clear days the shadows of clouds drift over the land
         let clouds = if world.weather == Weather::Sunny && darkness(world.phase()) < 0.2 { 0.4 } else { 0.0 } * (1.0 - grey);
-        lighting.finish(art, &Scene { mist: mist(&world), drift: vt as f32 * 0.012 + drift * 0.02, sky, grey, clouds, clock: vt as f32, lights: &lights, marks: &marks.borrow(), cam: (cam_x, cam_y), scale, cheap: guard.cheap });
+        lighting.finish(art, &ground, &Scene { mist: mist(&world), drift: vt as f32 * 0.012 + drift * 0.02, sky, grey, clouds, clock: vt as f32, lights: &lights, marks: &marks.borrow(), cam: (cam_x, cam_y), scale, cheap: guard.cheap, coat: base_ix });
         font::flush_signs(|c| sky.over(c));
         if windmere { draw_lanterns(&mv, &world, seed, vt as f32); draw_bonfire(&mv, &world, vt as f32); }
 
@@ -1579,20 +1539,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let cy = (py0 as f32 + (0.25 + (h % 50.0) / 100.0 + (t * 0.5 + h).sin() * 0.04) * ph as f32) * ts - cam_y;
                 draw_ellipse(cx, cy, 0.14 * ts, 0.05 * ts, 0.0, Color::new(0.02, 0.1, 0.2, 0.28));
                 draw_triangle(vec2(cx - 0.12 * ts, cy), vec2(cx - 0.2 * ts, cy - 0.04 * ts), vec2(cx - 0.2 * ts, cy + 0.04 * ts), Color::new(0.02, 0.1, 0.2, 0.28));
-            }
-        }
-
-        // on clear nights the moon glitters in short silver dashes on the open water
-        if dark > 0.3 && world.weather == Weather::Sunny && world.season() != Season::Winter {
-            let t = vt as f32;
-            let fade = ((dark - 0.3) * 3.0).min(1.0);
-            let (px0, py0, pw, ph) = POND;
-            for i in 0..9 {
-                let h = hash(i, 617) as f32;
-                let tw = ((t * 1.3 + h).sin() * 0.5 + 0.5).powi(3);
-                let cx = (px0 as f32 + (h % 90.0) / 100.0 * pw as f32 + 0.05 * pw as f32) * ts - cam_x;
-                let cy = (py0 as f32 + (h * 0.43 % 80.0) / 100.0 * ph as f32 + 0.1 * ph as f32) * ts - cam_y;
-                draw_rectangle(cx, cy, scale * 3.0, scale * 0.7, Color::new(0.9, 0.95, 1.0, 0.7 * tw * fade));
             }
         }
 

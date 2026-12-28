@@ -4,6 +4,9 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- Ground and water (new look, 2026-12-28): fields, paths and shores with ragged edges grown by shaders from the tile map
+  (`render/ground.rs`), ploughed ridges, slopes in the light; live water (`render/water.rs`) with light on the bed, foam,
+  reflections of whatever stands near it, freezing from the shore in; the falls in the northern hills (old saves too).
 - Glow, mist and speed (new look, 2026-12-26): halos round lit windows and lamps, stepped morning mist, contact shade, sun
   rim, soft shoulder for bright spots (all full light only); still ground baked (`render/ground.rs`), shadows batched.
   Zoomed out 2536 -> 162 draw calls and 10.7 -> 2.4 ms of script a frame.

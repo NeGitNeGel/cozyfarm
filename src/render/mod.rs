@@ -2,6 +2,7 @@
 
 mod sheet;
 mod ground;
+mod water;
 mod critters;
 mod light;
 mod camera;
@@ -12,6 +13,7 @@ mod windmere;
 
 pub(crate) use sheet::*;
 pub(crate) use ground::*;
+pub(crate) use water::*;
 pub(crate) use critters::*;
 pub(crate) use light::*;
 pub(crate) use camera::*;
