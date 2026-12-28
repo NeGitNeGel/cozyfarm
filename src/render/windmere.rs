@@ -113,31 +113,31 @@ pub(crate) fn draw_thorne_fog(v: &MapView, seed: u32, vt: f32, thick_scale: f32)
     }
 }
 
-/// A place name on the map: small cream letters with a shadow, centred on (x, y) in tiles.
+/// A place name on the map: cream letters on a dark plate, like the names of people, centred on (x, y) in tiles.
 fn label(v: &MapView, text: &str, x: f32, y: f32) {
     if !v.visible(x, y, 3.0) { return; }
-    let size = 7.0 * v.scale;
+    let (size, s) = (6.0 * v.scale, v.scale);
     let (sx, sy) = v.at(x, y);
     let w = measure_text(text, None, size as u16, 1.0).width;
-    draw_text(text, sx - w / 2.0 + v.scale, sy + v.scale, size, Color::new(0.1, 0.08, 0.06, 0.8));
+    draw_rectangle(sx - w / 2.0 - 3.0 * s, sy - size, w + 6.0 * s, size + 3.0 * s, Color::new(0.1, 0.08, 0.1, 0.72));
     draw_text(text, sx - w / 2.0, sy, size, Color::new(1.0, 0.96, 0.84, 1.0));
 }
 
 /// The names of Windmere's places outside Millbrook.
 pub(crate) fn draw_place_names(v: &MapView, seed: u32) {
     label(v, "Tobias's farm", TOBIAS.0 as f32 - 1.5, TOBIAS.1 as f32 - 3.4);
-    label(v, "The Whistler", WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 - 3.6);
+    label(v, "The Whistler", WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 - 4.0);
     label(v, "Stillwater", STILLWATER.0 as f32 + STILLWATER.2 as f32 / 2.0, STILLWATER.1 as f32 + STILLWATER.3 as f32 / 2.0 + 0.3);
     label(v, "Two-Penny Bridge", river_x(TWO_PENNY_Y, seed), TWO_PENNY_Y as f32 - 0.4);
     let ty = THORNE_Y as f32 + 7.0;
     label(v, "Thorne side", river_x(ty as usize, seed) + 9.0, ty);
 }
 
-/// A shop's sign above its cottage roof (`left`, `top` = the cottage picture's top-left on screen).
+/// A shop's sign, a board fixed to the front of its cottage roof clear of the chimney (`left`, `top` = the cottage picture's top-left on screen).
 pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
     let size = 6.0 * scale;
     let w = measure_text(name, None, size as u16, 1.0).width + 6.0 * scale;
-    let (x, y) = (left + 24.0 * scale - w / 2.0, top - 2.0 * scale);
+    let (x, y) = (left + 24.0 * scale - w / 2.0, top + 20.0 * scale);
     draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.38, 0.24, 0.14, 1.0));
     draw_rectangle_lines(x, y - size, w, size + 3.0 * scale, scale, Color::new(0.22, 0.13, 0.07, 1.0));
     draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(1.0, 0.94, 0.78, 1.0));

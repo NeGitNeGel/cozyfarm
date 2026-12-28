@@ -55,9 +55,11 @@ impl Sky {
     /// Clouds take the sun away: `grey` 0 clear .. 1 a storm. Shadows fade into an even, cooler light.
     pub(crate) fn clouded(mut self, grey: f32) -> Sky {
         let flat: [f32; 3] = std::array::from_fn(|j| (self.sun[j] * 0.5 + self.shade[j] * 0.5) * [0.93, 0.98, 1.05][j] * (1.06 - 0.24 * grey));
+        // rain and snow already hide the sun: no hard shadow is left, long before the sky is at its darkest
+        let even = (grey * 1.35).min(1.0);
         for j in 0..3 {
-            self.sun[j] += (flat[j] - self.sun[j]) * grey;
-            self.shade[j] += (flat[j] - self.shade[j]) * grey;
+            self.sun[j] += (flat[j] - self.sun[j]) * even;
+            self.shade[j] += (flat[j] - self.shade[j]) * even;
         }
         self
     }
@@ -494,10 +496,16 @@ impl Lighting {
                     let mut uv = Rect::new(a.x / size.x, a.y / size.y, a.w / size.x, art.foot[i] / size.y);
                     if flip { uv = Rect::new(uv.right(), uv.y, -uv.w, uv.h); }
                     // a building is as deep as its walls: its shadow is swept back over them
-                    let deep = if !(S_BLD..S_SWAY).contains(&i) || a.w < 32.0 { 0 } else if a.w >= 48.0 { 20 } else { 12 };
+                    let cottage = (S_LIFE + sprites_life::VHOUSE..S_LIFE + sprites_life::SIGN).contains(&i);
+                    let deep = if !((S_BLD..S_LIFE).contains(&i) || cottage) || a.w < 32.0 { 0 } else if a.w >= 48.0 { 20 } else { 12 };
+                    // (one whose ridge runs along the front is highest halfway back: its shadow ends in a gable)
+                    let ridge = if cottage { sprites_bld::ridge(0) } else if deep > 0 { sprites_bld::ridge(i - S_BLD) } else { 0.0 };
+                    let whole = uv;
                     for k in 0..=deep {
                         let back = vec2(0.0, -(k as f32) * s.scale);
-                        let corners = [r.point(), vec2(r.right(), r.y), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom())];
+                        let cut = ((k as f32 * 2.0 / deep.max(1) as f32 - 1.0).abs() * ridge).round();
+                        let (top, uv) = (r.y + cut * s.scale, Rect::new(whole.x, whole.y + cut / size.y, whole.w, whole.h - cut / size.y));
+                        let corners = [vec2(r.x, top), vec2(r.right(), top), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom())];
                         shadows.add(corners.map(|p| shadow_of(p, r.bottom(), cast) + back), uv);
                     }
                 }
@@ -507,16 +515,17 @@ impl Lighting {
         }
         shadows.flush();
         gl_use_material(&self.plan_mat);
-        // (whoever walks under a tree or behind a house is shaded as a whole)
-        let casters: Vec<Rect> = if s.cheap { Vec::new() } else {
-            s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if i < S_FOLK && !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()
+        // (whoever walks under a tree or behind a house is shaded as a whole; shadows fall away from us, so only what is
+        // drawn after someone, in front of them, can shade them)
+        let casters: Vec<(usize, Rect)> = if s.cheap { Vec::new() } else {
+            s.marks.iter().enumerate().filter_map(|(n, m)| match *m { Mark::Stand(i, x, y, _) if i < S_FOLK && !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some((n, place(i, x, y))), _ => None }).collect()
         };
-        for m in s.marks {
+        for (n, m) in s.marks.iter().enumerate() {
             match *m {
                 Mark::Stand(i, x, y, flip) => {
                     let r = place(i, x, y);
                     let feet = vec2(r.center().x, r.bottom());
-                    let lit = if small(i) { casters.iter().fold(1.0f32, |l, c| l.min(lit_beside(feet, *c, cast, 3.0 * s.scale))) } else { 1.0 };
+                    let lit = if small(i) { casters.iter().filter(|c| c.0 > n).fold(1.0f32, |l, c| l.min(lit_beside(feet, c.1, cast, 3.0 * s.scale))) } else { 1.0 };
                     let a = art.rects[i];
                     draw_texture_ex(&art.relief, x, y, Color::new(0.5, lit, if flip { 1.0 } else { 0.0 }, 1.0),
                         DrawTextureParams { source: Some(a), dest_size: Some(vec2(a.w, a.h) * s.scale), flip_x: flip, ..Default::default() });
@@ -534,8 +543,8 @@ pub(crate) type LitWindow = (f32, f32, (f32, f32), (f32, f32), f32);
 
 /// Windows that glow after dark: (see `LitWindow`).
 /// The house stays lit in the evening and goes dark once the farmer is asleep past midnight; the barn, coop and
-/// mill show a dim lamp.
-pub(crate) fn lit_windows(world: &World, sleeping: bool) -> Vec<LitWindow> {
+/// mill show a dim lamp. The `cottages` (their bottom-left tiles) are lit from dusk until each household goes to bed.
+pub(crate) fn lit_windows(world: &World, sleeping: bool, cottages: &[(usize, usize)]) -> Vec<LitWindow> {
     let p = world.phase();
     let mut v = Vec::new();
     if darkness(p) < 0.05 { return v; }
@@ -551,6 +560,10 @@ pub(crate) fn lit_windows(world: &World, sleeping: bool) -> Vec<LitWindow> {
     if !late { add((world.agent.house_lvl as usize).min(3), (HOUSE.0 - 1) as f32, (HOUSE.1 + 1) as f32, 1.0); }
     for (b, pic) in [(Building::Barn, sprites_bld::BARN), (Building::Coop, sprites_bld::COOP), (Building::Windmill, sprites_bld::WINDMILL)] {
         if world.has(b) { let (x, y) = b.site(); add(pic, x as f32, (y + 1) as f32, 0.5); }
+    }
+    for (i, &(x, y)) in cottages.iter().enumerate() {
+        let bedtime = 0.925 + 0.02 * (i * 2 % 3) as f64; // 22:12 to 23:10
+        if (0.5..bedtime).contains(&p) { add(0, x as f32, (y + 1) as f32, 0.7); }
     }
     v
 }

@@ -19,6 +19,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 - Detail for render and telemetry work loads from `.claude/rules/` when you open those files.
 - Autonomous agents: `docs/agents/decision-guide.md` (how to decide, Leo's standing decisions, what needs Leo),
   `docs/agents/decisions.md` (log), `.claude/agents/` (researcher, decider, builder, reviewer), skill `weekly-cycle`.
+- Anything that changes how the game looks: skill `game-designer` (design and logic rules, facts table, two reviews, gate).
 
 ## Rules
 - Story: gusts (the viewer's wind) never gate a main scene or story progress. A game with no gusts at all must

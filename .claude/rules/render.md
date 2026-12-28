@@ -28,6 +28,7 @@ paths:
 - `sprites_crop.rs`: a picture per crop kind and stage; ask `crop_pic(kind, growth, lean)` (render/sheet.rs), never an index.
 - `COZY_FROM=42 COZY_TO=58 cargo test --release -q dump_sheet -- --ignored` writes those sprites in all four seasons to /tmp/sheet.ppm.
 - `sprites_bld.rs`: buildings at full size (house per level, barn, greenhouse, coop, windmill, market, well, lantern).
+  Doors are as tall as people (`door()`, tested); `ridge()` gives a building's shadow its gable.
   A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
 - `sprites_folk.rs`: everyone, tall and slim, 16x28 px (`FOOT` rows above the spot they stand on). A `Look` is a head from the
@@ -35,7 +36,7 @@ paths:
   `standing_pic` (render/sheet.rs); `gait` turns steps into frames; Wren at work is `WREN_WORK` + an arm pose, `HAND` says where
   she holds the tool. Clothes may not use season colours (tested). `sprites_animal.rs`: animals, all facing right.
   `cargo test --release -q dump_folk -- --ignored` draws them all to /tmp/folk.ppm.
-- `sprites_life.rs`: tools, umbrella, village houses, signpost, HUD icons. Animals (`Critter`) and villagers are render-only
+- `sprites_life.rs`: tools, umbrella, village houses, signpost, HUD icons, winter stalks, cart, boat, washing line, old well. Animals (`Critter`) and villagers are render-only
   state (render/critters.rs, villagers.rs), never in the sim.
 - `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide).
 - Lighting (render/light.rs): the world is drawn into a small picture, one pixel per sprite pixel (`Lighting::begin`; the
@@ -70,6 +71,6 @@ paths:
   Text goes through `draw_text`/`measure_text` in main.rs, which shadow macroquad's (pixel font at any size).
 - `web/index.html` overrides miniquad's `sapp_set_fullscreen` so it never throws (iPhone has no Fullscreen API).
 - Visual review: `cargo build --release --target wasm32-unknown-unknown && python3 tools/serve_web.py`, then
-  `node tools/shots.js` saves 4 seasons x noon/dusk/night/rain, a storm and two phone sizes to
+  `node tools/shot_look.js <dir>` (the set the `game-designer` skill reviews); `node tools/shots.js` saves 4 seasons x noon/dusk/night/rain, a storm and two phone sizes to
   `logs/shots/review/` and fails on any page error. Look at them before merging visual work.
   Check `stat -c %s target/release/cozyfarm` before and after a render refactor.

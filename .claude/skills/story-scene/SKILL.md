@@ -13,4 +13,6 @@ Scenes are data: `src/sim/story/scenes_y1.rs`, `scenes_y2.rs`. Text comes from t
 - A new speaker needs `Who`, a name, `speaker_xy` and a look in `sprites_folk.rs` (append, never reorder).
 - Voices: if a scene has an A line it has a B line. Plain ASCII.
 - Raise `STORY_UNTIL` or `YEAR2_UNTIL`; keep `the_story_plays_on_with_no_wind_at_all` covering the new days.
+- A new place, prop or speaker: fill in the facts table and run the logic review of the `game-designer` skill on the
+  lines and the picture together (who is there, in what light and season, what they hold, what the text claims).
 Then run the `playtest` skill.

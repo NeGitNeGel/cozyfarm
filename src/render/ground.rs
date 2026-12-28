@@ -3,7 +3,7 @@
 //! down in one go until something on them changes. The farm changes tile by tile, but nothing here is drawn as tiles:
 //! what lies where goes into two small pictures (one pixel per tile), and shaders grow soft, ragged shapes out of
 //! them. Water (render/water.rs) reads the shores made here; bridges and crops stay live and are drawn over it.
-use crate::{art, sim::{terrain, Season, Tile, World, MAP_H, MAP_W}, sprites::{season_color, TILE}, sprites_gen::DETAILS, S_DETAIL, S_FLOWERS, S_GARDEN};
+use crate::{art, sim::{terrain, Season, Tile, World, MAP_H, MAP_W}, sprites::{season_color, TILE}, sprites_gen::DETAILS, sprites_life, S_DETAIL, S_FLOWERS, S_GARDEN, S_LIFE};
 use macroquad::miniquad::{UniformDesc, UniformType};
 use macroquad::models::{draw_mesh, Mesh, Vertex};
 use macroquad::prelude::*;
@@ -466,11 +466,14 @@ fn draw_things(art: &art::Art, world: &World, (x, y): (usize, usize), at: (usize
         if coat.snow > 0.0 { draw_texture_ex(&art.atlas[3], at.0 as f32, at.1 as f32, Color::new(1.0, 1.0, 1.0, coat.snow), params); }
     };
     match t {
+        // nothing blooms in the snow: brown stalks and seed heads stand till spring
+        Tile::Flower if coat.winter => draw(S_LIFE + sprites_life::WINTER_FLOWER),
+        Tile::Garden if coat.winter => draw(S_LIFE + sprites_life::WINTER_BED),
         Tile::Flower => draw(S_FLOWERS + (th >> 4) as usize % 2),
         Tile::Garden => draw(S_GARDEN),
         Tile::Grass if th.is_multiple_of(7) => {
             let d = (th >> 8) as usize % DETAILS;
-            if match d { 0 | 2 | 5 => !coat.winter, 4 => terrain::forest(x, y, seed) > 0.62, _ => true } { draw(S_DETAIL + d); }
+            if match d { 0 | 2 | 5 => !coat.winter, 4 => !coat.winter && terrain::forest(x, y, seed) > 0.62, _ => true } { draw(S_DETAIL + d); }
         }
         _ => {}
     }

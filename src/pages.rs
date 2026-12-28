@@ -44,7 +44,7 @@ pub fn stores(world: &World) -> Vec<Store> {
 pub fn event_tag(world: &World) -> Option<(&'static str, Color)> {
     if world.heat_wave() { Some(("Heat wave", FOOD)) } else if world.festival_today() { Some(("Harvest Festival", GOLD_TEXT)) }
     else if world.fishing_festival_today() { Some(("Fishing contest", ENERGY)) } else if world.flower_festival_today() { Some(("Flower Festival", PINK)) }
-    else if world.trader_today() && world.has(Building::Market) { Some(("Traveling trader", ENERGY)) } else { None }
+    else if world.trader_today() && world.has(Building::Market) && !world.is_night() { Some(("Traveling trader", ENERGY)) } else { None }
 }
 
 /// The long goal the farmer saves for.
@@ -69,8 +69,8 @@ fn goal_rows(world: &World) -> Vec<Row> {
     }
     if let Some(o) = world.order {
         let what = if o.kind == CropKind::Carrot { "carrots" } else { "potatoes" };
-        let left = (o.due + 1).saturating_sub(world.day());
-        rows.push(Row::Text(format!("Order: {} {what} ({}/{}), {left} days, {} coins", o.qty, a.crop(o.kind).min(o.qty), o.qty, o.reward), if world.order_ready() { GOOD } else { ENERGY }));
+        let left = match o.due.saturating_sub(world.day()) { 0 => "today".into(), 1 => "1 day".into(), n => format!("{n} days") };
+        rows.push(Row::Text(format!("Order: {} {what} ({}/{}), {left}, {} coins", o.qty, a.crop(o.kind).min(o.qty), o.qty, o.reward), if world.order_ready() { GOOD } else { ENERGY }));
     }
     rows
 }
