@@ -40,6 +40,14 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     // generated buildings (sprites_bld.rs): red roof tiles, wooden shingles (both snowy in winter), plaster shade
     (b'i', [204, 96, 66, 255]), (b'j', [166, 68, 52, 255]), (b'(', [158, 118, 78, 255]), (b')', [122, 88, 58, 255]),
     (b'{', [212, 188, 146, 255]),
+    // trees (sprites_tree.rs): sunlit leaf, the crown's rim, blossom light to deep, birch leaves, bark that snow lies on
+    (b'!', [186, 216, 104, 255]), (b'*', [22, 56, 56, 255]),
+    (b'<', [178, 210, 110, 255]), (b'=', [124, 186, 84, 255]), (b'>', [76, 146, 74, 255]),
+    (b'+', [152, 204, 92, 255]), (b'-', [98, 164, 72, 255]), (b'&', [66, 44, 38, 255]),
+    // crops (sprites_crop.rs), the same in every season: deep leaf, bright straw
+    (b'%', [30, 74, 52, 255]), (b'~', [255, 238, 150, 255]),
+    // sunlit roof tile (snowy in winter)
+    (b'_', [230, 134, 82, 255]),
     // village slate roofs (snowy in winter)
     (b'[', [108, 118, 140, 255]), (b']', [84, 92, 114, 255]),
 ];
@@ -66,6 +74,15 @@ pub const SEASON_PALETTE: &[(u8, [[u8; 3]; 4])] = &[
     (b'P', [[32, 80, 62], [30, 74, 60], [112, 50, 36], [90, 84, 92]]),
     (b'C', [[86, 160, 100], [78, 150, 96], [74, 140, 90], [232, 238, 246]]),
     (b'I', [[40, 102, 78], [38, 96, 76], [36, 90, 72], [44, 92, 80]]),
+    (b'!', [[200, 228, 116], [186, 216, 104], [252, 216, 112], [250, 252, 255]]),
+    (b'*', [[24, 62, 56], [22, 56, 56], [88, 42, 40], [78, 84, 104]]),
+    (b'<', [[255, 226, 232], [178, 210, 110], [240, 132, 82], [250, 252, 255]]),
+    (b'=', [[246, 178, 202], [124, 186, 84], [212, 74, 56], [226, 234, 246]]),
+    (b'>', [[214, 118, 160], [76, 146, 74], [156, 44, 48], [188, 198, 216]]),
+    (b'+', [[164, 216, 104], [152, 204, 92], [250, 208, 84], [236, 242, 250]]),
+    (b'-', [[108, 178, 78], [98, 164, 72], [220, 160, 52], [198, 208, 224]]),
+    (b'&', [[66, 44, 38], [66, 44, 38], [66, 44, 38], [236, 242, 250]]),
+    (b'_', [[230, 134, 82], [230, 134, 82], [222, 128, 78], [250, 252, 255]]),
     (b'i', [[204, 96, 66], [204, 96, 66], [196, 92, 62], [244, 247, 252]]),
     (b'j', [[166, 68, 52], [166, 68, 52], [160, 66, 50], [212, 222, 238]]),
     (b'(', [[158, 118, 78], [158, 118, 78], [152, 112, 74], [244, 247, 252]]),
@@ -302,30 +319,6 @@ pub const SCARECROW: [&str; 16] = [
     ".....osssso.....", ".....oesseo.....", "......oSSo......", "..ooookkkkooo...",
     ".yyyoHkkkkHoyyy.", "...o..kkkk..o...", "......okko......", ".......w........",
     ".......w........", ".......w........", ".......w........", "......www.......",
-];
-
-/// Young apple tree.
-pub const SAPLING: [&str; 16] = [
-    "................", "................", "................", "................",
-    "................", "......oo.oo.....", ".....olgoglo....", ".....olllgGo....",
-    "......ogGGo.....", ".......o4o......", ".......o4o......", ".......o4o......",
-    "......oo4oo.....", "................", "................", "................",
-];
-
-/// Apple tree without fruit.
-pub const APPLE_TREE: [&str; 16] = [
-    "................", "....oooooo......", "..ooglllgggoo...", ".oglllgggggGGo..",
-    ".ogllgggggggGGo.", "ogglggggglgggGo.", "oggggglgggggGGo.", ".oGgggggggGGGo..",
-    "..oGGggggGGGo...", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
-    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
-];
-
-/// Apple tree heavy with ripe fruit.
-pub const APPLE_RIPE: [&str; 16] = [
-    "................", "....oooooo......", "..ooglllgbgoo...", ".ogbllgggggGGo..",
-    ".ogllggbggggGGo.", "ogglggggglgbgGo.", "obggggbgggggGGo.", ".oGgggggggbGGo..",
-    "..oGGgbggGGGGo..", "...ooGGGGGGoo...", ".....oo55oo.....", "......o45o......",
-    "......o45o......", "......o45o......", ".....oo44oo.....", "................",
 ];
 
 /// Cobbled path tile, drawn over grass.
@@ -578,28 +571,33 @@ pub const FONT: &[(char, &str)] = &[
 /// Every sprite in atlas order: the hand-drawn ones (indices in main.rs), then the generated ones
 /// (trees, rocks, ground details, flowers; see render/sheet.rs, S_TREES and on).
 pub fn sheet() -> Vec<Vec<String>> {
-    use crate::sprites_gen as g;
+    use crate::{sprites_gen as g, sprites_tree as t};
     let f = [farmer(0), farmer(1), farmer(2)];
     // slices, not one Vec per picture: each array size used to get its own copy of the conversion code
     let hand: &[&[&str]] = &[
         &GRASS, &FLOWER, &SOIL,
         &SPROUT, &LEAFY, &CARROT, &HOUSE_SPRITE, &TREE, &ROCK, &CHEST, &GREENHOUSE, &POTATO, &COOP, &CHICKEN, &FENCE,
-        &f[0], &f[1], &f[2], &WELL, &WINDMILL, &LANTERN, &WINDMILL_B, &WATER, &WATER_B, &MARKET, &HOUSE_UP1, &HOUSE_UP2, &HOUSE_UP3, &BEEHIVE, &GARDEN, &SCARECROW, &SAPLING, &APPLE_TREE, &APPLE_RIPE, &PATH, &DOG,
+        &f[0], &f[1], &f[2], &WELL, &WINDMILL, &LANTERN, &WINDMILL_B, &WATER, &WATER_B, &MARKET, &HOUSE_UP1, &HOUSE_UP2, &HOUSE_UP3, &BEEHIVE, &GARDEN, &SCARECROW, &[], &[], &[], &PATH, &DOG,
         &BENCH, &BIRDHOUSE, &FOUNTAIN, &STATUE, &BARN, &COW,
     ];
     let mut all: Vec<Vec<String>> = hand.iter().map(|s| s.iter().map(|r| r.to_string()).collect()).collect();
-    for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::tree(k, v as u32)); } }
+    // the orchard's trees, in the places of the first hand-drawn ones
+    (all[31], all[32], all[33]) = (t::sapling(), t::apple(false), t::apple(true));
+    let mut wild = Vec::new();
+    for k in 0..t::TREE_KINDS { for v in 0..t::TREE_VARIANTS { wild.push(t::tree(k, v as u32)); } }
+    all.extend(wild.iter().cloned());
     for v in 0..g::ROCK_VARIANTS { all.push(g::rock(v as u32)); }
     for i in 0..g::DETAILS { all.push(g::detail(i)); }
     all.push(g::flowers(0)); all.push(g::flowers(1));
     all.extend(crate::sprites_bld::all());
     all.extend(crate::sprites_life::all());
     // wind sway frames (crown moves, trunk stays): every tree, then the apple trees
-    let still: Vec<Vec<String>> = (0..g::TREE_KINDS).flat_map(|k| (0..g::TREE_VARIANTS).map(move |v| g::tree(k, v as u32))).collect();
-    for t in &still { for off in g::SWAYS { all.push(g::sway(t, off)); } }
-    for t in [&APPLE_TREE, &APPLE_RIPE] { let t: Vec<String> = t.iter().map(|r| r.to_string()).collect(); for off in g::SWAYS { all.push(g::sway(&t, off)); } }
+    wild.extend([t::apple(false), t::apple(true)]);
+    for w in &wild { for off in g::SWAYS { all.push(g::sway(w, off)); } }
     // bare winter trees
-    for k in 0..g::TREE_KINDS { for v in 0..g::TREE_VARIANTS { all.push(g::bare_tree(k, v as u32)); } }
+    for k in 0..t::TREE_KINDS { for v in 0..t::TREE_VARIANTS { all.push(t::bare_tree(k, v as u32)); } }
+    all.extend(crate::sprites_crop::all());
+    all.extend([t::bare_apple(), t::great_oak(false), t::great_oak(true)]);
     all
 }
 
@@ -622,6 +620,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Writes the pictures `COZY_FROM..COZY_TO` of the sheet, all four seasons one above the other, to /tmp/sheet.ppm for a look.
+    #[test]
+    #[ignore]
+    fn dump_sheet() {
+        let n = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let all = sheet();
+        let pics = &all[n("COZY_FROM", 0)..n("COZY_TO", all.len()).min(all.len())];
+        let (w, h) = (pics.iter().map(|p| p[0].len()).sum::<usize>(), pics.iter().map(Vec::len).max().unwrap_or(0));
+        let mut out = format!("P3 {w} {} 255\n", h * 4);
+        for season in 0..4 { for y in 0..h { for p in pics { for x in 0..p[0].len() {
+            let c = if y >= h - p.len() { p[y + p.len() - h].as_bytes()[x] } else { b'.' };
+            let [r, g, b, _] = season_color(if c == b'.' { if p.len() == 16 && p[0].len() == 16 { b'4' } else { b'7' } } else { c }, season);
+            out += &format!("{r} {g} {b} ");
+        } } } }
+        std::fs::write("/tmp/sheet.ppm", out).unwrap();
     }
 
     /// Palette discipline: every colour has one char and one meaning, no two entries share a char or an exact

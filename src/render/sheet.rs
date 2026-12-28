@@ -9,9 +9,6 @@ pub(crate) const S_GRASS: usize = 0;
 pub(crate) const S_FLOWER: usize = 1;
 #[allow(dead_code)]
 pub(crate) const S_SOIL: usize = 2;
-pub(crate) const S_SPROUT: usize = 3;
-pub(crate) const S_LEAFY: usize = 4;
-pub(crate) const S_CARROT: usize = 5;
 #[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
 pub(crate) const S_HOUSE: usize = 6;
 #[allow(dead_code)] // the first hand-drawn ground and tree art: still in the sheet so indices stay put
@@ -21,7 +18,6 @@ pub(crate) const S_ROCK: usize = 8;
 pub(crate) const S_CHEST: usize = 9;
 #[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
 pub(crate) const S_GREENHOUSE: usize = 10;
-pub(crate) const S_POTATO: usize = 11;
 #[allow(dead_code)] // the hand-drawn picture, replaced by sprites_bld
 pub(crate) const S_COOP: usize = 12;
 pub(crate) const S_CHICKEN: usize = 13;
@@ -67,8 +63,20 @@ pub(crate) const S_SWAY: usize = S_LIFE + sprites_life::COUNT;
 pub(crate) const SWAY_APPLE: usize = TREE_KINDS * TREE_VARIANTS;
 /// Bare winter trees, after the sway frames (two more swaying pictures: the apple tree and the ripe one).
 pub(crate) const S_BARE: usize = S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len();
-/// The bare bush stands in for an orchard tree in winter.
-pub(crate) const S_BARE_SMALL: usize = S_BARE + 3 * TREE_VARIANTS;
+/// Crops by kind and stage (sprites_crop.rs).
+pub(crate) const S_CROPS: usize = S_BARE + TREE_KINDS * TREE_VARIANTS;
+/// The bare orchard tree, then the great oak in leaf and bare: the last sprites.
+pub(crate) const S_BARE_APPLE: usize = S_CROPS + sprites_crop::COUNT;
+pub(crate) const S_GREAT_OAK: usize = S_BARE_APPLE + 1;
+
+/// The picture of a crop at this growth; standing wheat leans `lean` px in the wind.
+pub(crate) fn crop_pic(kind: CropKind, growth: f32, lean: i32) -> usize {
+    use sprites_crop as c;
+    let stage = if growth < 0.35 { return S_CROPS + c::SEEDS } else if growth < 0.8 { return S_CROPS + c::SPROUTS }
+        else if growth < 1.3 { c::YOUNG } else if growth < RIPE { c::GROWN } else if growth > RIPE + WITHER * 0.6 { c::WILTED } else { c::RIPE };
+    let blown = sprites_gen::SWAYS.iter().position(|o| *o == lean).filter(|_| kind == CropKind::Wheat && (stage == c::GROWN || stage == c::RIPE));
+    S_CROPS + match blown { Some(k) => c::WHEAT_SWAY + (stage - c::GROWN) * sprites_gen::SWAYS.len() + k, None => kind as usize * c::STAGES + stage }
+}
 
 /// The picture to draw for `still` leaning `lean` px in the wind (0 = the still picture), sway slot `slot`.
 pub(crate) fn swayed(still: usize, slot: usize, lean: i32) -> usize {

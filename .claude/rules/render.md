@@ -19,9 +19,14 @@ paths:
 - The map grows with updates: bump `MAP_W`/`MAP_H`; everything is placed relative to `HOUSE` (map centre) and the
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house and
   moves a smaller saved map into the middle of the new one.
-- Sprites: every row exactly 16 chars (taller allowed: trees are 16x28/32). `SEASON_PALETTE` recolours grass/leaf
-  chars. `sprites_gen.rs` makes trees, rocks, details; `sway()` makes wind frames: the crown
+- Sprites: every row a whole number of 16s wide, any height. `SEASON_PALETTE` recolours grass/leaf
+  chars. `sprites_gen.rs` makes rocks, details; `sway()` makes wind frames: the crown
   leans, the trunk stays (never shift a whole tree picture).
+- `sprites_tree.rs`: trees are 32 px wide on a 16 px tile (`stand` in main.rs centres them, shifts wild ones a few px and thins a
+  tree out while Wren is behind it). A crown is a heap of lit clumps (`crown`); leaf colours `! E F M` (oak), `+ -` (birch),
+  `< = >` (blossom: pink in spring, crimson in autumn), rim `*`; `&` is bark that snow whitens. Keep 2 px free at the sides for sway.
+- `sprites_crop.rs`: a picture per crop kind and stage; ask `crop_pic(kind, growth, lean)` (render/sheet.rs), never an index.
+- `COZY_FROM=42 COZY_TO=58 cargo test --release -q dump_sheet -- --ignored` writes those sprites in all four seasons to /tmp/sheet.ppm.
 - `sprites_bld.rs`: buildings at full size (house per level, barn, greenhouse, coop, windmill, market, well, lantern).
   A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).

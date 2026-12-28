@@ -3,7 +3,7 @@
 //! (`sim::Building::footprint`); the bottom row of the picture is the bottom of the footprint. Roof shingles use
 //! the season colours `i j ( )`, so roofs lie under snow in winter. Render-only.
 
-use crate::sprites_gen::Grid;
+use crate::sprites_gen::{h, Grid};
 
 /// Pictures in sheet order (the house levels first).
 pub const HOUSE_LEVELS: usize = 4;
@@ -43,92 +43,154 @@ fn rect(g: &mut Grid, x: i32, y: i32, w: i32, h: i32, c: u8) {
     for j in y..y + h { for i in x..x + w { g.set(i, j, c); } }
 }
 
-/// A shingled roof slope row by row: `left(y)`..=`right(y)` filled, a dark line every 4th row, staggered seams.
-fn shingles(g: &mut Grid, y0: i32, y1: i32, span: &dyn Fn(i32) -> (i32, i32), light: u8, mid: u8, line: u8) {
+/// A roof slope row by row: `left(y)`..=`right(y)` filled with rows of tiles, each tile its own shade with a lit
+/// foot, darker towards the right edge; `lit` is the sunlit tile, `line` the seams.
+fn shingles(g: &mut Grid, y0: i32, y1: i32, span: &dyn Fn(i32) -> (i32, i32), [lit, light, mid, line]: [u8; 4]) {
     for y in y0..=y1 {
         let (l, r) = span(y);
-        let row = (y - y0) % 4;
+        let (course, row) = ((y - y0) / 4, (y - y0) % 4);
         for x in l..=r {
-            let c = if row == 3 { line } else if row == 0 { light } else if (x + (y - y0) / 4 * 3) % 7 == 0 && row == 2 { line } else { mid };
+            let along = x + course * 3 + 60;
+            let shade = h((along / 6) as u32, course as u32, 41) % 8 + if x > r - 5 { 3 } else { 0 };
+            let c = if row == 3 { line } else if along % 6 == 5 { if row == 0 { mid } else { line } }
+                else if shade > 7 { mid } else if row == 2 && shade < 5 || shade == 0 { lit } else if shade < 6 { light } else { mid };
             g.set(x, y, c);
         }
         g.set(l, y, line);
         g.set(r, y, line);
     }
 }
+const RED: [u8; 4] = *b"_ijK";
+const WOOD: [u8; 4] = *b"}()n";
 
-/// A window: dark frame, glass with a highlight, a cross bar; `box_` adds a flower box under it.
-fn window(g: &mut Grid, x: i32, y: i32, w: i32, h: i32, box_: bool) {
-    rect(g, x - 1, y - 1, w + 2, h + 2, b'n');
-    rect(g, x, y, w, h, b'V');
-    for k in 0..2 { g.set(x + k, y + 1 - k, b'A'); g.set(x + k + 1, y + 1 - k, b'A'); }
-    for j in y..y + h { g.set(x + w / 2, j, b'n'); }
-    for i in x..x + w { g.set(i, y + h / 2, b'n'); }
-    if box_ {
-        rect(g, x - 1, y + h + 1, w + 2, 2, b'w');
-        for i in 0..w + 2 { g.set(x - 1 + i, y + h, b"gpGfgp"[(i % 6) as usize]); }
+/// Planks side by side, each its own shade, with a dark gap between them.
+fn planks(g: &mut Grid, x: i32, y: i32, w: i32, hgt: i32, wide: i32, [lit, mid, dark]: [u8; 3]) {
+    for j in 0..hgt { for i in 0..w {
+        let r = h((i / wide) as u32, 3, 17) % 4;
+        g.set(x + i, y + j, if i % wide == wide - 1 { dark } else if r == 0 || r == 1 && h(i as u32, (j / 3) as u32, 5).is_multiple_of(4) { lit } else { mid });
+    } }
+}
+
+/// Ivy climbing from (x, y1) up to y0, `half` px to each side, a flower here and there.
+fn ivy(g: &mut Grid, x: i32, y0: i32, y1: i32, half: i32, seed: u32) {
+    for y in y0..=y1 {
+        let mid = x + ((y as f32 * 0.45 + seed as f32).sin() * 1.6) as i32;
+        let reach = half - i32::from(y < y0 + 3) - i32::from(h(y as u32, 1, seed).is_multiple_of(3));
+        for dx in -reach..=reach {
+            let r = h((x + dx) as u32, y as u32, seed) % 9;
+            if r == 0 && dx.abs() == reach { continue; }
+            g.set(mid + dx, y, if r == 1 { b'q' } else if y % 3 == 0 && dx < reach { b'l' } else if y % 3 == 2 { b'%' } else if r < 6 { b'g' } else { b'G' });
+        }
     }
 }
 
-/// Brick or stone courses: `a` with `b` mortar lines, staggered every other course.
-fn masonry(g: &mut Grid, x: i32, y: i32, w: i32, h: i32, (a, b): (u8, u8), (course, brick): (i32, i32)) {
-    for j in 0..h {
+/// Grass growing up against the foot of a wall, so the building sits in the ground (drawn last, over the outline).
+fn tufts(g: &mut Grid, x0: i32, x1: i32, gap: (i32, i32), seed: u32) {
+    let foot = g.h as i32 - 1;
+    for x in x0..x1 {
+        if (gap.0..gap.1).contains(&x) { continue; }
+        for d in 0..(h(x as u32, 2, seed) % 7) as i32 - 2 { g.set(x, foot - d, if d == 0 { b'0' } else if d == 1 { b'8' } else { b'9' }); }
+    }
+}
+
+/// A window: dark frame, panes that mirror the sky, a white cross bar; `box_` adds a flower box under it.
+fn window(g: &mut Grid, x: i32, y: i32, w: i32, h: i32, box_: bool) {
+    rect(g, x - 1, y - 1, w + 2, h + 2, b'n');
+    for j in 0..h { for i in 0..w { g.set(x + i, y + j, if j == 0 { b'N' } else if (i + j) % 5 == 3 { b'A' } else if i + j > 7 { b'a' } else { b'B' }); } }
+    for j in y..y + h { g.set(x + w / 2, j, b'W'); }
+    for i in x..x + w { g.set(i, y + h / 2, b'W'); }
+    if box_ {
+        for i in 0..w + 2 { g.set(x - 1 + i, y + h - 1, b"gGlggGl"[(i % 7) as usize]); g.set(x - 1 + i, y + h, b"gpqgpgfq"[(i % 8) as usize]); }
+        rect(g, x - 1, y + h + 1, w + 2, 1, b'(');
+        rect(g, x - 1, y + h + 2, w + 2, 1, b'w');
+    }
+}
+
+/// Brick or stone courses: `a` with `b` mortar lines, staggered every other course; the odd stone catches the light.
+fn masonry(g: &mut Grid, x: i32, y: i32, w: i32, hgt: i32, (a, b): (u8, u8), (course, brick): (i32, i32)) {
+    let lit = match a { b'x' => b'v', b'X' => b'x', b'k' => b'i', _ => a };
+    for j in 0..hgt {
         for i in 0..w {
             let row = j / course;
-            let c = if j % course == course - 1 || (i + row % 2 * brick / 2) % brick == 0 { b } else { a };
+            let at = i + row % 2 * brick / 2;
+            let c = if j % course == course - 1 || at % brick == 0 { b } else if j % course == 0 && h((at / brick) as u32, row as u32, 29).is_multiple_of(3) { lit } else { a };
             g.set(x + i, y + j, c);
         }
     }
 }
 
-/// The farmhouse on its 3x2 footprint, 48x48. Level 1 adds shutters and a porch, 2 a dormer, 3 a stone ground floor.
+/// The farmhouse on its 3x2 footprint, 48x48. Level 1 adds shutters and a gabled porch, 2 a dormer and ivy, 3 a stone
+/// ground floor and a lamp.
 pub fn house(lvl: usize) -> Vec<String> {
     let mut g = Grid::new(48, 48, b'.');
-    // walls: plaster with a timber frame and a band of shade under the eaves
-    rect(&mut g, 4, 23, 40, 22, b'W');
-    rect(&mut g, 4, 23, 40, 2, b'{');
-    rect(&mut g, 36, 25, 8, 20, b'{');
-    for x in [4, 43] { rect(&mut g, x, 23, 1, 22, b'n'); }
-    if lvl >= 3 { masonry(&mut g, 4, 37, 40, 7, (b'x', b'X'), (3, 6)); }
+    // walls: plaster patched with age between timbers, in the shade of the eaves and of the right side
+    for y in 23..45 { for x in 4..44 {
+        let old = h(x as u32 / 3, y as u32 / 2, 8).is_multiple_of(7);
+        g.set(x, y, if y < 28 || x > 39 || old { b'{' } else { b'W' });
+    } }
+    if lvl >= 3 { masonry(&mut g, 5, 37, 38, 7, (b'x', b'X'), (3, 6)); }
+    for x in [4, 17, 30, 43] { rect(&mut g, x, 23, 1, 22, b'n'); }
+    rect(&mut g, 4, 28, 40, 1, b'n');
+    if lvl < 3 { rect(&mut g, 4, 42, 40, 1, b'n'); }
+    for k in 0..4 { g.set(5 + k, 41 - k, b'w'); g.set(42 - k, 41 - k, b'w'); }
     // stone footing
-    masonry(&mut g, 3, 44, 42, 4, (b'X', b'z'), (2, 5));
-    // roof: ridge narrow at the top, wide eaves at the bottom
-    shingles(&mut g, 5, 24, &|y| { let half = 13 + (y - 5) * 10 / 19; (24 - half, 23 + half) }, b'i', b'j', b'K');
-    rect(&mut g, 11, 4, 26, 1, b'K');
-    rect(&mut g, 1, 25, 46, 1, b'n');
-    // chimney
-    masonry(&mut g, 33, 1, 5, 11, (b'x', b'X'), (3, 4));
-    rect(&mut g, 32, 0, 7, 1, b'z');
+    masonry(&mut g, 3, 43, 42, 5, (b'X', b'z'), (3, 6));
+    // roof: ridge narrow at the top, wide eaves at the bottom, a lit ridge beam and a deep line of shade under it
+    shingles(&mut g, 5, 24, &|y| { let half = 13 + (y - 5) * 10 / 19; (24 - half, 23 + half) }, RED);
+    rect(&mut g, 10, 4, 28, 1, b'_');
+    rect(&mut g, 1, 25, 46, 1, b'(');
+    rect(&mut g, 2, 26, 44, 1, b'e');
+    // chimney, with a cap and its shade on the tiles
+    rect(&mut g, 38, 6, 1, 7, b'K');
+    masonry(&mut g, 33, 1, 5, 12, (b'x', b'z'), (3, 4));
+    rect(&mut g, 32, 0, 7, 2, b'X');
+    rect(&mut g, 32, 0, 7, 1, b'v');
     // dormer (level 2+): a small gable with a window in the roof
     if lvl >= 2 {
         rect(&mut g, 19, 10, 10, 8, b'W');
-        shingles(&mut g, 6, 10, &|y| { let half = (y - 6) + 2; (24 - half - 1, 23 + half + 1) }, b'i', b'j', b'K');
+        rect(&mut g, 28, 10, 1, 8, b'{');
+        for y in 5..11 {
+            let half = y - 5;
+            rect(&mut g, 24 - half, y, 2 * half, 1, b'W');
+            for (k, c) in [(0, b'_'), (1, b'i'), (2, b'K')] { g.set(23 - half - k, y, c); g.set(24 + half + k, y, c); }
+        }
         window(&mut g, 22, 12, 4, 4, false);
+        rect(&mut g, 18, 17, 12, 1, b'(');
         rect(&mut g, 18, 18, 12, 1, b'K');
     }
-    // door: planks, a knob, a doorstep
+    // door: planks with iron bands, rounded at the top, a knob, a doorstep
     rect(&mut g, 19, 31, 10, 14, b'n');
-    rect(&mut g, 20, 32, 8, 12, b'w');
-    for x in [22, 25] { rect(&mut g, x, 32, 1, 12, b't'); }
+    planks(&mut g, 20, 32, 8, 12, 3, *b"4wt");
+    for (x, y) in [(20, 32), (27, 32)] { g.set(x, y, b'n'); }
+    for y in [34, 41] { rect(&mut g, 20, y, 5, 1, b'z'); }
     g.set(26, 38, b'y');
-    rect(&mut g, 18, 45, 12, 1, b'v');
+    rect(&mut g, 18, 44, 12, 1, b'v');
+    rect(&mut g, 17, 45, 14, 2, b'x');
+    rect(&mut g, 17, 47, 14, 1, b'X');
     // windows with flower boxes, shutters from level 1
     for x in [9, 33] {
         window(&mut g, x, 31, 6, 6, true);
-        if lvl >= 1 { for sx in [x - 3, x + 7] { rect(&mut g, sx, 30, 2, 8, b'B'); rect(&mut g, sx, 33, 2, 1, b'N'); } }
+        if lvl >= 1 { for sx in [x - 3, x + 7] { for j in 0..8 { rect(&mut g, sx, 30 + j, 2, 1, if j % 3 == 2 { b'N' } else { b'B' }); } } }
     }
-    // porch (level 1+): a little roof over the door on two posts
+    // porch (level 1+): a gable over the door on two posts, planked inside, edged with pale timber
     if lvl >= 1 {
-        shingles(&mut g, 26, 29, &|y| (16 - (y - 26), 31 + (y - 26)), b'i', b'j', b'K');
-        rect(&mut g, 13, 30, 22, 1, b'n');
-        for x in [14, 33] { rect(&mut g, x, 31, 1, 14, b'n'); }
+        for y in 20..30 {
+            let half = (y - 20) + 1;
+            for x in 24 - half..24 + half { g.set(x, y, if (24 - x).abs() % 3 == 0 { b'n' } else { b'w' }); }
+            for (k, c) in [(0, b'('), (1, b'('), (2, b'j'), (3, b'K')] { g.set(24 - half - k, y, c); g.set(23 + half + k, y, c); }
+        }
+        g.set(23, 26, b'y'); g.set(24, 26, b'y');
+        rect(&mut g, 14, 30, 20, 1, b'e');
+        for x in [15, 32] { rect(&mut g, x, 30, 1, 15, b'6'); rect(&mut g, x + 1, 30, 1, 15, b'n'); }
     }
     if lvl >= 3 {
         // a hanging lamp beside the door
         rect(&mut g, 30, 33, 2, 3, b'y');
         g.set(30, 32, b'z'); g.set(31, 32, b'z');
     }
+    if lvl >= 2 { ivy(&mut g, 43, 13, 45, 2, 3); ivy(&mut g, 39, 38, 45, 1, 6); }
     g.outline(b'o');
+    tufts(&mut g, 1, 47, (15, 33), 4);
     g.rows()
 }
 
@@ -141,7 +203,11 @@ pub fn barn() -> Vec<String> {
     };
     for y in 2..46 {
         let (l, r) = span(y);
-        for x in l..=r { g.set(x, y, if (x - l) % 4 == 3 { b'b' } else { b'c' }); }
+        for x in l..=r {
+            let r2 = h((x / 4) as u32, 6, 12) % 3;
+            let worn = h(x as u32, y as u32 / 4, 13).is_multiple_of(9);
+            g.set(x, y, if x % 4 == 3 { b'K' } else if worn || r2 == 0 { b'k' } else if r2 == 1 && y % 9 > 2 { b'c' } else { b'b' });
+        }
     }
     // roof band along the top edge (snow lies here), white trim under it
     for y in 2..20 {
@@ -150,6 +216,7 @@ pub fn barn() -> Vec<String> {
     }
     for x in span(2).0..=span(2).1 { g.set(x, 2, b')'); g.set(x, 3, b'('); g.set(x, 4, b'q'); }
     rect(&mut g, 3, 20, 42, 1, b'q');
+    rect(&mut g, 4, 21, 40, 1, b'e');
     for x in [3, 44] { rect(&mut g, x, 20, 1, 26, b'q'); }
     // hay loft with straw peeking out
     rect(&mut g, 20, 11, 8, 8, b'q');
@@ -159,7 +226,7 @@ pub fn barn() -> Vec<String> {
     // double doors with white X braces
     rect(&mut g, 14, 28, 20, 18, b'q');
     for (x0, x1) in [(15, 23), (24, 32)] {
-        rect(&mut g, x0, 29, x1 - x0 + 1, 17, b'b');
+        planks(&mut g, x0, 29, x1 - x0 + 1, 17, 3, *b"cbK");
         for k in 0..17 {
             let f = k * (x1 - x0) / 16;
             g.set(x0 + f, 29 + k, b'q');
@@ -168,8 +235,17 @@ pub fn barn() -> Vec<String> {
     }
     rect(&mut g, 23, 29, 2, 17, b'q');
     // footing
-    masonry(&mut g, 2, 46, 44, 2, (b'X', b'z'), (2, 5));
+    masonry(&mut g, 2, 45, 12, 3, (b'X', b'z'), (3, 5));
+    masonry(&mut g, 34, 45, 12, 3, (b'X', b'z'), (3, 5));
+    rect(&mut g, 14, 46, 20, 2, b'4');
+    // a lamp over the doors, hay by the wall
+    rect(&mut g, 23, 23, 2, 3, b'y');
+    rect(&mut g, 22, 22, 4, 1, b'z');
+    for (y, x0, x1) in [(42, 38, 42), (43, 37, 43), (44, 36, 44), (45, 36, 45), (46, 35, 45), (47, 35, 45)] {
+        for x in x0..x1 { g.set(x, y, b"HhHy"[(h(x as u32, y as u32, 3) % 4) as usize]); }
+    }
     g.outline(b'o');
+    tufts(&mut g, 1, 47, (13, 46), 9);
     g.rows()
 }
 
@@ -189,10 +265,10 @@ pub fn greenhouse() -> Vec<String> {
     rect(&mut g, 2, 15, 44, 17, b'V');
     for i in 0..44 {
         let x = 2 + i;
-        let top = 24 + (crate::sprites_gen::h(i as u32, 3, 11) % 4) as i32;
+        let top = 24 + (h(i as u32, 3, 11) % 4) as i32;
         for y in top..32 { g.set(x, y, if (x + y) % 3 == 0 { b'G' } else { b'g' }); }
-        if crate::sprites_gen::h(i as u32, 5, 11).is_multiple_of(5) { g.set(x, top + 1, b'O'); }
-        if crate::sprites_gen::h(i as u32, 6, 11).is_multiple_of(7) { g.set(x, top, b'l'); }
+        if h(i as u32, 5, 11).is_multiple_of(5) { g.set(x, top + 1, b'O'); }
+        if h(i as u32, 6, 11).is_multiple_of(7) { g.set(x, top, b'l'); }
     }
     for k in 0..6 { g.set(6 + k, 16 + k, b'A'); g.set(30 + k, 16 + k, b'A'); }
     for x in (2..47).step_by(6) { rect(&mut g, x, 15, 1, 17, b'v'); }
@@ -206,16 +282,20 @@ pub fn greenhouse() -> Vec<String> {
     rect(&mut g, 20, 32, 8, 8, b'v');
     rect(&mut g, 21, 32, 6, 8, b'4');
     g.outline(b'o');
+    tufts(&mut g, 1, 47, (19, 29), 5);
     g.rows()
 }
 
 /// Wooden hen house on its 2x2 footprint, 32x32: plank walls, shingled roof, a pop hole with a ramp.
 pub fn coop() -> Vec<String> {
     let mut g = Grid::new(32, 32, b'.');
-    for y in 14..29 { for x in 3..29 { g.set(x, y, if (y - 14) % 3 == 2 { b't' } else { b'w' }); } }
+    for y in 14..29 { for x in 3..29 {
+        let c = h((x + y / 3 * 5) as u32 / 9, (y - 14) as u32 / 3, 31) % 3;
+        g.set(x, y, if (y - 14) % 3 == 2 || y < 16 { b'n' } else if c == 0 { b'6' } else if c == 1 { b'4' } else { b'w' });
+    } }
     rect(&mut g, 3, 14, 1, 15, b'n'); rect(&mut g, 28, 14, 1, 15, b'n');
-    shingles(&mut g, 3, 14, &|y| { let half = 4 + (y - 3) * 12 / 11; (16 - half, 15 + half) }, b'(', b')', b'n');
-    rect(&mut g, 13, 2, 6, 1, b'n');
+    shingles(&mut g, 3, 14, &|y| { let half = 4 + (y - 3) * 12 / 11; (16 - half, 15 + half) }, WOOD);
+    rect(&mut g, 12, 2, 8, 1, b'}');
     // round window with straw (the nests)
     rect(&mut g, 6, 18, 4, 3, b'e');
     rect(&mut g, 6, 20, 4, 1, b'H');
@@ -227,6 +307,7 @@ pub fn coop() -> Vec<String> {
     // legs
     for x in [4, 27] { rect(&mut g, x, 29, 1, 3, b'n'); }
     g.outline(b'o');
+    tufts(&mut g, 2, 30, (18, 28), 7);
     g.rows()
 }
 
@@ -236,20 +317,28 @@ pub fn windmill() -> Vec<String> {
     // tapered whitewashed tower, shaded on the right
     for y in 14..54 {
         let half = 7 + (y - 14) * 5 / 40;
-        for x in 16 - half..16 + half { g.set(x, y, if x >= 16 + half - 3 { b'{' } else if (y - 14) % 6 == 5 && (x + y) % 3 == 0 { b'v' } else { b'W' }); }
+        for x in 16 - half..16 + half { {
+            let row = (y - 14) / 4;
+            let stone = h(((x + row % 2 * 3) / 6) as u32, row as u32, 19) % 5;
+            let seam = (y - 14) % 4 == 3 && stone < 3 || (x + row % 2 * 3) % 6 == 0 && stone == 1;
+            g.set(x, y, if x >= 16 + half - 2 { b'}' } else if x >= 16 + half - 5 || seam { b'{' } else if stone == 4 { b'v' } else { b'W' });
+        } }
     }
     // cap: a rounded wooden roof
     for y in 3..15 {
         let half = [3, 5, 7, 8, 9, 9, 10, 10, 10, 10, 10, 10][(y - 3) as usize];
-        for x in 16 - half..16 + half { g.set(x, y, if (x + y / 2) % 5 == 0 { b')' } else { b'(' }); }
+        for x in 16 - half..16 + half { g.set(x, y, if x > 16 + half - 4 || y % 3 == 2 { b')' } else if x < 16 - half / 3 && y % 3 == 1 { b'}' } else { b'(' }); }
     }
     rect(&mut g, 5, 14, 22, 1, b'n');
     // door and window
     rect(&mut g, 13, 44, 6, 10, b'n');
     rect(&mut g, 14, 45, 4, 9, b'w');
     window(&mut g, 14, 33, 4, 5, false);
-    masonry(&mut g, 7, 52, 18, 4, (b'X', b'z'), (2, 4));
+    masonry(&mut g, 4, 51, 24, 5, (b'X', b'z'), (3, 5));
+    rect(&mut g, 13, 51, 6, 5, b'x');
+    ivy(&mut g, 24, 34, 53, 2, 5);
     g.outline(b'o');
+    tufts(&mut g, 3, 29, (12, 20), 6);
     // the hub the sails turn on
     rect(&mut g, 15, 12, 3, 3, b'n');
     g.rows()
@@ -260,13 +349,18 @@ pub fn market() -> Vec<String> {
     let mut g = Grid::new(32, 32, b'.');
     for x in [3, 28] { rect(&mut g, x, 8, 2, 24, b'n'); }
     // awning: red and white stripes, scalloped hem
-    for y in 3..12 { for x in 1..31 { g.set(x, y, if (x / 4) % 2 == 0 { b'b' } else { b'q' }); } }
+    for y in 3..12 { for x in 1..31 {
+        let red = (x / 4) % 2 == 0;
+        g.set(x, y, if y > 9 { if red { b'k' } else { b'v' } } else if red { b'c' } else { b'q' });
+    } }
     for x in 1..31 { if (x % 4) < 2 { g.set(x, 12, if (x / 4) % 2 == 0 { b'b' } else { b'q' }); } }
-    rect(&mut g, 1, 3, 30, 1, b'c');
+    // the shade under it, a shelf at the back
+    rect(&mut g, 5, 13, 23, 8, b'e');
+    rect(&mut g, 5, 14, 23, 1, b'n');
     // counter
-    rect(&mut g, 2, 21, 28, 9, b'w');
-    for y in [23, 26] { rect(&mut g, 2, y, 28, 1, b't'); }
-    rect(&mut g, 2, 21, 28, 1, b'n');
+    planks(&mut g, 2, 21, 28, 10, 5, *b"4wn");
+    rect(&mut g, 1, 20, 30, 1, b'H');
+    rect(&mut g, 1, 21, 30, 1, b'n');
     // crates of produce on the counter
     let goods: [(i32, [u8; 2]); 4] = [(4, *b"OD"), (10, *b"hH"), (16, *b"bc"), (22, *b"gl")];
     for (x, [a, b]) in goods {
@@ -283,7 +377,7 @@ pub fn market() -> Vec<String> {
 /// Stone well with a little roof and a bucket, 16x24.
 pub fn well() -> Vec<String> {
     let mut g = Grid::new(16, 24, b'.');
-    shingles(&mut g, 1, 6, &|y| (7 - (y - 1), 8 + (y - 1)), b'(', b')', b'n');
+    shingles(&mut g, 1, 6, &|y| (7 - (y - 1), 8 + (y - 1)), WOOD);
     for x in [2, 13] { rect(&mut g, x, 7, 1, 8, b'n'); }
     rect(&mut g, 7, 7, 1, 5, b'H');
     rect(&mut g, 6, 11, 3, 3, b'w'); g.set(6, 11, b'n'); g.set(8, 11, b'n');
@@ -292,6 +386,7 @@ pub fn well() -> Vec<String> {
     rect(&mut g, 2, 14, 12, 2, b'N');
     rect(&mut g, 1, 15, 14, 1, b'v');
     g.outline(b'o');
+    tufts(&mut g, 0, 16, (0, 0), 8);
     g.rows()
 }
 
