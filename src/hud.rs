@@ -492,9 +492,8 @@ mod tests {
         for (name, l) in layouts() {
             assert!(farm_page(&w, l.book.w - 38.0).overflow() <= 0.0, "{name}: farm book");
             assert!(diary_page(&w, l.book.w - 38.0).overflow() <= 0.0, "{name}: diary");
-            for who in FOLK.into_iter().chain([Who::Wren, Who::Biscuit, Who::Tobias, Who::Agnes, Who::June]) {
-                let p = Person::Named(who);
-                assert!(person_page(&w, p, l.side.w - 32.0).overflow() <= 0.0, "{name}: {who:?}");
+            for p in FOLK.into_iter().chain([Who::Wren, Who::Biscuit, Who::Tobias, Who::Agnes, Who::June]).map(Person::Named).chain((0..4).map(Person::Villager)) {
+                assert!(person_page(&w, p, l.side.w - 32.0).overflow() <= 0.0, "{name}: {p:?}");
                 let (n, role) = crate::pages::name_role(&w, p);
                 assert!(!n.is_empty() && drawable(&role) && text_w(&role, 15.0) + 62.0 + TOUCH <= l.side.w, "{name}: {role}");
             }

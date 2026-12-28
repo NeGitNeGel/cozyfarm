@@ -25,9 +25,12 @@ pub(crate) fn draw_bubble(l: &Layout, text: &str, x: f32, y: f32) {
 }
 
 /// A small dark tag with someone's name, centred under (x, y).
-pub(crate) fn draw_name_tag(name: &str, x: f32, y: f32) {
+/// In a crowd a tag that would lie over somebody's head or one of those already `drawn` is left out.
+pub(crate) fn draw_name_tag(name: &str, x: f32, y: f32, heads: &[Rect], drawn: &mut Vec<Rect>) {
     let w = text_w(name, 13.0).ceil() + 12.0;
     let r = Rect::new((x - w / 2.0).round(), y.round(), w, 17.0);
+    if drawn.iter().chain(heads).any(|d| d.overlaps(&r)) { return; }
+    drawn.push(r);
     panel(r, Color { a: 0.7, ..PANEL }, Color::new(0.09, 0.08, 0.12, 0.7));
     centred(name, r, 13.0, CREAM);
 }

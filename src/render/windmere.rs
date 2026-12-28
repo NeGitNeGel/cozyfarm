@@ -138,9 +138,9 @@ pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
     let size = 6.0 * scale;
     let w = measure_text(name, None, size as u16, 1.0).width + 6.0 * scale;
     let (x, y) = (left + 40.0 * scale - w / 2.0, top + 20.0 * scale);
-    draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.38, 0.24, 0.14, 1.0));
+    draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.91, 0.77, 0.42, 1.0));
     draw_rectangle_lines(x, y - size, w, size + 3.0 * scale, scale, Color::new(0.22, 0.13, 0.07, 1.0));
-    draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(1.0, 0.94, 0.78, 1.0));
+    draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(0.25, 0.15, 0.08, 1.0));
 }
 
 /// The rumor board on Millbrook's square: a board on two posts with notes pinned to it (bottom-left at x, y).
@@ -198,7 +198,8 @@ pub(crate) fn draw_lanterns(v: &MapView, world: &World, seed: u32, vt: f32) {
 }
 
 /// Across the water: Pepper beside Agnes, and Abe's boat tied up on whichever bank Wren is on.
-pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
+/// `agnes`: where she is on the map and how well we see her.
+pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32, agnes: Option<(f32, f32, f32)>) {
     if !world.story.on || !world.story.flag(sim::story::FLAG_BOAT) { return; }
     let (ts, s) = (v.ts, v.scale);
     // Year 1 they row over; from Year 2 they walk the bridge, and the boat stays on the north shore
@@ -214,11 +215,11 @@ pub(crate) fn draw_across(v: &MapView, world: &World, seed: u32) {
         draw_ellipse(sx, sy - 0.05 * ts, 0.66 * ts, 0.16 * ts, 0.0, hull);
         draw_rectangle(sx - 0.5 * ts, sy - 0.5 * ts, s, 0.6 * ts, rim); // an oar
     }
-    let Some((ax, ay)) = world.agnes_xy() else { return };
+    let Some((ax, ay, seen)) = agnes else { return };
     if !v.visible(ax, ay, 3.0) { return; }
     let (sx, sy) = v.at(ax + 1.1, ay + 0.2);
-    let (black, white) = (Color::new(0.12, 0.1, 0.11, 1.0), Color::new(0.95, 0.94, 0.9, 1.0));
-    draw_ellipse(sx, sy + 0.34 * ts, 0.34 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    let (black, white) = (Color::new(0.12, 0.1, 0.11, seen), Color::new(0.95, 0.94, 0.9, seen));
+    draw_ellipse(sx, sy + 0.34 * ts, 0.34 * ts, 0.08 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * seen));
     draw_rectangle(sx - 0.3 * ts, sy, 0.55 * ts, 0.24 * ts, black);
     for dx in [-0.26, -0.12, 0.08, 0.17] { draw_rectangle(sx + dx * ts, sy + 0.22 * ts, 0.07 * ts, 0.13 * ts, black); }
     draw_rectangle(sx + 0.16 * ts, sy - 0.2 * ts, 0.24 * ts, 0.24 * ts, black);
@@ -249,13 +250,9 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     let (fx, fy) = world.far_bank();
     let (cx, cy) = (fx + 3.0, fy - 2.0);
     if !v.visible(cx, cy, 8.0) { return; }
-    // the cottage and the shed with half a roof
+    // beside her cottage (`Obj::Home`, main.rs), the shed with half a roof
     let (sx, sy) = v.at(cx, cy);
-    draw_rectangle(sx, sy, 2.4 * ts, 1.4 * ts, rgb(0.62, 0.6, 0.58));
-    draw_triangle(vec2(sx - 0.2 * ts, sy), vec2(sx + 2.6 * ts, sy), vec2(sx + 1.2 * ts, sy - 1.0 * ts), rgb(0.3, 0.34, 0.42));
-    draw_rectangle(sx + 0.95 * ts, sy + 0.6 * ts, 0.5 * ts, 0.8 * ts, rgb(0.34, 0.22, 0.14));
-    draw_rectangle(sx + 0.25 * ts, sy + 0.45 * ts, 0.4 * ts, 0.35 * ts, rgb(0.95, 0.82, 0.45));
-    let bx = sx + 3.2 * ts;
+    let bx = sx + 4.0 * ts;
     draw_rectangle(bx, sy + 0.4 * ts, 1.8 * ts, 1.0 * ts, rgb(0.45, 0.3, 0.19));
     draw_triangle(vec2(bx - 0.1 * ts, sy + 0.4 * ts), vec2(bx + 0.9 * ts, sy - 0.3 * ts), vec2(bx + 0.9 * ts, sy + 0.4 * ts), rgb(0.55, 0.42, 0.24));
     for k in 0..3 { draw_line(bx + (1.05 + k as f32 * 0.3) * ts, sy + 0.4 * ts, bx + (0.9 + k as f32 * 0.2) * ts, sy - 0.25 * ts, s, rgb(0.34, 0.22, 0.14)); }
@@ -276,7 +273,7 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     }
     // Pepper's four, in their basket by the door
     if world.story.played(83) || world.scene_now() == Some(83) {
-        let (x, y) = (sx + 1.9 * ts, sy + 1.45 * ts);
+        let (x, y) = (sx + 1.9 * ts, sy + 1.85 * ts);
         draw_rectangle(x - 0.1 * ts, y, 0.9 * ts, 0.3 * ts, rgb(0.66, 0.47, 0.28));
         for i in 0..4 {
             let px = x + i as f32 * 0.2 * ts;
@@ -332,14 +329,14 @@ pub(crate) fn draw_echo_woods(v: &MapView, world: &World) {
     }
 }
 
-/// Pip's puppy, at Pip's heels.
-pub(crate) fn draw_gust_pup(v: &MapView, world: &World, vt: f32) {
+/// Pip's puppy, at Pip's heels (`pip`: where Pip is and how well we see them).
+pub(crate) fn draw_gust_pup(v: &MapView, world: &World, vt: f32, pip: Option<(f32, f32, f32)>) {
     if !world.story.on || !world.story.flag(sim::story::FLAG_GUSTPUP) { return; }
-    let Some((x, y)) = world.speaker_xy(sim::story::Who::Pip) else { return };
+    let Some((x, y, seen)) = pip else { return };
     if !v.visible(x, y, 2.0) { return; }
     let ((sx, sy), ts) = (v.at(x + 0.8 + 0.12 * (vt * 1.7).sin(), y + 0.35), v.ts);
-    let (black, white) = (Color::new(0.12, 0.1, 0.11, 1.0), Color::new(0.95, 0.94, 0.9, 1.0));
-    draw_ellipse(sx, sy + 0.2 * ts, 0.2 * ts, 0.05 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
+    let (black, white) = (Color::new(0.12, 0.1, 0.11, seen), Color::new(0.95, 0.94, 0.9, seen));
+    draw_ellipse(sx, sy + 0.2 * ts, 0.2 * ts, 0.05 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22 * seen));
     draw_rectangle(sx - 0.18 * ts, sy, 0.3 * ts, 0.14 * ts, black);
     for dx in [-0.16, 0.05] { draw_rectangle(sx + dx * ts, sy + 0.12 * ts, 0.05 * ts, 0.08 * ts, black); }
     draw_rectangle(sx + 0.07 * ts, sy - 0.12 * ts, 0.16 * ts, 0.16 * ts, black);

@@ -544,7 +544,7 @@ pub(crate) type LitWindow = (f32, f32, (f32, f32), (f32, f32), f32);
 /// Windows that glow after dark: (see `LitWindow`).
 /// The house stays lit in the evening and goes dark once the farmer is asleep past midnight; the barn, coop and
 /// mill show a dim lamp. The `cottages` (their bottom-left tiles) are lit from dusk until each household goes to bed.
-pub(crate) fn lit_windows(world: &World, sleeping: bool, cottages: &[(usize, usize)]) -> Vec<LitWindow> {
+pub(crate) fn lit_windows(world: &World, sleeping: bool, cottages: &[(f32, f32, f64)]) -> Vec<LitWindow> {
     let p = world.phase();
     let mut v = Vec::new();
     if darkness(p) < 0.05 { return v; }
@@ -561,9 +561,9 @@ pub(crate) fn lit_windows(world: &World, sleeping: bool, cottages: &[(usize, usi
     for (b, pic) in [(Building::Barn, sprites_bld::BARN), (Building::Coop, sprites_bld::COOP), (Building::Windmill, sprites_bld::WINDMILL)] {
         if world.has(b) { let (x, y) = b.site(); add(pic, x as f32, (y + 1) as f32, 0.5); }
     }
-    for (i, &(x, y)) in cottages.iter().enumerate() {
-        let bedtime = 0.925 + 0.02 * (i * 2 % 3) as f64; // 22:12 to 23:10
-        if (0.5..bedtime).contains(&p) { add(0, x as f32, (y + 1) as f32, 0.7); }
+    for &(x, y, wakes) in cottages {
+        let bedtime = 0.925 + 0.02 * (x as usize % 3) as f64; // 22:12 to 23:10
+        if (wakes..bedtime).contains(&p) { add(0, x, y + 1.0, 0.7); }
     }
     v
 }

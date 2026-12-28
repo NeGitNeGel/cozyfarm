@@ -517,7 +517,7 @@ mod tests {
     fn dump_lineup() {
         let person = &crate::sprites_folk::all()[0];
         let mut row: Vec<Vec<String>> = Vec::new();
-        for b in all().into_iter().chain((0..2).map(crate::sprites_life::village_house)) { row.push(b); row.push(person.clone()); }
+        for b in all().into_iter().chain((0..2).map(crate::sprites_life::village_house)).chain(crate::sprites_life::all().split_off(crate::sprites_life::LOGS)) { row.push(b); row.push(person.clone()); }
         let high = row.iter().map(Vec::len).max().unwrap() + 4;
         let wide: usize = row.iter().map(|s| s[0].len() + 4).sum();
         let mut out = format!("P3 {wide} {high} 255\n");

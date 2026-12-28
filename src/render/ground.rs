@@ -439,6 +439,8 @@ fn tile_pictures(world: &World, (x0, y0, x1, y1): (usize, usize, usize, usize)) 
     let water = |x: i32, y: i32| { let (x, y) = on(x, y); world.tile(x, y) == Tile::Pond || is_bridge(world, x, y) };
     let f = terrain::TOBIAS_FIELD;
     let tobias = |x: usize, y: usize| world.layout >= 3 && x >= f.0 && x < f.0 + f.2 && y >= f.1 && y < f.1 + f.3;
+    let b = terrain::beds(seed);
+    let plot = |x: usize, y: usize| world.story.on && x >= b.0 && x < b.0 + b.2 && y >= b.1 && y < b.1 + b.3;
     let r = RING as i32;
     let (mut what, mut land) = (Vec::new(), Vec::new());
     for y in y0 as i32 - r..y1 as i32 + r {
@@ -448,7 +450,7 @@ fn tile_pictures(world: &World, (x0, y0, x1, y1): (usize, usize, usize, usize)) 
             let (x, y) = on(x, y);
             let t = world.tile(x, y);
             let yes = |b: bool| if b { 255 } else { 0 };
-            what.extend([yes(wet), yes(matches!(t, Tile::Soil | Tile::Crop { .. } | Tile::Garden) || tobias(x, y)), yes(t == Tile::Path && !wet), byte(deep)]);
+            what.extend([yes(wet), yes(matches!(t, Tile::Soil | Tile::Crop { .. } | Tile::Garden) || tobias(x, y) || plot(x, y)), yes(t == Tile::Path && !wet), byte(deep)]);
             let flows = (x as f32 + 0.5 - terrain::river_x(y, seed)).abs() < 3.5;
             land.extend([byte((terrain::forest(x, y, seed) - 0.62) * 2.5 + 0.5), byte((terrain::stony(x, y, seed) - 0.62) * 2.5 + 0.5), byte(terrain::shade(x, y, seed)), yes(flows)]);
         }
@@ -465,7 +467,9 @@ fn draw_things(art: &art::Art, world: &World, (x, y): (usize, usize), at: (usize
         draw_texture_ex(&art.atlas[coat.base], at.0 as f32, at.1 as f32, WHITE, params.clone());
         if coat.snow > 0.0 { draw_texture_ex(&art.atlas[3], at.0 as f32, at.1 as f32, Color::new(1.0, 1.0, 1.0, coat.snow), params); }
     };
-    match t {
+    let b = terrain::beds(seed);
+    let plot = t == Tile::Wall && world.story.on && x >= b.0 && x < b.0 + b.2 && y >= b.1 && y < b.1 + b.3;
+    match if plot { Tile::Garden } else { t } {
         // nothing blooms in the snow: brown stalks and seed heads stand till spring
         Tile::Flower if coat.winter => draw(S_LIFE + sprites_life::WINTER_FLOWER),
         Tile::Garden if coat.winter => draw(S_LIFE + sprites_life::WINTER_BED),

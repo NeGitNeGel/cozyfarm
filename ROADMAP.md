@@ -15,7 +15,12 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - [ ] Look review (2026-12-28, `game-designer` skill), small things left: Wren tends the greenhouse at its corner, not its
   door (`Building::Greenhouse.site()`, a sim change); the pond mirrors the greenhouse with a hard edge, also in ice; ripe
   wheat ends in a straight edge; an off-screen bubble can hide under the top chips; pumpkins are
-  picked in midsummer (a balance choice for autumn ones); the snowman has no outline and melts into the snow around it; Wren may choose fishing on solid ice
+  picked in midsummer (a balance choice for autumn ones); the snowman has no outline and melts into the snow around it; Wren may choose fishing on solid ice;
+  the festival bunting crosses doors and signs; the pond's dock, the rumor board and the quilt frame have no outline; faint level
+  lines cross the picture at some zooms; a bubble at the screen's edge does not say whose it is
+- [ ] The Thorne side (2026-12-28 logic review): Agnes's bank lies on Millbrook's side of the river with open ground between, so the
+  story's boat and bridge are not needed to get there. Needs a barrier (a side stream or a ledge) on every seed and in old saves
+- [ ] Village life, later: more tasks than a tool in the hand (washing, carrying), evenings at the Kettle
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo

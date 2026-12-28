@@ -5,7 +5,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
 ## Layout
 - `src/sim/`: all gameplay, pure logic, no macroquad. `mod.rs` world/types/day cycle, `ai.rs` decide(),
   `actions.rs` perform(), `diary.rs` report + diary, `save.rs` (append new state as an extension field; old saves
-  must load), `terrain.rs` the generated map, `tests/` headless tests split by topic (`tests/mod.rs` lists them).
+  must load), `terrain.rs` the generated map, `village.rs` who lives where and everyone's day (nothing saved, no effect on the farm), `tests/` headless tests split by topic (`tests/mod.rs` lists them).
 - `src/main.rs`: rendering and input only (speed keys, HUD buttons). No gameplay rules here. The `main()` loop
   draws the frame; render helpers live in `src/render/` (`sheet` atlas indices, `light`, `critters`, `villagers`,
   `fishing`, `camera`).

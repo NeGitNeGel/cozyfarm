@@ -34,6 +34,7 @@ repaired part.
 - Does a creature do in the picture what the simulation says it does in this weather and hour?
 - What if it starts at another moment: game opened at night, a storm at noon, the last day of a season, a jump in speed?
 - Does the rule hold everywhere, or only here?
+- Whoever goes somewhere: is that place drawn, and its door open to them, at every stage of the story and in every season?
 
 ## 4. Read across
 Same place through the day. Same hour through the seasons. One person's whole day. Then backwards: does each thing seen

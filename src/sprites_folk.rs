@@ -39,8 +39,7 @@ struct Look {
     stick: Stick,
 }
 
-/// Villagers walking to the market wear looks 0..VILLAGER_LOOKS; the story's people follow.
-pub const VILLAGER_LOOKS: usize = 4;
+/// Millbrook's four villagers (`sim::village`) wear looks 0-3; the story's people follow.
 pub const LOOK_TOBIAS: usize = 4;
 pub const LOOK_EZRA: usize = 5;
 pub const LOOK_BEA: usize = 6;
@@ -486,7 +485,8 @@ impl Look {
     fn sideways(&self, arm: usize, frame: usize) -> Grid {
         let mut g = self.whole(self.side.map(String::from).to_vec(), SIDE[arm].iter().map(|r| self.dye(r, false)).collect(), self.legs_side(frame));
         if self.long { for y in 12..15 { g.set(3, y, b'o'); g.set(4, y, self.hair[y as usize % 2]); if y < 14 { g.set(5, y, self.hair[0]); } } }
-        if self.stick != Stick::None { for y in 18..27 { g.set(8, y, b'w'); } }
+        // (at work the cane is put down for the tool)
+        if self.stick != Stick::None && arm < 3 { for y in 18..27 { g.set(8, y, b'w'); } }
         g
     }
 }
@@ -520,8 +520,8 @@ pub const HAND: [(f32, f32); WORK] = [(13.5, 10.0), (12.5, 15.0), (11.5, 17.5), 
 /// The hand that holds a tool from the front (from behind it is on the other side).
 pub const FRONT_HAND: (f32, f32) = (13.0, 17.0);
 
-fn work(i: usize) -> Grid {
-    let l = &LOOKS[LOOK_WREN];
+fn work(look: usize, i: usize) -> Grid {
+    let l = &LOOKS[look];
     let mut g = l.sideways(3, if i == CARRY { 1 } else if i == CARRY + 1 { 2 } else { 0 });
     // sleeve, its shade, hand
     let arm: [&[(i32, i32)]; 3] = match i {
@@ -537,11 +537,18 @@ fn work(i: usize) -> Grid {
     g
 }
 
-/// Everyone (look * VIEWS + view), then Wren at work.
-pub const WREN_WORK: usize = PEOPLE * VIEWS;
-pub const COUNT: usize = WREN_WORK + WORK;
+/// The others who are seen working: the gardener, the woodcutter, the road keeper, Tobias, Hollis and Nell. Three arms each.
+pub const WORKERS: [usize; 6] = [0, 1, 3, LOOK_TOBIAS, LOOK_HOLLIS, LOOK_NELL];
+pub const ARMS: usize = 3;
 
-pub fn all() -> Vec<Vec<String>> { (0..PEOPLE).flat_map(person).chain((0..WORK).map(work)).map(Grid::rows).collect() }
+/// Everyone (look * VIEWS + view), then Wren at work, then the `WORKERS`.
+pub const WREN_WORK: usize = PEOPLE * VIEWS;
+pub const FOLK_WORK: usize = WREN_WORK + WORK;
+pub const COUNT: usize = FOLK_WORK + WORKERS.len() * ARMS;
+
+pub fn all() -> Vec<Vec<String>> {
+    (0..PEOPLE).flat_map(person).chain((0..WORK).map(|i| work(LOOK_WREN, i))).chain(WORKERS.into_iter().flat_map(|l| (0..ARMS).map(move |i| work(l, i)))).map(Grid::rows).collect()
+}
 
 /// The frame of someone walking, `steps` steps in: a foot out, feet together, the other foot out, together; and how
 /// far (px) the body rises between steps.

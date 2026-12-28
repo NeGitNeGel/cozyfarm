@@ -4,6 +4,9 @@ Finished work and the history of every session, moved out of `ROADMAP.md` on 202
 Add a one-line result for each finished item at the top of "Recent results"; the old roadmap follows unchanged.
 
 ## Recent results
+- Village life (new look, 2026-12-28): everyone but Wren has a home, work and a day by the hour (`sim/village.rs`), walks it
+  (`render/villagers.rs`) and goes in at their own door; three new cottages, flower beds, a woodyard; tap a person for their
+  plan. Nothing saved; harvest over 27 seeds: Year 1 19.50 -> 19.45, Year 2 24.08 -> 23.94 a day (noise +-0.13 and 0.24).
 - Ground and water (new look, 2026-12-28): fields, paths and shores with ragged edges grown by shaders from the tile map
   (`render/ground.rs`), ploughed ridges, slopes in the light; live water (`render/water.rs`) with light on the bed, foam,
   reflections of whatever stands near it, freezing from the shore in; the falls in the northern hills (old saves too).

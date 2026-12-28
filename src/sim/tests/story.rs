@@ -248,7 +248,7 @@ fn the_old_well_stands_on_open_ground_and_older_story_saves_get_it() {
     w.layout = 3;
     w.map[y * MAP_W + x] = Tile::Grass;
     let l = World::load(&w.save()).expect("loads");
-    assert_eq!((l.layout, l.tile(x, y)), (4, Tile::Wall));
+    assert_eq!((l.layout, l.tile(x, y)), (5, Tile::Wall));
 }
 
 /// The Five Gears: Marisol comes on a windy summer afternoon, the gears turn up one by one (a well, a box of

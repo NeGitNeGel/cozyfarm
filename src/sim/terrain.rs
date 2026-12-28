@@ -54,12 +54,31 @@ pub fn village_spots(seed: u32) -> Vec<(usize, usize, u8)> {
 }
 
 /// Millbrook's shops: which of `village_spots` they are (by index) and their names on the sign.
-pub const SHOPS: [(usize, &str); 3] = [(1, "Post office"), (2, "The Kettle"), (3, "Warm Crust")];
+pub const SHOPS: [(usize, &str); 4] = [(1, "Post office"), (2, "The Kettle"), (3, "Warm Crust"), (4, "Workshop")];
 
 /// The shop name for a village spot, if it is one.
 pub fn shop(i: usize) -> Option<&'static str> { SHOPS.iter().find(|s| s.0 == i).map(|s| s.1) }
 
 // Windmere's places outside Millbrook, fixed around the house so every seed has them where the story says.
+/// The homes story farms have beyond the village's own five cottages (bottom-left tiles): the woodcutter's by the woods
+/// west of Millbrook, the one at the road's east end, and Nell's cabin above Stillwater.
+pub fn new_homes(seed: u32) -> [(usize, usize); 3] {
+    let row = |dx: usize| (HOUSE.0 + dx - 1..=HOUSE.0 + dx + HOUSE_WIDE).map(|x| road_y(x, seed));
+    [(HOUSE.0 + 44, row(44).chain(row(47)).min().unwrap_or(ROAD_Y) - 4), (HOUSE.0 + 73, row(73).max().unwrap_or(ROAD_Y) + 3), (HOUSE.0 + 2, STILLWATER.1 - 2)]
+}
+
+/// The gardener's flower beds, on the plot east of the fifth cottage (x, y, w, h).
+pub fn beds(seed: u32) -> (usize, usize, usize, usize) {
+    let (x, y, _) = village_spots(seed)[5];
+    (x + HOUSE_WIDE + 1, y - 1, 3, 2)
+}
+
+/// The woodcutter's stack of logs and the chopping block, beside the door (tiles).
+pub fn woodyard(seed: u32) -> ((usize, usize), (usize, usize)) {
+    let (x, y) = new_homes(seed)[0];
+    ((x + HOUSE_WIDE, y), (x + 4, y + 2))
+}
+
 /// Tobias's cottage next door, to the west (bottom-left tile; as big as a village cottage).
 pub const TOBIAS: (usize, usize) = (HOUSE.0 - 31, HOUSE.1 + 1);
 /// Tobias's field beside his cottage (x, y, w, h): fenced rows, not Wren's to work.
@@ -93,8 +112,26 @@ fn windmere_clear(x: usize, y: usize) -> bool {
         || (x + 2 >= STILLWATER.0 && x <= STILLWATER.0 + STILLWATER.2 + 1 && y + 2 >= STILLWATER.1 && y <= STILLWATER.1 + STILLWATER.3 + 1)
 }
 
+/// The tile the newer homes put at (x, y): walls, and open ground round them (never the road, its bridge or the river).
+fn home_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
+    // cheap first: far from all of them on nearly every tile
+    let west_or_east = x >= HOUSE.0 + 43 && y.abs_diff(ROAD_Y) < 16;
+    if !west_or_east && !(x <= HOUSE.0 + 8 && x + 1 >= HOUSE.0 && y + 6 >= STILLWATER.1 && y <= STILLWATER.1) { return None; }
+    let homes = new_homes(seed);
+    let on = |(hx, hy): (usize, usize)| x >= hx && x < hx + HOUSE_WIDE && y + 1 >= hy && y <= hy;
+    let (b, (logs, block)) = (beds(seed), woodyard(seed));
+    if homes.into_iter().any(on) || x >= b.0 && x < b.0 + b.2 && y >= b.1 && y < b.1 + b.3
+        || y == logs.1 && (x == logs.0 || x == logs.0 + 1) || (x, y) == block { return Some(Tile::Wall); }
+    let round = |(hx, hy): (usize, usize)| x + 1 >= hx && x <= hx + HOUSE_WIDE + 1 && y + 3 >= hy && y <= hy + 3;
+    let plot = x + 1 >= b.0 && x <= b.0 + b.2 && y + 1 >= b.1 && y <= b.1 + b.3;
+    let (here, before) = (road_y(x, seed), road_y(x.saturating_sub(1), seed));
+    let road = y >= here.min(before) && y <= here.max(before);
+    ((homes.into_iter().any(round) || plot) && !road && !in_stillwater(x, y) && !is_river(x, y, seed)).then_some(Tile::Grass)
+}
+
 /// The tile a story place puts at (x, y), if any.
 fn windmere_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
+    if let Some(t) = home_tile(x, y, seed) { return Some(t); }
     let f = TOBIAS_FIELD;
     if x >= f.0 && x < f.0 + f.2 && y >= f.1 && y < f.1 + f.3 { return Some(Tile::Wall); }
     if x >= TOBIAS.0 && x < TOBIAS.0 + HOUSE_WIDE && (y == TOBIAS.1 || y + 1 == TOBIAS.1) { return Some(Tile::Wall); }
