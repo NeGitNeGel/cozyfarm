@@ -609,8 +609,11 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let mut objs: Vec<(f32, Obj)> = Vec::with_capacity(256);
         // a building stands on its bottom-left tile and reaches up to 2 tiles right and 3 up, and low sun throws
         // shadows a few tiles sideways, so look that far past the view's edges or they would pop in
+        let (agnes_home, agnes_door) = (world.story.on, world.door_of(Soul::Named(story::Who::Agnes)));
         for y in ty0..(y_end + 1).min(MAP_H) {
             for x in tx0.saturating_sub(4)..(x_end + 4).min(MAP_W) {
+                // no trees through Agnes's house
+                if agnes_home && (x as f32 + 0.5 - agnes_door.0).abs() < 3.5 && (-2.5..1.0).contains(&(y as f32 + 0.5 - agnes_door.1)) { continue; }
                 if !matches!(world.tile(x, y), Tile::Grass | Tile::Flower | Tile::Soil | Tile::Crop { .. } | Tile::Pond | Tile::Path | Tile::Garden | Tile::Wall) {
                     objs.push((y as f32 + 0.6, Obj::Tile(x, y)));
                 }
@@ -644,6 +647,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let doors_open: Vec<(f32, f32)> = folk.iter().filter_map(|w| w.at_door(&world)).collect();
         if world.story.on {
             for (i, h) in new_homes.iter().enumerate() { if in_view(h.0 as f32, h.1 as f32) { objs.push((h.1 as f32 + 0.6, Obj::Home(i))); } }
+            // Agnes's, back from the far bank
+            if agnes_home && in_view(agnes_door.0, agnes_door.1) { objs.push((agnes_door.1 - 0.6, Obj::Home(3))); }
             for (k, (x, y)) in [(5u8, woodyard.0), (6, woodyard.1)] { if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); } }
         }
         // a building going up: the farmer is on the way to its site or at work there
@@ -655,7 +660,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
         // festival days: stalls stand on the square until night (everyone's day brings them there to dance)
-        let festival = (world.festival_today() || world.fishing_festival_today() || world.flower_festival_today()) && !world.raining_now();
+        let festival = (world.festival_today() || world.fishing_festival_today() || world.flower_festival_today()) && !matches!(world.weather, Weather::Rain | Weather::Storm);
         let square = village.iter().find(|v| v.2 == 2).map(|v| (v.0 as f32 + 0.5, v.1 as f32 + 0.5)).unwrap_or((0.0, 0.0));
         if festival && in_view(square.0, square.1) { for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); } }
         // from the sprites' own atlas, so a wood full of trees is still a few batches
@@ -994,15 +999,15 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     if let Some(name) = sim::terrain::shop(i).filter(|_| windmere) { draw_shop_sign(name, px, py - r.h * scale, scale); }
                 }
                 Obj::Home(i) => {
-                    let (x, y) = new_homes[i];
-                    let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
+                    let (left, foot) = if i < 3 { (new_homes[i].0 as f32, new_homes[i].1 as f32 + 1.0) } else { (agnes_door.0 - 2.5, agnes_door.1 - 0.2) };
+                    let (px, py) = (left * ts - cam_x, foot * ts - cam_y);
                     // slate for the last cottage on the road, shingles by the woods and at the lake
                     let idx = S_LIFE + sprites_life::VHOUSE + usize::from(i != 1);
                     let r = rects[idx];
                     contact(px + 2.5 * ts, py - ts * 0.12, 2.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     draw(idx, px, py - r.h * scale, false);
                     panes(px, py - r.h * scale, r);
-                    if door_open(&doors_open, (x, y)) { open_door(px, py - r.h * scale); }
+                    if doors_open.iter().any(|d| (d.0 - left - 2.5).abs() < 0.1 && (d.1 - foot - 0.2).abs() < 0.1) { open_door(px, py - r.h * scale); }
                 }
                 Obj::GreatOak(x, y) => {
                     contact(x * ts - cam_x, (y + 0.6) * ts - cam_y, 1.5 * ts, 0.3 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
@@ -1126,7 +1131,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         let hx = bx + if left != (w.view == sprites_folk::BACK) { 16.0 - sprites_folk::FRONT_HAND.0 } else { sprites_folk::FRONT_HAND.0 } * scale;
                         let r = rects[S_LIFE + sprites_life::UMBRELLA];
                         draw_rectangle(hx - scale * 0.5, by + 2.0 * scale, scale, (sprites_folk::FRONT_HAND.1 - 2.0) * scale, Color::new(0.48, 0.29, 0.16, alpha));
-                        draw_texture_ex(atlas, hx - 8.0 * scale, by - 8.0 * scale, tint, DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w, r.h) * scale), ..Default::default() });
+                        draw_texture_ex(atlas, (hx + bx) * 0.5 - 4.0 * scale, by - 8.0 * scale, tint, DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w, r.h) * scale), ..Default::default() });
                     }
                     draw_a(pic, bx, by, left, alpha);
                     if let Some(Held { tool, swing, hand }) = held {
@@ -1167,7 +1172,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     else { draw_line(px, by - 0.5 * ts, px + fw, by - 0.5 * ts, scale * 0.5, Color::new(0.95, 0.95, 0.9, 0.9)); }
                 }
                 Obj::Stall(i) => {
-                    let (x, y) = (square.0 + if i == 0 { -4.5 } else { 2.5 }, square.1 + 1.6);
+                    let (x, y) = (square.0 + if i == 0 { -4.5 } else { 4.8 }, square.1 + 1.6);
                     let r = rects[S_BLD + sprites_bld::MARKET];
                     draw(S_BLD + sprites_bld::MARKET, x * ts - cam_x, y * ts - cam_y - r.h * scale + 0.4 * ts, false);
                 }
@@ -1899,10 +1904,13 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let (x, y) = on_hud(w.pos.0, w.pos.1);
                 add(match w.soul { Soul::Villager(k) => Person::Villager(k), Soul::Named(who) => Person::Named(who) }, x, y, FOOT);
             }
+            // no tag over somebody's face: heads count as taken, all but the one it belongs to
+            let head = |r: &Rect| Rect::new(r.center().x - 5.0 * s, r.bottom() - 18.0 - FOOT * s, 10.0 * s, 13.0 * s);
+            let heads: Vec<Rect> = people.iter().map(|p| head(&p.1)).collect();
             let mut tags = Vec::new();
             for &(who, r) in &people {
                 let named = matches!(who, Person::Named(w) if world.story.on || w == story::Who::Wren);
-                if named && layout.free().contains(r.center()) { draw_name_tag(pages::name_role(&world, who).0, r.center().x, r.bottom() - 15.0, &mut tags); }
+                if named && layout.free().contains(r.center()) { draw_name_tag(pages::name_role(&world, who).0, r.center().x, r.bottom() - 15.0, &heads, &mut tags); }
             }
         }
         // a cream bubble: what Wren is up to or muses about; in a scene its words are in the dialogue box, and

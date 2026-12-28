@@ -36,8 +36,10 @@ paths:
   `standing_pic` (render/sheet.rs); `gait` turns steps into frames; Wren at work is `WREN_WORK` + an arm pose, `HAND` says where
   she holds the tool. Clothes may not use season colours (tested). `sprites_animal.rs`: animals, all facing right.
   `cargo test --release -q dump_folk -- --ignored` draws them all to /tmp/folk.ppm.
-- `sprites_life.rs`: tools, umbrella, village houses, signpost, HUD icons, winter stalks, cart, boat, washing line, old well. Animals (`Critter`) and villagers are render-only
-  state (render/critters.rs, villagers.rs), never in the sim.
+- `sprites_life.rs`: tools, umbrella, village houses, signpost, HUD icons, winter stalks, cart, boat, washing line, old well. Animals (`Critter`) are render-only
+  (render/critters.rs). People other than Wren: `sim/village.rs` says where each should be and what they do, a `Walker`
+  (render/villagers.rs) walks them there (`folk_route`), fades them only at a door, and answers a scene's call (`called_to`).
+  Who is seen working needs an entry in `sprites_folk::WORKERS`.
 - `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide).
 - Lighting (render/light.rs): the world is drawn into a small picture, one pixel per sprite pixel (`Lighting::begin`; the
   code still draws in screen coordinates, so keep lines at least `scale` wide or they vanish). What stands up is noted as

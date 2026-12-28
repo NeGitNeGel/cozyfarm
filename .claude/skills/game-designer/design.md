@@ -48,6 +48,7 @@
 - Order: what is happening, what can I press, the numbers. One loud thing per panel.
 - A picture and the word beside it must say the same thing.
 - Spacing in one step (4 px): closer inside a group than between groups.
+- In a crowd a label never covers a face or another label: leave it out, a tap still names the person.
 - Text is legible on the brightest and darkest ground behind it (snow at noon, night). Names stay inside their boards.
 - Touch targets at least 44x44 CSS px with 8 px between, clear of the phone's edges.
 

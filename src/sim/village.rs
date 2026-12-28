@@ -45,7 +45,7 @@ pub fn pace(soul: Soul) -> f32 { if soul == Soul::Named(Who::Pip) { 39.0 } else 
 pub const RING: usize = 7;
 
 /// Where the others stand on festival days, beside the ring and before the stalls (tiles from the well).
-const LOOKERS_ON: [(f32, f32); 5] = [(-2.4, 3.2), (3.5, 3.2), (-2.9, 4.1), (3.9, 4.2), (4.8, 3.6)];
+const LOOKERS_ON: [(f32, f32); 5] = [(-2.8, 3.3), (3.9, 3.3), (-2.9, 4.7), (4.0, 4.7), (5.2, 3.9)];
 
 /// One entry of a day: from this hour on they are at `spot` (or on the way there).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -89,12 +89,12 @@ impl World {
     /// Someone's work, in a few words.
     pub fn job_of(&self, soul: Soul) -> &'static str {
         match soul {
-            Soul::Villager(GARDENER) => "Tends Millbrook's flowers", Soul::Villager(WOODCUTTER) => "Keeps the village in firewood", Soul::Villager(NEIGHBOUR) => "Retired, best customer at the stall",
-            Soul::Villager(ROAD_KEEPER) => "Mends the road and its bridge", Soul::Villager(_) => "",
+            Soul::Villager(GARDENER) => "Tends Millbrook's flowers", Soul::Villager(WOODCUTTER) => "Keeps the village in firewood", Soul::Villager(NEIGHBOUR) => "Wren's best customer",
+            Soul::Villager(ROAD_KEEPER) => "Mends the village road", Soul::Villager(_) => "",
             Soul::Named(who) => match who {
                 Who::Ezra => "Postman and archivist", Who::Bea => "Keeps the Kettle", Who::Rosalind => "Baker at the Warm Crust",
-                Who::Pip => if self.story.flag(FLAG_APPRENTICE) { "Hollis's apprentice on Saturdays" } else { "Wind gauges, kites and a secret fort" },
-                Who::Hollis => if self.story.flag(FLAG_MILL_OPEN) { "The Whistler's miller" } else { "Carpenter, looks after the old mill" },
+                Who::Pip => if self.story.flag(FLAG_APPRENTICE) { "Hollis's apprentice" } else { "Kites and a secret fort" },
+                Who::Hollis => if self.story.flag(FLAG_MILL_OPEN) { "The Whistler's miller" } else { "Carpenter at the Workshop" },
                 Who::Marisol => "Studies the wind", Who::Nell => "Fishes at Stillwater", Who::June => "Helps Nell at the dock",
                 Who::Tobias => "Farms next door", Who::Agnes => "Keeps sheep", _ => "",
             },
@@ -131,12 +131,18 @@ impl World {
 
         // a festival: everybody near enough comes to the square
         let festival = self.festival_today() || self.fishing_festival_today() || self.flower_festival_today();
-        if festival && !self.raining_now() && !far {
+        if festival && !matches!(self.weather, Weather::Rain | Weather::Storm) && !far {
             let order = SOULS.iter().filter(|s| self.about(**s)).position(|s| *s == soul).unwrap_or(0);
             let (spot, doing, what) = if order < RING { (ring_spot((wx, wy), order as f32 / RING as f32 * std::f32::consts::TAU), Doing::Dance(order), "Dances at the festival") }
                 else { let (dx, dy) = LOOKERS_ON[(order - RING) % LOOKERS_ON.len()]; ((wx + dx, wy + dy), Doing::Stand, "Looks on at the festival") };
             v.push(at(9.0 + slot as f32 * 0.07, spot, doing, what));
             last(&mut v, if matches!(soul, Soul::Named(Who::Nell | Who::June)) { 16.0 } else { 17.3 + slot as f32 * 0.05 });
+            return v;
+        }
+        // a storm blows the festival off: everyone stays in
+        if festival && self.weather == Weather::Storm {
+            v.push(at(6.5, home, Doing::Indoors, "No festival in this weather"));
+            last(&mut v, 18.5);
             return v;
         }
         // rain: the postman goes his round all the same, everyone else has work indoors
@@ -186,7 +192,7 @@ impl World {
             Soul::Villager(_) => {
                 // a stretch on each side of the bridge: the mended road is his doorstep
                 let road = |dx: usize| { let x = HOUSE.0 + dx; (x as f32 + 0.5, terrain::road_y(x, self.seed) as f32 + 0.75) };
-                v.push(at(7.2, road(46), Doing::Mend, "Mends the road east of the bridge"));
+                v.push(at(7.2, road(50), Doing::Mend, "Mends the road east of the bridge"));
                 if open && day.is_multiple_of(2) { v.push(at(10.6, stall(0), Doing::Turned, "Shops at Wren's stall")); v.push(at(12.7, road(28), Doing::Mend, "Mends the road west of the bridge")); }
                 else { v.push(at(11.0, road(28), Doing::Mend, "Mends the road west of the bridge")); v.push(at(14.0, road(53), Doing::Mend, "Mends the road in the village")); }
                 last(&mut v, 16.2);
@@ -239,8 +245,14 @@ impl World {
                 last(&mut v, 17.3);
             }
             Soul::Named(Who::Hollis) => {
-                v.push(at(7.0, near(Place::Whistler, 2.6, 0.6), Doing::Stand, "Looks after the Whistler"));
-                v.push(at(14.6, (home.0 - 1.5, home.1 + 0.4), Doing::Mend, "Knocks a bench together at the workshop door"));
+                let bench = (home.0 - 1.5, home.1 + 0.4);
+                // he keeps away from the locked mill until he opens its door again
+                if self.story.flag(FLAG_MILL_OPEN) { v.push(at(7.0, near(Place::Whistler, 2.6, 0.6), Doing::Stand, "Looks after the Whistler")); }
+                else {
+                    v.push(at(7.0, bench, Doing::Mend, "Knocks a chair together at the workshop door"));
+                    v.push(at(12.2, square, Doing::Stand, "Has lunch on the square"));
+                }
+                v.push(at(if self.story.flag(FLAG_MILL_OPEN) { 14.6 } else { 13.4 }, bench, Doing::Mend, "Knocks a bench together at the workshop door"));
                 last(&mut v, 17.8);
             }
             Soul::Named(who @ (Who::Nell | Who::June)) => {
@@ -249,7 +261,7 @@ impl World {
                 // through the ice nobody casts a line
                 let (doing, what) = if !nell { (Doing::Stand, "Keeps Nell company at the dock") } else if ice { (Doing::Stand, "Looks out over the ice") } else { (Doing::Fish, "Fishes from the dock") };
                 v.push(at(if nell { 6.4 } else { 8.0 }, dock, doing, what));
-                v.push(at(11.4, (home.0 + if nell { 1.4 } else { -1.3 }, home.1 + 0.3), Doing::Stand, if nell { "Mends nets by the cabin" } else { "Lunch by the cabin" }));
+                v.push(at(11.4, (home.0 + if nell { 1.4 } else { -1.3 }, home.1 + 0.3), Doing::Stand, if nell { "Rests by the cabin" } else { "Lunch by the cabin" }));
                 v.push(at(13.4, dock, doing, what));
                 last(&mut v, 17.6);
             }
@@ -293,7 +305,7 @@ impl World {
 pub fn door_step((x, y): (usize, usize)) -> (f32, f32) { (x as f32 + HOUSE_WIDE as f32 / 2.0, y as f32 + 1.2) }
 
 /// The dancers' ring before the well at (wx, wy), at this angle.
-pub fn ring_spot((wx, wy): (f32, f32), a: f32) -> (f32, f32) { (wx + 0.5 + a.cos() * 1.9, wy + 3.3 + a.sin() * 1.0) }
+pub fn ring_spot((wx, wy): (f32, f32), a: f32) -> (f32, f32) { (wx + 0.5 + a.cos() * 2.1, wy + 3.6 + a.sin() * 1.2) }
 
 #[cfg(test)]
 mod tests {
@@ -303,6 +315,8 @@ mod tests {
     fn valley(seed: u32, day: u32, weather: Weather) -> World {
         let mut w = World::new(seed);
         w.story.done = [u32::MAX; 4];
+        // with the mill open and an apprentice in it, and without
+        if day.is_multiple_of(2) { w.story.flags |= FLAG_MILL_OPEN | FLAG_APPRENTICE; }
         w.place(Building::Market);
         w.time = (day - 1) as f64 * DAY;
         w.weather = weather;

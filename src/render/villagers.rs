@@ -162,13 +162,16 @@ pub(crate) fn seen_at(folk: &[Walker], who: story::Who) -> Option<(f32, f32, f32
 }
 
 /// The cottages with somebody at home, to light their windows. One whose people Wren has not met yet counts as lived in.
-pub(crate) fn lived_in(world: &World, folk: &[Walker]) -> Vec<(usize, usize, f64)> {
-    world.cottages().into_iter().enumerate().filter_map(|(i, (x, y))| {
-        let mut own = folk.iter().filter(|w| world.home_of(w.soul) == Some(i)).peekable();
+pub(crate) fn lived_in(world: &World, folk: &[Walker]) -> Vec<(f32, f32, f64)> {
+    let mut lit: Vec<_> = world.cottages().into_iter().enumerate().filter_map(|(i, (x, y))| {
+        let mut own = folk.iter().filter(|w| w.here && world.home_of(w.soul) == Some(i)).peekable();
         // the bakery is up long before light
         let wakes = if world.story.on && i == 2 { 4.3 } else { 5.6 + (i * 3 % 4) as f64 * 0.12 } / 24.0;
-        (own.peek().is_none() || own.any(|w| !w.here || w.inside())).then_some((x, y, wakes))
-    }).collect()
+        (own.peek().is_none() || own.any(Walker::inside)).then_some((x as f32, y as f32, wakes))
+    }).collect();
+    // Agnes's, over the river
+    if folk.iter().any(|w| world.home_of(w.soul).is_none() && (w.inside() || world.story.on && !w.here)) { let (x, y) = world.door_of(Soul::Named(story::Who::Agnes)); lit.push((x - 2.5, y - 1.2, 5.8 / 24.0)); }
+    lit
 }
 
 /// Whether the cottage at (x, y) has its door open for one of `doors`.
@@ -248,9 +251,13 @@ mod tests {
         let night = valley(7, 133.0, Weather::Sunny);
         let folk = |w: &World| SOULS.iter().map(|s| Walker::new(w, *s)).collect::<Vec<_>>();
         let homes = lived_in(&night, &folk(&night));
-        assert_eq!(homes.len(), night.cottages().len());
+        assert_eq!(homes.len(), night.cottages().len() + 1, "everyone's, and Agnes's over the river");
         assert!(homes.iter().all(|h| h.2 >= homes[2].2));
         let noon = valley(7, 133.4, Weather::Sunny);
         assert!(lived_in(&noon, &folk(&noon)).is_empty());
+        // a housemate who is away (or not met yet) does not light the window
+        let mut south = folk(&noon);
+        for w in &mut south { if w.soul == Soul::Named(story::Who::Marisol) { w.here = false; } }
+        assert!(lived_in(&noon, &south).is_empty());
     }
 }

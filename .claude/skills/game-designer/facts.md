@@ -31,7 +31,7 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | Who | Rule | Source |
 | --- | --- | --- |
 | Wren ("they") | works by day, sleeps at dusk, goes in by the lit door | `sim/ai.rs` |
-| Everyone else | each has a home, work and a day by the hour (`World::plan_of`): out from about 06:30, the last in at their own door before dark; a storm sends all home, on a rain day only the postman is out | `sim/village.rs` |
+| Everyone else | each has a home, work and a day by the hour (`World::plan_of`): out from about 06:30, the last in at their own door before dark; a storm sends all home, on a rain day only the postman is out; Hollis works at the Workshop until the mill opens (`FLAG_MILL_OPEN`) | `sim/village.rs` |
 | Story people | on the map once Wren has met them (`first_scene`); a scene with lines for them calls them to Wren | `World::about`, `called_to` |
 | Festival days | everybody from Millbrook and the lake is on the square from 09:00 to about 17:30, seven dance, the rest look on; Tobias and Agnes stay home | `World::plan_of`, `RING` |
 | Market | one or two villagers at Wren's stall between about 09:30 and 13:00 | `World::plan_of` |
@@ -53,5 +53,5 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | --- | --- |
 | Farmyard, relative to the door `HOUSE`: barn and coop west, greenhouse below the barn, well between, stall south, field east, second field south-west, flower beds and orchard north | `Building::site`, `FIELD_ANCHOR`, `FIELD2`, `bed_site`, `orchard_site` |
 | People walk on paths, roads and grass, not through crops, water or walls | `sim/route.rs`; test `everyone_can_walk_their_day_and_is_home_before_dark` |
-| Homes: Ezra over the post office, Bea and Marisol at the Kettle, Rosalind and Pip at the Warm Crust, Hollis at the Workshop, the gardener and the road keeper beside the flower beds, the old neighbour in the last cottage, the woodcutter west of Millbrook, Nell and June in the cabin at Stillwater, Tobias next door, Agnes over the river | `World::home_of`, `terrain::new_homes` |
+| Homes: Ezra over the post office, Bea and Marisol at the Kettle, Rosalind and Pip at the Warm Crust, Hollis at the Workshop, the gardener and the road keeper beside the flower beds, the old neighbour in the last cottage, the woodcutter west of Millbrook, Nell and June in the cabin at Stillwater, Tobias next door, Agnes over the river (her cottage is drawn on every story farm) | `World::home_of`, `terrain::new_homes` |
 | Two-Penny Bridge is broken until the story mends it. Fog lies over the Thorne side until then | `render/windmere.rs` |

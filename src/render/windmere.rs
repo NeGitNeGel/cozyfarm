@@ -138,9 +138,9 @@ pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
     let size = 6.0 * scale;
     let w = measure_text(name, None, size as u16, 1.0).width + 6.0 * scale;
     let (x, y) = (left + 40.0 * scale - w / 2.0, top + 20.0 * scale);
-    draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.38, 0.24, 0.14, 1.0));
+    draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.91, 0.77, 0.42, 1.0));
     draw_rectangle_lines(x, y - size, w, size + 3.0 * scale, scale, Color::new(0.22, 0.13, 0.07, 1.0));
-    draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(1.0, 0.94, 0.78, 1.0));
+    draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(0.25, 0.15, 0.08, 1.0));
 }
 
 /// The rumor board on Millbrook's square: a board on two posts with notes pinned to it (bottom-left at x, y).
@@ -250,13 +250,9 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     let (fx, fy) = world.far_bank();
     let (cx, cy) = (fx + 3.0, fy - 2.0);
     if !v.visible(cx, cy, 8.0) { return; }
-    // the cottage and the shed with half a roof
+    // beside her cottage (`Obj::Home`, main.rs), the shed with half a roof
     let (sx, sy) = v.at(cx, cy);
-    draw_rectangle(sx, sy, 2.4 * ts, 1.4 * ts, rgb(0.62, 0.6, 0.58));
-    draw_triangle(vec2(sx - 0.2 * ts, sy), vec2(sx + 2.6 * ts, sy), vec2(sx + 1.2 * ts, sy - 1.0 * ts), rgb(0.3, 0.34, 0.42));
-    draw_rectangle(sx + 0.95 * ts, sy + 0.6 * ts, 0.5 * ts, 0.8 * ts, rgb(0.34, 0.22, 0.14));
-    draw_rectangle(sx + 0.25 * ts, sy + 0.45 * ts, 0.4 * ts, 0.35 * ts, rgb(0.95, 0.82, 0.45));
-    let bx = sx + 3.2 * ts;
+    let bx = sx + 4.0 * ts;
     draw_rectangle(bx, sy + 0.4 * ts, 1.8 * ts, 1.0 * ts, rgb(0.45, 0.3, 0.19));
     draw_triangle(vec2(bx - 0.1 * ts, sy + 0.4 * ts), vec2(bx + 0.9 * ts, sy - 0.3 * ts), vec2(bx + 0.9 * ts, sy + 0.4 * ts), rgb(0.55, 0.42, 0.24));
     for k in 0..3 { draw_line(bx + (1.05 + k as f32 * 0.3) * ts, sy + 0.4 * ts, bx + (0.9 + k as f32 * 0.2) * ts, sy - 0.25 * ts, s, rgb(0.34, 0.22, 0.14)); }
@@ -277,7 +273,7 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     }
     // Pepper's four, in their basket by the door
     if world.story.played(83) || world.scene_now() == Some(83) {
-        let (x, y) = (sx + 1.9 * ts, sy + 1.45 * ts);
+        let (x, y) = (sx + 1.9 * ts, sy + 1.85 * ts);
         draw_rectangle(x - 0.1 * ts, y, 0.9 * ts, 0.3 * ts, rgb(0.66, 0.47, 0.28));
         for i in 0..4 {
             let px = x + i as f32 * 0.2 * ts;
