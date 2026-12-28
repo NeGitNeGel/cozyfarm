@@ -20,15 +20,14 @@ paths:
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house and
   moves a smaller saved map into the middle of the new one.
 - Sprites: every row exactly 16 chars (taller allowed: trees are 16x28/32). `SEASON_PALETTE` recolours grass/leaf
-  chars. `sprites_gen.rs` makes ground tiles, trees, rocks, details, cobbles; `sway()` makes wind frames: the crown
+  chars. `sprites_gen.rs` makes trees, rocks, details; `sway()` makes wind frames: the crown
   leans, the trunk stays (never shift a whole tree picture).
 - `sprites_bld.rs`: buildings at full size (house per level, barn, greenhouse, coop, windmill, market, well, lantern).
   A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
 - `sprites_life.rs`: farmer from behind, tools, extra crop stages, wild animals, villagers, village houses, signpost,
   HUD icons. Animals (`Critter`) and villagers are render-only state (render/critters.rs, villagers.rs), never in the sim.
-- `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide) plus the edge-tile atlas
-  (autotiled borders of water, fields, paths, ice).
+- `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide).
 - Lighting (render/light.rs): the world is drawn into a small picture, one pixel per sprite pixel (`Lighting::begin`; the
   code still draws in screen coordinates, so keep lines at least `scale` wide or they vanish). What stands up is noted as
   `Mark`s while it is drawn (`standing` in main.rs); `draw_plan` turns them into a second picture: shadows (each sprite's
@@ -36,16 +35,22 @@ paths:
   One shader pass (`LIGHT`) joins them with `sky()` (sun and shade colour per time of day), `Light`s and drifting cloud
   shadows. Drawn after `lighting.finish`: only things that should ignore the light (stars, fireflies, HUD).
   Words on signs wait in `font::hold_signs` and are drawn at full size after the light.
-- The still ground (grass, fields, paths, flowers, details) is baked into a texture (render/ground.rs) and baked again only
-  when a tile's looks, the season's art or the view changes. A new thing that lies still on the ground belongs in its
-  `draw_tile`; one that grows, moves or sits on water is drawn live. Soft shadows on the ground use `contact` (the disc in
-  the sprite atlas): switching texture between sprites costs a draw call each time.
+- The still ground (grass, fields, paths, shores, the ledge at the falls, flowers, details) is baked (render/ground.rs) and
+  baked again only when a tile's looks, the season's art or the view changes. The game stays tile by tile, the look does not:
+  `tile_pictures` writes what lies where, one pixel per tile, and three shader passes grow it into ragged shapes (`SHAPES`,
+  cut at `WET`/`DUG`/`TROD`), colours (`COLOURS`, painted with `INKS` from the palette) and `LAY` (slope for the light pass,
+  distance up to the shore, depth). Lying things drawn as sprites go in `draw_things`; what grows or moves is drawn live. Soft
+  shadows on the ground use `contact` (the disc in the sprite atlas): switching texture between sprites costs a draw call.
+- Water (render/water.rs) is one live quad reading `LAY`: net of light on the bed, foam, rain rings, ice, the falls. It writes a
+  low alpha into the small picture (0 water, 0.25 ice); the light pass reads that and lays the `mirror` target on it (every
+  `Mark::Stand` near water, upside down below its feet). Keep things drawn over water mostly opaque or faint.
+- The falls: `terrain::FALLS_*`, rock is `Tile::Wall`; older saves get them on load (`build_falls`).
 - Same shader pass, full light only: stepped morning mist (`mist()`), contact shade under what stands, the low sun's rim
   (`Sky::rim`), a soft shoulder for bright spots. `HALO` lays a stepped glow round every `Mark::Glow` afterwards.
 - The shader has a cheap version (`#define CHEAP`): `LightGuard` switches to it after 3 seconds under 27 fps and stays
   there. `?light=1` cheap, `?light=2` full, `?fps=1` shows frames per second. Screenshots on a slow machine need `light=2`.
   `snow_cover` fades winter art in/out.
-- Effects (render-only): `wind_now` drives sway/smoke/sails/rain; reflections pass after the ground; `Obj::Building`
+- Effects (render-only): `wind_now` drives sway/smoke/sails/rain; `Obj::Building`
   shows construction; festival stalls/revellers/bunting in the village; camera tour (`tour_points` in render/camera.rs, key C).
   New colours go in `PALETTE` (test `the_palette_stays_disciplined`).
 - HUD: the map fills the screen and panels float over it. Everything over the map is laid out and drawn in HUD

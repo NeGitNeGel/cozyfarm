@@ -290,3 +290,24 @@ fn story_farms_from_before_windmere_get_it_on_load_classic_farms_do_not() {
     let l = World::load(&w.save()).unwrap();
     assert_eq!((l.tile(TOBIAS.0, TOBIAS.1), l.layout), (Tile::Tree, 2));
 }
+
+/// The falls: on every seed the river drops over a ledge of rock into a pool, unbroken from above to below, and a save
+/// from before they existed gets the same on load without touching the rest of the map.
+#[test]
+fn the_falls_are_on_every_map_and_older_saves_get_them() {
+    use super::super::terrain::{build_falls, generate, FALLS_H, FALLS_HALF, FALLS_Y};
+    for seed in [1, 7, 42, 99, 1234] {
+        let map = generate(seed);
+        let at = |x: usize, y: usize| map[y * MAP_W + x];
+        let cx = river_x(FALLS_Y, seed) as usize;
+        for y in FALLS_Y - 3..FALLS_Y + FALLS_H + 8 { assert!((cx - 5..=cx + 5).any(|x| at(x, y) == Tile::Pond && at(x, y + 1) == Tile::Pond), "seed {seed}: the river breaks at row {y}"); }
+        for y in FALLS_Y..FALLS_Y + FALLS_H { for x in [cx - 4, cx + 4] { assert_eq!(at(x, y), Tile::Wall, "seed {seed}: rock beside the falls"); } }
+        let far = |x: usize, y: usize| x.abs_diff(cx) as f32 > FALLS_HALF + 2.0 || y + 3 < FALLS_Y || y > FALLS_Y + FALLS_H + 5;
+        let mut old: Vec<Tile> = map.iter().enumerate().map(|(i, t)| if far(i % MAP_W, i / MAP_W) { *t } else { Tile::Tree }).collect();
+        old[5 * MAP_W + 5] = Tile::Chest;
+        build_falls(&mut old, seed);
+        assert_eq!(old[5 * MAP_W + 5], Tile::Chest, "the rest of the map is left alone");
+        for (x, y) in [(cx, FALLS_Y), (cx - 4, FALLS_Y), (cx, FALLS_Y + FALLS_H + 1)] { assert_eq!(old[y * MAP_W + x], at(x, y), "seed {seed} at {x},{y}"); }
+        assert!(!super::super::terrain::in_home(cx - 9, FALLS_Y + 5), "outside the farmer's own ground");
+    }
+}

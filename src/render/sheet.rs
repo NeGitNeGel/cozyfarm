@@ -53,8 +53,7 @@ pub(crate) const S_DECOR: usize = 36;
 pub(crate) const S_BARN: usize = 40;
 pub(crate) const S_COW: usize = 41;
 // generated sprites (sprites_gen.rs), after the cow
-pub(crate) const S_GROUND: usize = S_COW + 1;
-pub(crate) const S_TREES: usize = S_GROUND + GROUND_KINDS * GROUND_VARIANTS;
+pub(crate) const S_TREES: usize = S_COW + 1;
 pub(crate) const S_ROCKS: usize = S_TREES + TREE_KINDS * TREE_VARIANTS;
 pub(crate) const S_DETAIL: usize = S_ROCKS + ROCK_VARIANTS;
 pub(crate) const S_FLOWERS: usize = S_DETAIL + DETAILS; // two flower tiles

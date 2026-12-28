@@ -22,6 +22,12 @@ pub const ROAD_Y: usize = DOCK.1;
 /// The river runs north-south this many tiles east of the house (outside the home area).
 const RIVER_DX: f32 = 36.0;
 
+/// The falls: the river drops over a ledge of rock in the hills north of the road. The ledge's top row, how many
+/// rows it falls, and how far the ledge reaches to each side of the river's middle (tiles).
+pub const FALLS_Y: usize = HOUSE.1 - 27;
+pub const FALLS_H: usize = 2;
+pub const FALLS_HALF: f32 = 8.0;
+
 /// The village at the end of the road: columns east of the house it spans; houses stand on both sides of the road.
 pub const VILLAGE_DX: (usize, usize) = (50, 72);
 
@@ -223,6 +229,31 @@ fn is_river(x: usize, y: usize, seed: u32) -> bool {
     (x as f32 + 0.5 - river_x(y, seed)).abs() < 1.6
 }
 
+/// The tile the falls put at (x, y), if any: rock walls each side of the drop, a wide pool below, open ground round it.
+fn falls_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
+    if y + 2 < FALLS_Y || y > FALLS_Y + FALLS_H + 4 { return None; }
+    let side = (x as f32 + 0.5 - river_x(FALLS_Y, seed)).abs();
+    if side > FALLS_HALF + 1.0 { return None; }
+    let down = y as i32 - FALLS_Y as i32;
+    if (0..FALLS_H as i32).contains(&down) {
+        return Some(if side < 1.6 { Tile::Pond } else if side < FALLS_HALF - 0.5 { Tile::Wall } else { Tile::Grass });
+    }
+    if (FALLS_H as i32..FALLS_H as i32 + 3).contains(&down) && side < 2.6 || is_river(x, y, seed) { return Some(Tile::Pond); }
+    Some(Tile::Grass)
+}
+
+/// Lays the falls onto a map that has none yet (saves from before they existed).
+pub fn build_falls(map: &mut [Tile], seed: u32) {
+    let x = (river_x(FALLS_Y, seed) + 3.0) as usize;
+    if map[FALLS_Y * MAP_W + x] == Tile::Wall { return; }
+    for y in 0..MAP_H { for x in 0..MAP_W {
+        if falls_tile(x, y, seed).is_some() { map[y * MAP_W + x] = tile_at(x, y, seed); }
+    } }
+}
+
+/// How lush the grass is, 0 dry .. 1 (looks only).
+pub fn shade(x: usize, y: usize, seed: u32) -> f32 { noise(x, y, 7.0, seed, SHADE) }
+
 /// Look of the ground under a tile, for the renderer only.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Ground { Lush, Grass, Dry, Forest, Gravel }
@@ -230,7 +261,7 @@ pub enum Ground { Lush, Grass, Dry, Forest, Gravel }
 pub fn ground(x: usize, y: usize, seed: u32) -> Ground {
     if stony(x, y, seed) > 0.62 { return Ground::Gravel; }
     if forest(x, y, seed) > 0.62 { return Ground::Forest; }
-    let shade = noise(x, y, 7.0, seed, SHADE) + (tile_hash(x, y, seed) % 100) as f32 / 100.0 * 0.12 - 0.06;
+    let shade = shade(x, y, seed);
     if shade > 0.64 { Ground::Lush } else if shade < 0.34 { Ground::Dry } else { Ground::Grass }
 }
 
@@ -254,6 +285,7 @@ pub fn tile_at(x: usize, y: usize, seed: u32) -> Tile {
     if in_pond { return Tile::Pond; }
     if (x, y) == HOUSE { return Tile::House; }
     if !in_home(x, y) {
+        if let Some(t) = falls_tile(x, y, seed) { return if t == Tile::Grass && h.is_multiple_of(9) { Tile::Flower } else { t }; }
         if let Some(t) = windmere_tile(x, y, seed) { return if t == Tile::Grass && h.is_multiple_of(9) { Tile::Flower } else { t }; }
     }
     if in_home(x, y) {

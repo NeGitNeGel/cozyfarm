@@ -149,7 +149,7 @@ fn lit_beside(f: Vec2, r: Rect, cast: (f32, f32), soft: f32) -> f32 {
     1.0 - (d / soft).clamp(0.0, 1.0)
 }
 
-const VERTEX: &str = "#version 100
+pub(crate) const VERTEX: &str = "#version 100
 precision highp float;
 attribute vec3 position; attribute vec2 texcoord; attribute vec4 color0;
 varying vec2 uv; varying vec4 col;
@@ -165,10 +165,23 @@ uniform sampler2D Texture;
 void main() {
   vec4 a = texture2D(Texture, uv);
   if (a.a < 0.5) discard;
-  if (col.r < 0.25) gl_FragColor = vec4(0.5, 0.5, 0.0, 0.0);
-  else if (col.r < 0.75) gl_FragColor = vec4(col.b > 0.5 ? 1.0 - a.r : a.r, a.g, col.g, 0.5);
+  if (col.r < 0.75) gl_FragColor = vec4(col.b > 0.5 ? 1.0 - a.r : a.r, a.g, col.g, 0.5);
   else gl_FragColor = vec4(0.5, 0.5, col.g, 1.0);
 }";
+
+/// How the baked ground slopes, laid under everything in the plan.
+const SLOPE: &str = "#version 100
+precision mediump float;
+varying vec2 uv; varying vec4 col;
+uniform sampler2D Texture;
+void main() { gl_FragColor = vec4(texture2D(Texture, uv).rg, 1.0, 0.0); }";
+
+/// A shadow in the plan: it takes the sun away and leaves the slope of the ground as it is (multiplied over it).
+const SHADOW: &str = "#version 100
+precision mediump float;
+varying vec2 uv; varying vec4 col;
+uniform sampler2D Texture;
+void main() { if (texture2D(Texture, uv).a < 0.5) discard; gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); }";
 
 /// A soft halo round something that glows, in steps like the rest of the picture. The corners' texture coordinates
 /// count sprite pixels from the glowing middle; the vertex colour holds half its size, the reach and the strength.
@@ -187,31 +200,54 @@ void main() {
 /// The light itself. The cheap one (`#define CHEAP`) leaves out relief, soft shadow edges, drifting clouds, mist, contact
 /// shade, the sun's rim and the soft shoulder of bright spots.
 const LIGHT: &str = "
-precision highp float;
 varying vec2 uv; varying vec4 col;
-uniform sampler2D Texture; uniform sampler2D Plan;
+uniform sampler2D Texture; uniform sampler2D Plan; uniform sampler2D Lay; uniform sampler2D Mirror;
+uniform vec4 Map;    // the part of the map `Lay` covers, in map pixels
 uniform vec4 View;   // size of the picture, its corner on the map (world pixels)
 uniform vec4 Sun;    // colour on whatever the sun reaches, night
 uniform vec4 Shade;  // colour in the shade, how thick the drifting clouds are
 uniform vec4 Way;    // towards the sun, animation clock, grey weather
 uniform vec4 Air;    // morning mist 0..1, how far it has drifted, the low sun's rim 0..1
 uniform vec4 Lamps[LAMPS]; // place in the picture, reach, strength
-float hash(vec2 p) { return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 // how lit the ground is a step away; a neighbour that stands up says nothing about it
 float ground(vec2 d, float here) { vec4 m = texture2D(Plan, uv + d / View.xy); return m.a < 0.25 ? m.b : here; }
+// the water at p: what stands on the shore or swims in it hangs upside down in it, and it glitters; alpha is how much of a
+// lit window shows there
+vec4 water(vec3 c, vec2 p, float frozen) {
+  float up = floor(texture2D(Lay, (View.zw + p - Map.xy) / Map.zw).b * 255.0 + 0.5);
+  if (up > 127.5) up -= 128.0;
+  vec2 w = View.zw + p;
+  float T = Way.z, still = 1.0 - frozen;
+  float sway = floor((sin(w.y * 0.40 + T * 1.7) * 1.3 + sin(w.y * 0.23 - T * 1.1) * 1.2) * min(1.0, up * 0.08) + 0.5) * still;
+  vec4 r = texture2D(Mirror, (p + vec2(sway, 0.0)) / View.xy);
+  float there = step(0.3, r.a);
+  // broken by the ripples: every few rows shows less of it
+  float much = mix(0.42 + 0.20 * step(0.0, sin(w.y * 0.9 + T * 1.3 + sin(w.x * 0.2))), 0.18, frozen) * max(1.0 - 0.009 * up, 0.3);
+  c = mix(c, r.rgb * vec3(0.78, 0.90, 1.0), there * much);
+#ifndef CHEAP
+  // sun and moon glitter on open water
+  vec2 g = floor(w / vec2(3.0, 1.0)); float tw = hash(g + floor(T * 2.2 + hash(g) * 9.0));
+  if (tw > 0.990 && noise(w * vec2(0.03, 0.02) + 2.0) > 0.52 && up > 8.0) c += (0.26 + 0.45 * Sun.a) * still * (1.0 - there) * (1.0 - Way.w);
+#endif
+  // under the moon it is dark, not bright blue
+  c = mix(c, dot(c, vec3(0.30, 0.55, 0.15)) * vec3(0.78, 1.0, 1.10), 0.45 * Sun.a);
+  return vec4(c, there * step(r.a, 0.9) * much);
+}
 void main() {
-  vec3 c = texture2D(Texture, uv).rgb;
+  vec4 here = texture2D(Texture, uv);
+  vec3 c = here.rgb;
   vec4 m = texture2D(Plan, uv);
   vec2 p = floor(uv * View.xy) + 0.5;
   float lit = m.b, face = 1.0;
   vec2 n = m.rg * 2.0 - 1.0;
+  if (abs(n.x) + abs(n.y) < 0.02) n = vec2(0.0);
+  float window = 0.0;
+  if (here.a < 0.45) { vec4 wet = water(c, p, step(0.12, here.a)); c = wet.rgb; window = wet.a; lit = mix(lit, 1.0, 0.55); if (m.a < 0.25) n = vec2(0.0); }
 #ifndef CHEAP
   if (m.a < 0.25) lit = lit * 0.4 + 0.15 * (ground(vec2(1, 0), lit) + ground(vec2(-1, 0), lit) + ground(vec2(0, 1), lit) + ground(vec2(0, -1), lit));
-  else face = 1.0 + 0.30 * dot(n, Way.xy) * (1.0 - Way.w);
+  // the ground's own small slopes, in steps; what stands turns smoothly
+  float turn = dot(n, Way.xy) * (1.0 - Way.w);
+  face = m.a < 0.25 ? 1.0 + floor(turn * 5.0 + 0.5) / 5.0 * 0.34 : 1.0 + 0.30 * turn;
   if (Shade.a > 0.0) {
     vec2 w = (View.zw + p) * vec2(0.0036, 0.0062);
     float k = noise(w + vec2(-Way.z * 0.02, Way.z * 0.004)) * 0.7 + noise(w * 2.7 - vec2(Way.z * 0.045, 0.0)) * 0.3;
@@ -261,6 +297,7 @@ void main() {
   // many lamps together never burn the picture out
   sum = 1.0 - exp(-1.3 * sum);
   o += mix(c, vec3(grey), 0.38) * vec3(1.42, 0.78, 0.36) * sum * max(1.15 - dot(light, vec3(0.33)), 0.15) + vec3(0.07, 0.03, 0.008) * sum;
+  o += vec3(1.0, 0.58, 0.22) * window * Sun.a;
   if (m.a > 0.75) o = mix(o, c0, m.b);
 #ifndef CHEAP
   // a soft shoulder instead of a hard stop at white, on all three colours alike so the hue stays
@@ -276,7 +313,7 @@ const LAMPS_CHEAP: usize = 6;
 /// The render targets and shaders of the light. The world is drawn into `picture` at one pixel per sprite pixel, a
 /// second small picture (`plan`) says what stands, what lies in shadow and what glows, and one pass over both of
 /// them makes `lit`, which is then laid on the screen as large pixels.
-pub(crate) struct Lighting { picture: RenderTarget, plan: RenderTarget, lit: RenderTarget, size: (u32, u32), plan_mat: Material, halo_mat: Material, light_mat: [Material; 2] }
+pub(crate) struct Lighting { picture: RenderTarget, plan: RenderTarget, mirror: RenderTarget, lit: RenderTarget, size: (u32, u32), plan_mat: Material, slope_mat: Material, shadow_mat: Material, halo_mat: Material, light_mat: [Material; 2] }
 
 /// What the light pass needs to know about this frame.
 pub(crate) struct Scene<'a> {
@@ -284,6 +321,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) mist: f32, pub(crate) drift: f32,
     pub(crate) sky: Sky, pub(crate) grey: f32, pub(crate) clouds: f32, pub(crate) clock: f32,
     pub(crate) lights: &'a [Light], pub(crate) marks: &'a [Mark], pub(crate) cam: (f32, f32), pub(crate) scale: f32, pub(crate) cheap: bool,
+    /// Which season's atlas things are drawn from.
+    pub(crate) coat: usize,
 }
 
 fn target(w: u32, h: u32) -> RenderTarget {
@@ -319,16 +358,19 @@ impl Lighting {
     pub(crate) fn new() -> Self {
         let uniforms = || vec![UniformDesc::new("View", UniformType::Float4), UniformDesc::new("Sun", UniformType::Float4),
             UniformDesc::new("Shade", UniformType::Float4), UniformDesc::new("Way", UniformType::Float4),
-            UniformDesc::new("Air", UniformType::Float4)];
+            UniformDesc::new("Air", UniformType::Float4), UniformDesc::new("Map", UniformType::Float4)];
         let load = |fragment: &str, params: MaterialParams| load_material(ShaderSource::Glsl { vertex: VERTEX, fragment }, params).expect("light shader");
         let light = |head: &str, lamps: usize| {
             let mut u = uniforms();
             u.push(UniformDesc::new("Lamps", UniformType::Float4).array(lamps));
-            load(&format!("#version 100\n{head}#define LAMPS {lamps}\n{LIGHT}"), MaterialParams { uniforms: u, textures: vec!["Plan".into()], ..Default::default() })
+            load(&format!("#version 100\n{head}#define LAMPS {lamps}\nprecision highp float;\n{}{LIGHT}", crate::render::NOISE), MaterialParams { uniforms: u, textures: vec!["Plan".into(), "Lay".into(), "Mirror".into()], ..Default::default() })
         };
         Lighting {
-            picture: target(1, 1), plan: target(1, 1), lit: target(1, 1), size: (1, 1),
+            picture: target(1, 1), plan: target(1, 1), mirror: target(1, 1), lit: target(1, 1), size: (1, 1),
             plan_mat: load(PLAN, MaterialParams::default()),
+            slope_mat: load(SLOPE, MaterialParams::default()),
+            shadow_mat: load(SHADOW, MaterialParams { pipeline_params: PipelineParams { color_blend: Some(BlendState::new(Equation::Add,
+                BlendFactor::Zero, BlendFactor::Value(BlendValue::SourceColor))), ..Default::default() }, ..Default::default() }),
             // each halo brightens what is left up to white, so overlapping ones never burn out
             halo_mat: load(HALO, MaterialParams { pipeline_params: PipelineParams { color_blend: Some(BlendState::new(Equation::Add,
                 BlendFactor::OneMinusValue(BlendValue::DestinationColor), BlendFactor::One)), ..Default::default() }, ..Default::default() }),
@@ -349,15 +391,17 @@ impl Lighting {
         let size = ((screen_width() / scale).ceil() as u32 + 1, (screen_height() / scale).ceil() as u32 + 1);
         if size != self.size {
             self.size = size;
-            (self.picture, self.plan, self.lit) = (target(size.0, size.1), target(size.0, size.1), target(size.0, size.1));
+            let t = || target(size.0, size.1);
+            (self.picture, self.plan, self.mirror, self.lit) = (t(), t(), t(), t());
         }
         set_camera(&self.camera(&self.picture, cam, scale));
         clear_background(BLACK);
     }
 
     /// Lights the picture and lays it on the screen; drawing goes to the screen again afterwards.
-    pub(crate) fn finish(&self, art: &art::Art, s: &Scene) {
-        self.draw_plan(art, s);
+    pub(crate) fn finish(&self, art: &art::Art, ground: &Ground, s: &Scene) {
+        self.draw_plan(art, ground, s);
+        self.draw_mirror(art, ground, s);
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
         set_camera(&Camera2D { target: vec2(w / 2.0, h / 2.0), zoom: vec2(2.0 / w, 2.0 / h), render_target: Some(self.lit.clone()), ..Default::default() });
         let mat = &self.light_mat[s.cheap as usize];
@@ -376,6 +420,11 @@ impl Lighting {
         lamps.resize(if s.cheap { LAMPS_CHEAP } else { LAMPS }, [0.0; 4]);
         mat.set_uniform_array("Lamps", &lamps.iter().map(|l| Vec4::from(*l)).collect::<Vec<_>>());
         mat.set_texture("Plan", self.plan.texture.clone());
+        if let Some((lay, map)) = ground.lay() {
+            mat.set_uniform("Map", map);
+            mat.set_texture("Lay", lay);
+            mat.set_texture("Mirror", self.mirror.texture.clone());
+        }
         gl_use_material(mat);
         draw_texture_ex(&self.picture.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
         gl_use_default_material();
@@ -402,11 +451,32 @@ impl Lighting {
         gl_use_default_material();
     }
 
+    /// Everything that stands near water upside down below its feet, for the light pass to lay on the water.
+    fn draw_mirror(&self, art: &art::Art, ground: &Ground, s: &Scene) {
+        set_camera(&self.camera(&self.mirror, s.cam, s.scale));
+        clear_background(BLANK);
+        let ts = TILE as f32 * s.scale;
+        let wet = |r: Rect| ground.wet_below((r.x + s.cam.0) / ts, (r.right() + s.cam.0) / ts, (r.bottom() + s.cam.1) / ts, r.h / ts);
+        for (k, m) in s.marks.iter().enumerate() {
+            let Mark::Stand(i, x, y, flip) = *m else { continue };
+            let a = Rect { h: art.foot[i], ..art.rects[i] };
+            let r = Rect::new(x, y, a.w * s.scale, a.h * s.scale);
+            if !wet(r) { continue; }
+            draw_texture_ex(&art.atlas[s.coat], x, r.bottom(), WHITE, DrawTextureParams { source: Some(a), dest_size: Some(r.size()), flip_x: flip, flip_y: true, ..Default::default() });
+            // its lit windows (marked after it) are half see-through: that is how the light pass knows them
+            for g in s.marks[k + 1..].iter().take_while(|m| matches!(m, Mark::Glow(..))) {
+                if let Mark::Glow(w, k) = *g { if k > 0.3 && r.contains(w.center()) { draw_rectangle(w.x, 2.0 * r.bottom() - w.bottom(), w.w, w.h, Color::new(1.0, 0.7, 0.35, 0.5)); } }
+            }
+        }
+    }
+
     /// Draws the plan: first every shadow on the ground, then what stands up over them, then what glows.
-    fn draw_plan(&self, art: &art::Art, s: &Scene) {
+    fn draw_plan(&self, art: &art::Art, ground: &Ground, s: &Scene) {
         set_camera(&self.camera(&self.plan, s.cam, s.scale));
         clear_background(Color::new(0.5, 0.5, 1.0, 0.0));
-        gl_use_material(&self.plan_mat);
+        gl_use_material(&self.slope_mat);
+        ground.draw_lay(s.cam, TILE as f32 * s.scale);
+        gl_use_material(&self.shadow_mat);
         let (cast, size) = (s.sky.cast, vec2(art.relief.width(), art.relief.height()));
         // a picture's place on screen, down to its lowest drawn row
         let place = |i: usize, x: f32, y: f32| { let r = art.rects[i]; Rect::new(x, y, r.w * s.scale, art.foot[i] * s.scale) };
@@ -414,7 +484,7 @@ impl Lighting {
         // shadows are all one flat colour, so their order does not matter: gathered into a few large meshes
         let mut shadows = Quads::new(&art.relief);
         // (the sails cast whole quads: they borrow the middle of a drawn pixel)
-        let solid = { let r = art.rects[S_GROUND]; Rect::new((r.x + 8.5) / size.x, (r.y + 8.5) / size.y, 0.0, 0.0) };
+        let solid = { let r = art.rects[S_GRASS]; Rect::new((r.x + 8.5) / size.x, (r.y + 8.5) / size.y, 0.0, 0.0) };
         for m in s.marks {
             match *m {
                 Mark::Stand(i, x, y, flip) => {
@@ -436,6 +506,7 @@ impl Lighting {
             }
         }
         shadows.flush();
+        gl_use_material(&self.plan_mat);
         // (whoever walks under a tree or behind a house is shaded as a whole)
         let casters: Vec<Rect> = if s.cheap { Vec::new() } else {
             s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()

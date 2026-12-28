@@ -17,18 +17,15 @@ impl MapView {
     }
 }
 
-/// Ground-level pieces, drawn over the tiles: Tobias's fenced rows and what is left of the Two-Penny Bridge.
+/// Ground-level pieces, drawn over the baked ground: the plants and fence of Tobias's field and what is left of the Two-Penny Bridge.
 pub(crate) fn draw_windmere_ground(v: &MapView, seed: u32, season: Season, mended: bool, sections: u32) {
     let (ts, s) = (v.ts, v.scale);
     let f = TOBIAS_FIELD;
     if v.visible(f.0 as f32 + 3.0, f.1 as f32, 6.0) {
         let (fx, fy) = v.at(f.0 as f32, f.1 as f32);
         let (fw, fh) = (f.2 as f32 * ts, f.3 as f32 * ts);
-        let soil = if season == Season::Winter { Color::new(0.62, 0.55, 0.5, 1.0) } else { Color::new(0.45, 0.31, 0.19, 1.0) };
-        draw_rectangle(fx, fy, fw, fh, soil);
         for row in 0..f.3 * 2 {
             let ry = fy + (row as f32 + 0.5) * ts * 0.5;
-            draw_rectangle(fx + s, ry, fw - 2.0 * s, s, Color::new(0.32, 0.21, 0.12, 1.0));
             // his rows are always a little ahead of Wren's
             if season != Season::Winter {
                 let green = if season == Season::Autumn { Color::new(0.75, 0.55, 0.2, 1.0) } else { Color::new(0.35, 0.62, 0.25, 1.0) };

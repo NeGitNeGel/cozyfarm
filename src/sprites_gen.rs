@@ -1,4 +1,4 @@
-//! Sprites made by code instead of by hand: ground tiles, trees, rocks and small ground details.
+//! Sprites made by code instead of by hand: trees, rocks and small ground details.
 //! They come out as the same char grids as the hand-drawn ones in `sprites.rs` (same palette, '.' is
 //! transparent), so the atlas, the season palettes and the sprite tests treat them alike.
 //! Deterministic: the same variant number always gives the same picture.
@@ -77,52 +77,6 @@ pub fn sway(rows: &[String], offset: i32) -> Vec<String> {
     }
     out.outline(b'o');
     out.rows()
-}
-
-/// Ground kinds, in the order of `sim::terrain::Ground`.
-pub const GROUND_KINDS: usize = 5;
-/// Variants of each ground tile, picked per map tile by hash.
-pub const GROUND_VARIANTS: usize = 3;
-
-/// A 16x16 ground tile: base colour with blades of grass, specks, leaf litter or pebbles.
-/// Kinds: 0 lush, 1 grass, 2 dry, 3 forest floor, 4 gravel.
-pub fn ground(kind: usize, variant: u32) -> Vec<String> {
-    // Every kind shares the grass base colour, so neighbouring kinds blend instead of making squares;
-    // they differ in what lies on it: more or fewer blades, dry tufts, leaf litter, pebbles.
-    let mut g = Grid::new(TILE, TILE, b'7');
-    let s = variant * 7 + kind as u32 * 101;
-    let blotch = |g: &mut Grid, c: u8, cells: u32, keep: u32| {
-        for y in 0..TILE as i32 {
-            for x in 0..TILE as i32 {
-                if h((x / 4) as u32, (y / 4) as u32, s + 3).is_multiple_of(cells) && !h(x as u32, y as u32, s + 4).is_multiple_of(keep) { g.set(x, y, c); }
-            }
-        }
-    };
-    let blades = |g: &mut Grid, n: u32, tip: u8, root: u8| {
-        for i in 0..n {
-            let (x, y) = ((h(i, 5, s) % 16) as i32, (h(i, 6, s) % 15) as i32);
-            g.set(x, y, tip);
-            g.set(x + (h(i, 7, s) % 3) as i32 - 1, y + 1, root);
-        }
-    };
-    let specks = |g: &mut Grid, n: u32, c: u8, salt: u32| {
-        for i in 0..n { g.set((h(i, 9, s + salt) % 16) as i32, (h(i, 10, s + salt) % 16) as i32, c); }
-    };
-    match kind {
-        0 => { blotch(&mut g, b'8', 3, 3); blades(&mut g, 16, b'9', b'0'); specks(&mut g, 6, b'0', 1); }
-        1 => { blotch(&mut g, b'8', 6, 3); blades(&mut g, 11, b'9', b'8'); specks(&mut g, 4, b'0', 1); }
-        2 => { blotch(&mut g, b'T', 3, 2); blades(&mut g, 8, b'Y', b'T'); specks(&mut g, 5, b'Y', 1); }
-        3 => { blotch(&mut g, b'J', 2, 3); specks(&mut g, 14, b'Q', 1); specks(&mut g, 10, b'R', 2); blades(&mut g, 4, b'8', b'J'); }
-        _ => {
-            blotch(&mut g, b'8', 5, 3);
-            for i in 0..7 {
-                let (x, y) = ((h(i, 1, s) % 15) as i32, (h(i, 2, s) % 15) as i32);
-                g.set(x, y, b'v'); g.set(x + 1, y, b'u'); g.set(x, y + 1, b'u'); g.set(x + 1, y + 1, b'U');
-            }
-            specks(&mut g, 6, b'U', 3);
-        }
-    }
-    g.rows()
 }
 
 /// Small things lying on the grass, drawn over a ground tile now and then (transparent background).
@@ -324,31 +278,6 @@ pub fn rock(variant: u32) -> Vec<String> {
     g.rows()
 }
 
-/// A cobbled path tile: irregular stones in a darker grout, tiling seamlessly with itself.
-pub fn cobbles() -> Vec<String> {
-    let pts: Vec<(f32, f32)> = (0..16).map(|i| ((i % 4) as f32 * 4.0 + 0.8 + unit(i, 1, 99) * 2.4, (i / 4) as f32 * 4.0 + 0.8 + unit(i, 2, 99) * 2.4)).collect();
-    let mut g = Grid::new(TILE, TILE, b'U');
-    for y in 0..16 {
-        for x in 0..16 {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let mut best = (f32::MAX, f32::MAX, 0usize);
-            for (i, (qx, qy)) in pts.iter().enumerate() {
-                for (ox, oy) in [(0.0, 0.0), (16.0, 0.0), (-16.0, 0.0), (0.0, 16.0), (0.0, -16.0)] {
-                    let d = ((px - qx - ox).powi(2) + (py - qy - oy).powi(2)).sqrt();
-                    if d < best.0 { best = (d, best.0, i); } else if d < best.1 { best.1 = d; }
-                }
-            }
-            let (d1, d2, i) = best;
-            if d2 - d1 < 0.9 { continue; } // grout
-            let (qx, qy) = pts[i];
-            let (dx, dy) = (px - qx, py - qy);
-            let lit = -dx * 0.5 - dy * 0.6;
-            g.set(x, y, if lit > 0.9 { b'v' } else if lit > -0.8 { b'u' } else { b'X' });
-        }
-    }
-    g.rows()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,11 +301,10 @@ mod tests {
     #[test]
     fn generated_sprites_are_16_wide_and_use_the_palette() {
         let mut all = Vec::new();
-        for k in 0..GROUND_KINDS { for v in 0..GROUND_VARIANTS { all.push(ground(k, v as u32)); } }
         for k in 0..TREE_KINDS { for v in 0..TREE_VARIANTS { all.push(tree(k, v as u32)); } }
         for v in 0..ROCK_VARIANTS { all.push(rock(v as u32)); }
         for i in 0..DETAILS { all.push(detail(i)); }
-        all.push(flowers(0)); all.push(flowers(1)); all.push(cobbles());
+        all.push(flowers(0)); all.push(flowers(1));
         for s in &all {
             assert!(s.len() >= TILE && s.len() % 4 == 0);
             for row in s {
@@ -384,8 +312,6 @@ mod tests {
                 for c in row.bytes().filter(|c| *c != b'.') { assert!(crate::sprites::PALETTE.iter().any(|(k, _)| *k == c), "'{}'", c as char); }
             }
         }
-        // ground tiles are opaque, trees are not
-        assert!((0..GROUND_KINDS).all(|k| ground(k, 0).iter().all(|r| !r.contains('.'))));
         assert!(tree(0, 0)[0].contains('.'));
     }
 
