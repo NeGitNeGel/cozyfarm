@@ -83,8 +83,9 @@ fn daily_rows_stay_in_range_over_60_days() {
                 assert!((0.0..=100.0).contains(&x), "{} = {x} in row {r}", header[c]);
             }
             let total: f32 = v[first_t..first_t + NACTS].iter().map(|t| t.parse::<f32>().unwrap()).sum();
-            // the first row covers a partial day (the game starts at dawn)
-            if rows > 0 { assert!((DAY as f32 * 0.9..=DAY as f32 * 1.1).contains(&total), "action time {total} in row {r}"); }
+            // the first row covers a partial day (the game starts at dawn); a full one leaves out the moments between
+            // two jobs, 9 to 13 of its 120 seconds on a busy day
+            if rows > 0 { assert!((DAY as f32 * 0.88..=DAY as f32 * 1.1).contains(&total), "action time {total} in row {r}"); }
             rows += 1;
         }
     }

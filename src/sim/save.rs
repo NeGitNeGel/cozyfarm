@@ -204,6 +204,12 @@ impl World {
         // story farms get Windmere's places (Classic farms keep the land they had)
         // layout 4 adds Mira's old well (Part 8): story saves get Windmere's newer places on load too
         if w.story.on && w.layout < 4 { super::terrain::build_windmere(&mut w.map, w.seed); w.layout = 4; }
+        // farms from when the house was three tiles wide: today's footprints, in the yard, the village and Windmere
+        if super::house_tiles().any(|(x, y)| w.tile(x, y) != Tile::Wall) {
+            w.widen_buildings();
+            super::terrain::build_village(&mut w.map, w.seed);
+            if w.story.on { super::terrain::build_windmere(&mut w.map, w.seed); }
+        }
         super::terrain::build_falls(&mut w.map, w.seed);
         w.field_tiles = w.count(|t| matches!(t, Tile::Soil | Tile::Crop { .. }))
             - (0..FIELD2.2 * FIELD2.3).map(field2_site).filter(|&(x, y)| matches!(w.tile(x, y), Tile::Soil | Tile::Crop { .. })).count();

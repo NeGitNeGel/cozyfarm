@@ -12,7 +12,6 @@ description: Check a Cozy Farm change the way Leo sees it - headless tests, long
    (it copies files at start: restart it after every build), then
    `SHOT_DIR=/tmp node tools/shot_phone.js "name|seed=7&quiet=1&day=118&phase=30&speed=4&weather=0"`.
    `day` jumps the sim there, `look=N` points the camera at tour stop N.
-   A change to the look: `node tools/shot_look.js /tmp/look` takes seasons, hours, places and phone sizes in one go; then
-   follow the `game-designer` skill (two separate reviews and its gate).
+   A change to the look: follow the `game-designer` skill (cheapest check first, the full picture set once at the end).
 4. Look for: speakers on screen beside their bubbles, nothing drawn on water or on top of a building, season
    art that matches the date (bare trees in winter), buttons clear of the text.

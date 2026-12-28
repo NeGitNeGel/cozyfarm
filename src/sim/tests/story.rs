@@ -21,8 +21,8 @@ fn feeding_biscuit_each_evening_builds_the_bond() {
     let mut w = World::new(7);
     run_days(&mut w, 6.0);
     assert!(w.story.fed >= 4, "fed {} evenings", w.story.fed);
-    // two from the bowl by the bench, one more from the climb to the Whistler (scene 7)
-    assert!((2..=3).contains(&w.story.bond), "bond {}", w.story.bond);
+    // two from the bowl by the bench, one or two more from scenes on the way (which ones play by day 6 depends on the walk)
+    assert!((2..=4).contains(&w.story.bond), "bond {}", w.story.bond);
 }
 
 #[test]

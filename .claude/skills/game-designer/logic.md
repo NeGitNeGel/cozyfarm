@@ -12,7 +12,9 @@ Fill it from code and script, never from a guess (`facts.md` holds the standing 
 - **World rules**: what the simulation does with it, with no exceptions unless written down.
 
 ## 2. Test every picture
-- Scale: does each person fit through the door they use, the cow through the barn's, the hen through hers?
+- Scale: does everyone fit where they go, in height and in width (the cow through the barn's door, the hen through hers)?
+- Proportion: is the whole thing one a person would build? Width against height, door, windows, wall and roof against
+  each other, and against the same kind of thing next to it. A right part in a wrong whole is an error.
 - Ground: does everything stand on something that can hold it? Is it in front of and behind the right things?
 - Room: could the person reach, use and leave the thing where it stands?
 - Light: does the shadow fall away from the light, at the length for the hour, in the shape of what casts it? Is a lit
@@ -20,6 +22,11 @@ Fill it from code and script, never from a guess (`facts.md` holds the standing 
 - Season: would this grow, bloom, fly, swim or be worn now?
 - Tool: is it the right one, in the hand that works, touching the thing it works on?
 - Agreement: do picture, words, icon, sound and simulation say the same?
+
+**Test every correction** like a new picture: what else hangs on the measure or rule that changed (height: also width,
+roof, windows, ground, neighbours)? Did closing the old error open a new one? Does the same error stand anywhere else (flowers in snow: beds,
+boxes, ivy, pots)? Compare the whole before and after, not the
+repaired part.
 
 ## 3. Test every event
 - Is its cause visible? Is there a simpler thing the person would do?
@@ -40,7 +47,7 @@ Each finding: picture and place; the two things that contradict (two quotes, or 
 script); why it can't be true; weight (*breaks the game* / *breaks belief* / *small*); smallest fix. Without proof it
 is a *suspicion*. Taste and style are not errors. If there is nothing, say "no error found" and what was checked.
 
-A new kind of mistake that Leo or a player finds goes into section 2 or 3 as a general question.
+A mistake this check let through changes this file: `SKILL.md`, *Learn*.
 
 ## Review prompt (logic)
 > Read `logic.md` and `facts.md`. Here are pictures of the game, with the day, hour and weather of each. Is there a

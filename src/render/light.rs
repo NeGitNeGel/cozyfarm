@@ -557,7 +557,7 @@ pub(crate) fn lit_windows(world: &World, sleeping: bool, cottages: &[(usize, usi
         }
     };
     let late = sleeping && (0.0..0.2).contains(&p);
-    if !late { add((world.agent.house_lvl as usize).min(3), (HOUSE.0 - 1) as f32, (HOUSE.1 + 1) as f32, 1.0); }
+    if !late { add((world.agent.house_lvl as usize).min(3), sim::HOUSE_LEFT as f32, (HOUSE.1 + 1) as f32, 1.0); }
     for (b, pic) in [(Building::Barn, sprites_bld::BARN), (Building::Coop, sprites_bld::COOP), (Building::Windmill, sprites_bld::WINDMILL)] {
         if world.has(b) { let (x, y) = b.site(); add(pic, x as f32, (y + 1) as f32, 0.5); }
     }

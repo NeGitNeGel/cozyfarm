@@ -7,6 +7,14 @@
 - Rest matters. Busy pieces (flowers, tufts, stones) come in groups with calm ground between, never as an even sprinkle.
 - Overlap on purpose or not at all. Two things that touch along an edge read as one broken thing.
 
+## Proportion
+- Start from the person (26 px) and the use, then size the whole, then the parts. Never stretch one side alone: when one
+  measure changes, draw the thing again around it.
+- A cottage is wider than high, about 4:3; door about an eighth of the front and a head's room under the eaves; windows
+  at eye level, wider than the door; roof a third to a half of the height. Only towers stand taller than wide.
+- Rank by use: house, barn, greenhouse, coop. Things of one kind share door, window and storey height.
+- More ground for a building means paths, yard things, neighbours and old saves move with it.
+
 ## Colour
 - Value first: turn the crop grey. Figure and ground must differ before hue helps.
 - Ramps shift hue: lights go warm, shades go cool. Never the same hue with black or white added.

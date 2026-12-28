@@ -182,7 +182,7 @@ const FLOUR_PRICE: u32 = 4;
 pub const FLOUR_CAP: u32 = 8;
 /// Grain the village gives when the windmill stands and the farmer has none to sow.
 const WHEAT_GIFT: u32 = 3;
-/// Pumpkins grow slowly: sown early in summer they ripen in about a week, around the start of autumn.
+/// Pumpkins grow slowly: sown early in summer they ripen in one to two weeks, so the first are picked in midsummer.
 const PUMPKIN_SPEED: f32 = 0.013;
 pub const PUMPKIN_FOOD: f32 = 80.0;
 /// Pumpkins growing on the second field at most (the rest stays wheat), and kept in store before selling.
@@ -207,14 +207,19 @@ pub fn path_site(i: u32) -> (usize, usize) {
 }
 
 
-/// Where the i-th decor piece stands: the free row two tiles north of the house (beds start further north).
+/// Where the i-th decor piece stands: beside the house, level with its back wall (beds start further north).
 pub fn decor_site(i: usize) -> (usize, usize) {
-    [(HOUSE.0 - 2, HOUSE.1 - 1), (HOUSE.0 + 2, HOUSE.1 - 1), (HOUSE.0 - 3, HOUSE.1 - 1), (HOUSE.0 + 3, HOUSE.1 - 1)][i]
+    [(HOUSE.0 - 3, HOUSE.1 - 1), (HOUSE.0 + 3, HOUSE.1 - 1), (HOUSE.0 + 5, HOUSE.1 - 1), (HOUSE.0 + 4, HOUSE.1 - 1)][i]
 }
 
-/// The house covers three tiles across and two deep; the house tile itself is the middle of the bottom row (the door).
+/// How many tiles wide the house is, and every cottage; the door is in the middle.
+pub const HOUSE_WIDE: usize = 5;
+/// The house's leftmost column.
+pub const HOUSE_LEFT: usize = HOUSE.0 - HOUSE_WIDE / 2;
+
+/// The house covers `HOUSE_WIDE` tiles across and two deep; the house tile itself is the middle of the bottom row (the door).
 pub fn house_tiles() -> impl Iterator<Item = (usize, usize)> {
-    (0..2).flat_map(|j| (0..3).map(move |i| (HOUSE.0 - 1 + i, HOUSE.1 - j))).filter(|p| *p != HOUSE)
+    (0..2).flat_map(|j| (0..HOUSE_WIDE).map(move |i| (HOUSE_LEFT + i, HOUSE.1 - j))).filter(|p| *p != HOUSE)
 }
 
 /// Most wild rocks, trees and flowers the home area holds (fresh land has about 30, 55-90 and 110). Rocks and
@@ -226,12 +231,12 @@ fn wild_kind(t: Tile) -> Option<usize> {
     match t { Tile::Rock => Some(0), Tile::Tree => Some(1), Tile::Flower => Some(2), _ => None }
 }
 
-/// Tiles kept free for the farmyard (the house, every building's footprint, the decor spots): no field, no new trees.
+/// Tiles kept free for the farmyard (the house, every building's footprint, the decor spots, the tile before the bench): no field, no new trees.
 pub fn reserved(x: usize, y: usize) -> bool {
     if in_field2(x, y) { return true; }
     if x + 9 < HOUSE.0 || x > HOUSE.0 + 13 || y + 4 < HOUSE.1 || y > HOUSE.1 + 4 { return false; }
     (x, y) == HOUSE || house_tiles().any(|p| p == (x, y)) || ALL_BUILDINGS.iter().any(|b| b.tiles().any(|p| p == (x, y)))
-        || (0..DECOR.len()).any(|i| decor_site(i) == (x, y))
+        || (0..DECOR.len()).any(|i| decor_site(i) == (x, y)) || (x, y) == (decor_site(0).0, decor_site(0).1 + 1)
 }
 
 /// The i-th planned bed site: three rows of twelve north-west of the house.
@@ -255,15 +260,15 @@ impl Building {
     /// the chest, lantern and market by the house and its path; the scarecrow, hive and windmill by field and orchard.
     pub fn site(self) -> (usize, usize) {
         let (dx, dy): (i32, i32) = match self {
-            Building::Chest => (2, 0), Building::Greenhouse => (-8, 1), Building::Coop => (-5, -2), Building::Fence => (-3, -2),
+            Building::Chest => (3, 0), Building::Greenhouse => (-8, 1), Building::Coop => (-5, -2), Building::Fence => (-3, -2),
             Building::Lantern => (-1, 1), Building::Well => (-4, 0), Building::Windmill => (11, 1), Building::Market => (1, 3),
-            Building::Beehive => (10, -3), Building::Scarecrow => (3, 1), Building::Barn => (-8, -2),
+            Building::Beehive => (10, -3), Building::Scarecrow => (3, 1), Building::Barn => (-9, -2),
         };
         ((HOUSE.0 as i32 + dx) as usize, (HOUSE.1 as i32 + dy) as usize)
     }
     /// Width and height in tiles.
     pub fn footprint(self) -> (usize, usize) {
-        match self { Building::Barn | Building::Greenhouse => (3, 2), Building::Coop | Building::Windmill => (2, 2), Building::Market => (2, 1), _ => (1, 1) }
+        match self { Building::Barn => (4, 2), Building::Greenhouse | Building::Windmill => (3, 2), Building::Coop => (2, 2), Building::Market => (2, 1), _ => (1, 1) }
     }
     /// Every tile the building covers (its site first).
     pub fn tiles(self) -> impl Iterator<Item = (usize, usize)> {
@@ -701,6 +706,25 @@ impl World {
         for p in house_tiles() { self.set(p, Tile::Wall); }
         for b in standing { self.place(b); }
         self.layout = self.layout.max(1);
+    }
+
+    /// Fit a farm from when the buildings were narrower to today's footprints: what stood where the wider house now is
+    /// (the chest) and the barn move to their sites, and every wall is drawn again.
+    pub(crate) fn widen_buildings(&mut self) {
+        for (b, dx, dy) in [(Building::Chest, 2, 0), (Building::Barn, -8, -2)] {
+            let old = ((HOUSE.0 as i32 + dx) as usize, (HOUSE.1 as i32 + dy) as usize);
+            if self.tile(old.0, old.1) == b.tile() { self.set(old, Tile::Grass); self.set(b.site(), b.tile()); }
+        }
+        // nothing wild or sown stays under the garden decor or in front of the bench
+        let (bx, by) = decor_site(0);
+        for p in (0..DECOR.len()).map(decor_site).chain([(bx, by + 1)]) {
+            if matches!(self.tile(p.0, p.1), Tile::Tree | Tile::Rock | Tile::Sapling | Tile::Soil | Tile::Crop { .. }) { self.set(p, Tile::Grass); }
+        }
+        for p in house_tiles() { self.set(p, Tile::Wall); }
+        for b in ALL_BUILDINGS { if self.has(b) { self.place(b); } }
+        // whoever was saved on ground the walls now cover steps out to the front of the house
+        let (x, y) = (self.agent.x as usize, self.agent.y as usize);
+        if self.tile(x, y) == Tile::Wall { self.agent.x = HOUSE.0 as f32 + 0.5; self.agent.y = HOUSE.1 as f32 + 1.5; }
     }
 
     pub fn has(&self, b: Building) -> bool { self.tile(b.site().0, b.site().1) == b.tile() }

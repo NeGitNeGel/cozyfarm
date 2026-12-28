@@ -32,16 +32,16 @@ pub const FALLS_HALF: f32 = 8.0;
 pub const VILLAGE_DX: (usize, usize) = (50, 72);
 
 /// What stands in the village (looks only; the tiles under them are walls): (x, y of the bottom-left tile, kind).
-/// Kinds: 0 slate-roofed cottage (3x2), 1 wooden cottage (3x2), 2 well, 3 signpost by the road, 4 the rumor board.
+/// Kinds: 0 slate-roofed cottage, 1 wooden cottage (both `HOUSE_WIDE` x 2), 2 well, 3 signpost by the road, 4 the rumor board.
 /// Millbrook's shops are cottages too (see `shop`): villagers still live and work in them.
 pub fn village_spots(seed: u32) -> Vec<(usize, usize, u8)> {
     // the road's rows at column x (it steps between its own row and the last column's)
     let band = |x0: usize, x1: usize| (x0 - 1..=x1).map(|x| road_y(x, seed)).fold((usize::MAX, 0), |(a, b), y| (a.min(y), b.max(y)));
     let sx = HOUSE.0 + VILLAGE_DX.0;
     let mut v = vec![(sx, band(sx, sx).0 - 1, 3)];
-    for (i, dx) in [53usize, 57, 61, 65, 68].into_iter().enumerate() {
+    for (i, dx) in [52usize, 55, 61, 65, 68].into_iter().enumerate() {
         let x = HOUSE.0 + dx;
-        let (top, bottom) = band(x, x + 2);
+        let (top, bottom) = band(x, x + HOUSE_WIDE - 1);
         let y = if i % 2 == 0 { top - 2 } else { bottom + 3 };
         v.push((x, y, (tile_hash(x, y, seed) % 2) as u8));
     }
@@ -60,11 +60,11 @@ pub const SHOPS: [(usize, &str); 3] = [(1, "Post office"), (2, "The Kettle"), (3
 pub fn shop(i: usize) -> Option<&'static str> { SHOPS.iter().find(|s| s.0 == i).map(|s| s.1) }
 
 // Windmere's places outside Millbrook, fixed around the house so every seed has them where the story says.
-/// Tobias's cottage next door, to the west (bottom-left tile; 3x2 like a village cottage).
+/// Tobias's cottage next door, to the west (bottom-left tile; as big as a village cottage).
 pub const TOBIAS: (usize, usize) = (HOUSE.0 - 31, HOUSE.1 + 1);
 /// Tobias's field beside his cottage (x, y, w, h): fenced rows, not Wren's to work.
 pub const TOBIAS_FIELD: (usize, usize, usize, usize) = (HOUSE.0 - 38, HOUSE.1 - 1, 6, 3);
-/// The Whistler, the valley's old mill, locked up on the hill north of Millbrook (site = bottom-left; 2x2).
+/// The Whistler, the valley's old mill, locked up on the hill north of Millbrook (site = bottom-left; 3x2 like the windmill).
 pub const WHISTLER: (usize, usize) = (HOUSE.0 + 46, HOUSE.1 - 19);
 /// Stillwater, the quiet lake south of the farm (x, y, w, h of its box), with a little dock on the north shore.
 pub const STILLWATER: (usize, usize, usize, usize) = (HOUSE.0 + 4, HOUSE.1 + 19, 14, 8);
@@ -87,7 +87,7 @@ fn in_stillwater(x: usize, y: usize) -> bool {
 /// Ground kept clear around a story place (no trees, rocks or wild lakes on it).
 fn windmere_clear(x: usize, y: usize) -> bool {
     let near = |(px, py): (usize, usize), r: usize| x.abs_diff(px) <= r && y.abs_diff(py) <= r;
-    (x + 1 >= TOBIAS_FIELD.0 && x <= TOBIAS.0 + 4 && y + 3 >= HOUSE.1 && y <= TOBIAS.1 + 3)
+    (x + 1 >= TOBIAS_FIELD.0 && x <= TOBIAS.0 + HOUSE_WIDE + 1 && y + 3 >= HOUSE.1 && y <= TOBIAS.1 + 3)
         || near((WHISTLER.0 + 1, WHISTLER.1), 3)
         || near(OLD_WELL, 2)
         || (x + 2 >= STILLWATER.0 && x <= STILLWATER.0 + STILLWATER.2 + 1 && y + 2 >= STILLWATER.1 && y <= STILLWATER.1 + STILLWATER.3 + 1)
@@ -97,10 +97,10 @@ fn windmere_clear(x: usize, y: usize) -> bool {
 fn windmere_tile(x: usize, y: usize, seed: u32) -> Option<Tile> {
     let f = TOBIAS_FIELD;
     if x >= f.0 && x < f.0 + f.2 && y >= f.1 && y < f.1 + f.3 { return Some(Tile::Wall); }
-    if x >= TOBIAS.0 && x < TOBIAS.0 + 3 && (y == TOBIAS.1 || y + 1 == TOBIAS.1) { return Some(Tile::Wall); }
+    if x >= TOBIAS.0 && x < TOBIAS.0 + HOUSE_WIDE && (y == TOBIAS.1 || y + 1 == TOBIAS.1) { return Some(Tile::Wall); }
     // the lane from Wren's gate to Tobias's door
-    if y == TOBIAS.1 + 1 && x > TOBIAS.0 && x < HOME.0 { return Some(Tile::Path); }
-    if x >= WHISTLER.0 && x < WHISTLER.0 + 2 && (y == WHISTLER.1 || y + 1 == WHISTLER.1) { return Some(Tile::Wall); }
+    if y == TOBIAS.1 + 1 && x >= TOBIAS.0 + HOUSE_WIDE / 2 && x < HOME.0 { return Some(Tile::Path); }
+    if x >= WHISTLER.0 && x < WHISTLER.0 + 3 && (y == WHISTLER.1 || y + 1 == WHISTLER.1) { return Some(Tile::Wall); }
     if (x, y) == OLD_WELL { return Some(Tile::Wall); }
     // the dock: planks from the shore out over the water
     if x == STILL_DOCK.0 && y + 1 >= STILL_DOCK.1 && y <= STILL_DOCK.1 + 1 { return Some(Tile::Path); }
@@ -126,7 +126,7 @@ pub fn in_village(x: usize, y: usize, seed: u32) -> bool {
 
 fn village_wall(x: usize, y: usize, seed: u32) -> bool {
     village_spots(seed).into_iter().any(|(vx, vy, k)| {
-        let w = if k < 2 { 3 } else { 1 };
+        let w = if k < 2 { HOUSE_WIDE } else { 1 };
         let h = if k < 2 { 2 } else { 1 };
         x >= vx && x < vx + w && y + h > vy && y <= vy
     })

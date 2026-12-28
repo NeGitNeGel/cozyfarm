@@ -11,16 +11,34 @@ when both have been checked by someone who did not draw it.
 1. **Brief.** One sentence each: what the viewer should notice first, the mood, where and when it is seen.
 2. **Facts.** Read `facts.md`. Add the rows your change needs, each with the line of code or script that proves it.
    A fact that a test can hold becomes a test.
-3. **Design.** Read the parts of `design.md` you touch. Decide focal point, values and silhouette before pixels.
+3. **Design.** Read the parts of `design.md` you touch. Decide focal point, values, silhouette and the size of the
+   whole before pixels. List what shares a measure with the thing you change (`grep` its size): all of it changes or is
+   checked with it.
 4. **Build.** Render notes: `.claude/rules/render.md`. Change the picture, not the rules of the game.
-5. **Look.** `node tools/shot_look.js /tmp/look` takes the real game in every season and hour, on desktop and phone.
-   Take the same pictures before you start. Crop and enlarge 4x with no smoothing; full frames hide mistakes.
-6. **Two reviews, two agents**, neither told what you changed, what you meant or what was found before:
-   - logic: the prompt in `logic.md`
-   - design: the prompt in `design.md`
+5. **Look, cheapest first.** Each stage starts only when the one before is clean; a fault found late goes back to stage 1.
+   1. *Numbers*: the size tests (`cargo test --release -q sprites`).
+   2. *Alone*: the object beside a person and its own kind on one small sheet
+      (`cargo test --release -q dump_lineup -- --ignored` writes `/tmp/lineup.ppm`; add new kinds of things to it).
+   3. *In place*: only the pictures it touches, `node tools/shot_look.js /tmp/look 'farm_summer_noon|tobias'`, cropped and
+      enlarged with no smoothing.
+   4. *Everything*: the full set once, at the end of the step, for the reviews. After that only what changed, and what
+      shares a measure with it.
+6. **Reviews by someone else**, never told what you changed, what you meant or what was found before. One agent asks the
+   logic question (`logic.md`); a new look or a new place also gets a design agent (`design.md`). Give them contact
+   sheets and crops, not every frame at full size.
 7. **Prove, fix, recheck.** Check every finding against the code or a crop before touching anything. Fix the cause
-   once, not each place it shows. Then a *new* agent asks the same logic question again, over the whole set.
-8. **Ship** with before/after pairs: same seed, day, hour, crop.
+   once, not each place it shows. A new agent rechecks what changed and what depends on it.
+8. **Ship** with before/after pairs: same seed, day, hour, crop; for objects the line-up.
+9. **Learn** (below), in the same pull request.
+
+## Learn
+When Leo, a player or a later check finds a mistake these files let through:
+1. Find why: a missing question, a wrong measure, or only one part looked at?
+2. Write **one general rule** that catches the whole kind, not the case. It goes into `logic.md`; if the drawing caused
+   it, also into `design.md` as something to do while drawing.
+3. Turn what can be measured into a test, and the measure into a row of `facts.md`.
+4. Try the rule and the test on the faulty version. If they do not catch it, write them again.
+5. Merge rules that overlap and drop ones that never help. The files stay short: a longer list is read less well.
 
 ## Gate
 - A proven logic finding marked *breaks the game* or *breaks belief* blocks the merge until closed.

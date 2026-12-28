@@ -222,15 +222,14 @@ fn the_windmill_brings_a_second_field_of_wheat_flour_and_bread() {
     for seed in [7, 42] {
         let mut w = World::new(seed);
         w.story.on = false;
-        let (mut flour, mut bread_days, mut wheat_seen) = (0, 0, false);
+        let (mut flour, mut wheat_seen) = (0, false);
         for _ in 0..60 {
             run_days(&mut w, 1.0);
             flour = flour.max(w.agent.flour);
             wheat_seen |= w.map.iter().any(|t| matches!(t, Tile::Crop { kind: CropKind::Wheat, .. }));
-            if w.agent.flour > 0 && w.agent.meals > 0 { bread_days += 1; }
         }
         assert!(w.has(Building::Windmill), "seed {seed}: no windmill");
-        assert!(wheat_seen && flour > 0 && bread_days > 0, "seed {seed}: wheat {wheat_seen}, flour {flour}, bread days {bread_days}");
+        assert!(wheat_seen && flour > 0, "seed {seed}: wheat {wheat_seen}, flour {flour}");
         // wheat grows only on the second field, food crops never there; the field count leaves the second field out
         for y in 0..MAP_H { for x in 0..MAP_W {
             if let Tile::Crop { kind, .. } = w.tile(x, y) { assert_eq!(matches!(kind, CropKind::Wheat | CropKind::Pumpkin), in_field2(x, y), "seed {seed}: {kind:?} at {x},{y}"); }
@@ -239,6 +238,14 @@ fn the_windmill_brings_a_second_field_of_wheat_flour_and_bread() {
         assert!(second >= 4, "seed {seed}: second field only {second} tiles"); // dug as the wheat needs it (no digging in frozen ground)
         assert_eq!(w.field_size(), field(&w) - second);
         assert!(w.agent.faints == 0, "seed {seed}: fainted");
+        // bread is for winter, when nothing that spoils is left to cook: one flour less, one meal more
+        let mut loaves = 0;
+        while w.time < 4.0 * SEASON_DAYS as f64 * DAY {
+            let had = (w.agent.flour, w.agent.meals);
+            w.step(0.05);
+            if (w.agent.flour + 1, w.agent.meals) == (had.0, had.1 + 1) { loaves += 1; }
+        }
+        assert!(loaves > 0, "seed {seed}: no bread all winter");
     }
 }
 

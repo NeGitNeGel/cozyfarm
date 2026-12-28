@@ -681,10 +681,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let cow = if world.has(Building::Barn) && cow_in < 1.0 {
             let (bx, by) = Building::Barn.site();
             let t = vt as f32 * 0.15;
-            let graze = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.1); // along the barn's front, a strip of grass between her feet and the greenhouse's roof
+            let graze = (bx as f32 + t.sin() * 1.4 + 1.5, by as f32 + 0.1); // along the barn's front, a strip of grass between her feet and the greenhouse's roof
             let k = (cow_in / 0.8).min(1.0);
             let k = k * k * (3.0 - 2.0 * k);
-            let (door_x, door_y) = (bx as f32 + 1.0, by as f32 + 0.25);
+            let (door_x, door_y) = (bx as f32 + 1.5, by as f32 + 0.25);
             let p = (graze.0 + (door_x - graze.0) * k, graze.1 + (door_y - graze.1) * k);
             let walking_in = cow_in > 0.0 && (door_x - graze.0).abs() > 0.05;
             let flip = if walking_in { (door_x - graze.0 < 0.0) == cow_home } else { t.cos() < 0.0 };
@@ -714,6 +714,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         if world.trader_today() && world.has(Building::Market) && !world.is_night() { objs.push((HOUSE.1 as f32 + 3.95, Obj::Cart)); }
         objs.sort_by(|p, q| p.0.total_cmp(&q.0));
 
+        // the house picture starts this far left of the door tile
+        let house_side = (HOUSE.0 - HOUSE_LEFT) as f32 * ts;
         // an open cottage door (the house pictures share one door): the lamp-lit room shows through
         let open_door = |left: f32, top: f32| {
             let glow = darkness(world.phase()) / 0.6;
@@ -749,7 +751,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let th = sim::terrain::tile_hash(x, y, seed);
                     // a soft shadow where it meets the ground; buildings get one as wide as their footprint
                     let wide = sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).map(|b| b.footprint().0 as f32);
-                    let (wx, ww) = if t == Tile::House { (px - ts, 3.0) } else { (px, wide.unwrap_or(1.0)) };
+                    let (wx, ww) = if t == Tile::House { (px - house_side, HOUSE_WIDE as f32) } else { (px, wide.unwrap_or(1.0)) };
                     let (rx, ry) = match t { Tile::Tree | Tile::Apple { .. } => (0.7, 0.2), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5 * ww, 0.16) };
                     contact(wx + ts * 0.5 * ww, py + ts * 0.88, rx * ts, ry * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     // a tree stands in the middle of its tile, its crown wider than that; it thins out while the farmer is behind it
@@ -767,9 +769,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let bld = |i: usize, left: f32| { let r = rects[S_BLD + i]; let top = py + ts - r.h * scale; draw(S_BLD + i, left, top, false); panes(left, top, r); top };
                     match t {
                         Tile::House => {
-                            let top = bld(world.agent.house_lvl.min(3) as usize, px - ts);
-                            if farmer_door { open_door(px - ts, top); }
-                            let (px, py) = (px - ts, top);
+                            let px = px - house_side;
+                            let top = bld(world.agent.house_lvl.min(3) as usize, px);
+                            if farmer_door { open_door(px, top); }
+                            let py = top;
                             if world.agent.flag {
                                 // flagpole on the roof, the cloth ripples in the wind
                                 let t = flag_ph;
@@ -782,9 +785,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                                 // weathervane on the ridge: the cock turns slowly to show where the wind blows
                                 let sway = vane;
                                 let c = Color::new(0.2, 0.2, 0.25, 1.0);
-                                draw_rectangle(px + 26.0 * scale, py - 1.0 * scale, scale, 5.0 * scale, c);
-                                draw_rectangle(px + (24.0 + sway) * scale, py - 2.0 * scale, 5.0 * scale, scale, c);
-                                draw_rectangle(px + (28.0 + sway) * scale, py - 3.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
+                                draw_rectangle(px + 38.0 * scale, py - 1.0 * scale, scale, 5.0 * scale, c);
+                                draw_rectangle(px + (36.0 + sway) * scale, py - 2.0 * scale, 5.0 * scale, scale, c);
+                                draw_rectangle(px + (40.0 + sway) * scale, py - 3.0 * scale, scale, 2.0 * scale, Color::new(0.8, 0.3, 0.2, 1.0));
                             }
                         }
                         Tile::Tree => {
@@ -986,12 +989,12 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let (vx, vy, kind) = village[i];
                     let (px, py) = (vx as f32 * ts - cam_x, (vy + 1) as f32 * ts - cam_y);
                     if kind == 4 { if windmere { draw_rumor_board(px, py, scale, 2 + world.story.open_jobs() as usize); } continue; }
-                    let (idx, wide) = match kind { 0 | 1 => (S_LIFE + sprites_life::VHOUSE + kind as usize, 3.0), 2 => (S_BLD + sprites_bld::WELL, 1.0), _ => (S_LIFE + sprites_life::SIGN, 1.0) };
+                    let (idx, wide) = match kind { 0 | 1 => (S_LIFE + sprites_life::VHOUSE + kind as usize, HOUSE_WIDE as f32), 2 => (S_BLD + sprites_bld::WELL, 1.0), _ => (S_LIFE + sprites_life::SIGN, 1.0) };
                     contact(px + wide * ts * 0.5, py - ts * 0.12, wide * ts * 0.5, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                     let r = rects[idx];
                     draw(idx, px + (wide * ts - r.w * scale) / 2.0, py - r.h * scale, false);
                     if kind < 2 { panes(px, py - r.h * scale, r); }
-                    if kind < 2 && doors_open.iter().any(|d| (d.0 - (vx as f32 + 1.5)).abs() < 0.1 && (d.1 - (vy as f32 + 1.2)).abs() < 0.1) {
+                    if kind < 2 && doors_open.iter().any(|d| (d.0 - (vx as f32 + HOUSE_WIDE as f32 / 2.0)).abs() < 0.1 && (d.1 - (vy as f32 + 1.2)).abs() < 0.1) {
                         open_door(px, py - r.h * scale);
                     }
                     if kind == 3 {
@@ -1017,7 +1020,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             let (x, y) = sim::terrain::TOBIAS;
                             let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
                             let idx = S_LIFE + sprites_life::VHOUSE + 1;
-                            contact(px + 1.5 * ts, py - ts * 0.12, 1.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            contact(px + 2.5 * ts, py - ts * 0.12, 2.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                             draw(idx, px, py - rects[idx].h * scale, false);
                             panes(px, py - rects[idx].h * scale, rects[idx]);
                         }
@@ -1061,7 +1064,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                                 for r in [9.0f32, 15.0, 21.0] { if r <= len { let (p, q) = ((hx + (c * r) * scale, hy + (s * r) * scale), (hx + (c * r - s * 4.0) * scale, hy + (s * r + c * 4.0) * scale)); draw_line(p.0, p.1, q.0, q.1, scale * 0.5, wood); } }
                             }
                             draw_circle(hx, hy, scale * 1.5, Color::new(0.22, 0.16, 0.12, 1.0));
-                            let (dx, dy) = (px + ts - 3.0 * scale, py - 17.0 * scale);
+                            let (dx, dy) = (px + 21.0 * scale, py - 17.0 * scale);
                             // boarded up until Hollis unlocks it (story)
                             if !world.story.flag(story::FLAG_MILL_OPEN) {
                                 draw_line(dx, dy, dx + 6.0 * scale, dy + 6.0 * scale, scale * 1.2, wood);
@@ -1230,7 +1233,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         {
             let cold = world.season() == Season::Winter || world.is_night();
             let puffs = if sleeping_inside || cold { 6 } else { 3 };
-            let (hx, hy) = ((HOUSE.0 - 1) as f32 * ts + 35.5 * scale - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
+            let (hx, hy) = (HOUSE_LEFT as f32 * ts + 48.0 * scale - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
             for i in 0..puffs {
                 let t = ((vt as f32 * 0.35) + i as f32 / puffs as f32).fract(); // 0 = chimney, 1 = gone
                 let x = hx + (t * 9.0 + i as f32).sin() * 2.0 * scale + t * (2.0 + wind * 16.0) * wx * scale;
@@ -1279,7 +1282,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // autumn pumpkins ripen beside the house, with a little stem
         if world.season() == Season::Autumn {
             for i in 0..3 {
-                let (px, py) = (HOUSE.0 as f32 - 2.7 + i as f32 * 0.55, HOUSE.1 as f32 + 1.15 + (i % 2) as f32 * 0.12);
+                let (px, py) = (HOUSE.0 as f32 - 2.8 + i as f32 * 0.55, HOUSE.1 as f32 + 1.15 + (i % 2) as f32 * 0.12);
                 let (sx, sy) = (px * ts - cam_x, py * ts - cam_y);
                 draw_ellipse(sx, sy, 3.2 * scale, 2.6 * scale, 0.0, Color::new(0.95, 0.5, 0.1, 1.0));
                 draw_ellipse(sx, sy, 1.4 * scale, 2.6 * scale, 0.0, Color::new(0.8, 0.38, 0.05, 1.0));
@@ -1298,7 +1301,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // summer sunflowers stand tall beside the house and turn their faces with the sun
         if world.season() == Season::Summer {
             for i in 0..3 {
-                let (px, py) = (HOUSE.0 as f32 - 2.5 + i as f32 * 0.5, HOUSE.1 as f32 + 1.1 + (i % 2) as f32 * 0.1);
+                let (px, py) = (HOUSE.0 as f32 - 2.75 + i as f32 * 0.5, HOUSE.1 as f32 + 1.1 + (i % 2) as f32 * 0.1);
                 let (sx, sy) = (px * ts - cam_x, py * ts - cam_y);
                 draw_rectangle(sx - 0.5 * scale, sy - 7. * scale, scale, 7. * scale, Color::new(0.25, 0.5, 0.15, 1.0));
                 let lean = (world.phase() as f32 - 0.5) * 2.0 * scale;
@@ -1310,7 +1313,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // spring tulips open beside the house door
         if world.season() == Season::Spring {
             for i in 0..4 {
-                let (px, py) = (HOUSE.0 as f32 - 2.4 + i as f32 * 0.4, HOUSE.1 as f32 + 1.2 + (i % 2) as f32 * 0.12);
+                let (px, py) = (HOUSE.0 as f32 - 1.9 + i as f32 * 0.4, HOUSE.1 as f32 + 1.2 + (i % 2) as f32 * 0.12);
                 let (sx, sy) = (px * ts - cam_x, py * ts - cam_y);
                 let sway = (vt as f32 * 1.5 + i as f32).sin() * 0.4 * scale;
                 draw_rectangle(sx - 0.5 * scale, sy - 3. * scale, scale, 3. * scale, Color::new(0.25, 0.55, 0.2, 1.0));
@@ -1357,9 +1360,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         }
         // icicles hang from the house eaves in winter, longer on snowy days (the roofs' snow is in the winter art)
         if world.season() == Season::Winter {
-            let (hx, hy) = ((HOUSE.0 - 1) as f32 * ts - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
+            let (hx, hy) = (HOUSE_LEFT as f32 * ts - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
             let len = if world.weather == Weather::Snow { 3.0 } else { 2.0 };
-            for k in 0..10 {
+            for k in 0..17 {
                 let ix = hx + (3.0 + k as f32 * 4.5).round() * scale;
                 draw_rectangle(ix, hy + 26.0 * scale, scale, (len - (k % 2) as f32) * scale, Color::new(0.75, 0.9, 1.0, 0.85));
             }
@@ -1822,7 +1825,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         }
         // an owl sits on the house roof on clear nights and blinks now and then
         if dark > 0.6 && world.weather == Weather::Sunny {
-            let (ox, oy) = ((HOUSE.0 as f32 + 0.15) * ts - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
+            let (ox, oy) = ((HOUSE.0 as f32 - 0.6) * ts - cam_x, (HOUSE.1 + 1) as f32 * ts - sprites_bld::HOUSE_H as f32 * scale - cam_y);
             let body = Color::new(0.45, 0.33, 0.22, 1.0);
             draw_rectangle(ox, oy, scale * 3.0, scale * 4.0, body);
             draw_rectangle(ox + scale * 0.4, oy + scale * 0.7, scale * 2.2, scale * 1.0, Color::new(0.8, 0.7, 0.5, 1.0));
@@ -2073,7 +2076,7 @@ mod tests {
             let homes: Vec<_> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
             for i in 0..sprites_folk::VILLAGER_LOOKS {
                 let mut v = Villager::new(seed, i);
-                let door = (homes[i % homes.len()].0 as f32 + 1.5, homes[i % homes.len()].1 as f32 + 1.2);
+                let door = (homes[i % homes.len()].0 as f32 + HOUSE_WIDE as f32 / 2.0, homes[i % homes.len()].1 as f32 + 1.2);
                 assert!((v.route[0].0 - door.0).abs() < 0.01 && (v.route[0].1 - door.1).abs() < 0.01);
                 // try dusk falling at every point of the villager's day
                 let cycle = v.cycle();

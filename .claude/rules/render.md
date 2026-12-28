@@ -29,7 +29,7 @@ paths:
 - `COZY_FROM=42 COZY_TO=58 cargo test --release -q dump_sheet -- --ignored` writes those sprites in all four seasons to /tmp/sheet.ppm.
 - `sprites_bld.rs`: buildings at full size (house per level, barn, greenhouse, coop, windmill, market, well, lantern).
   Doors are as tall as people (`door()`, tested); `ridge()` gives a building's shadow its gable.
-  A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
+  A building stands on `Building::footprint()` tiles with its site bottom-left (house and cottages: `HOUSE_WIDE` x 2, the door in the middle);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
 - `sprites_folk.rs`: everyone, tall and slim, 16x28 px (`FOOT` rows above the spot they stand on). A `Look` is a head from the
   front and side, a front, and colours; back, side body, legs, walk and blink are shared. Ask `folk_pic(look, view, frame)` or
