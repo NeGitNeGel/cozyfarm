@@ -91,7 +91,7 @@ fn umbrella() -> Vec<String> {
 
 // ---- the village at the end of the road ----
 
-/// A village cottage, 48x60: house level 0 with a slate (`[`/`]`) or wooden roof and other wall colours.
+/// A village cottage, as big as the house: house level 0 with a slate (`[`/`]`) or wooden roof and other wall colours.
 pub fn village_house(v: usize) -> Vec<String> {
     let base = crate::sprites_bld::house(if v == 0 { 0 } else { 1 });
     match v {

@@ -356,9 +356,9 @@ impl World {
             Place::RumorBoard => { let (x, y, _) = *terrain::village_spots(self.seed).last().unwrap_or(&(0, 0, 0)); (x, y + 1) }
             Place::Bench => { let (x, y) = decor_site(0); (x, y + 1) }
             Place::House => (HOUSE.0, HOUSE.1 + 1),
-            Place::TobiasDoor => (terrain::TOBIAS.0 + 1, terrain::TOBIAS.1 + 1),
+            Place::TobiasDoor => (terrain::TOBIAS.0 + HOUSE_WIDE / 2, terrain::TOBIAS.1 + 1),
             Place::NorthShore => terrain::NORTH_SHORE,
-            Place::Whistler => (terrain::WHISTLER.0, terrain::WHISTLER.1 + 1),
+            Place::Whistler => (terrain::WHISTLER.0 + 1, terrain::WHISTLER.1 + 1),
             Place::StillwaterDock => (terrain::STILL_DOCK.0, terrain::STILL_DOCK.1 - 1),
             Place::TwoPenny => ((terrain::river_x(terrain::TWO_PENNY_Y, self.seed) - 2.5) as usize, terrain::TWO_PENNY_Y),
             Place::GreenhouseRuin => { let (x, y) = Building::Greenhouse.site(); (x + 1, y) }
@@ -369,7 +369,7 @@ impl World {
     /// The tile in front of a Millbrook cottage's door (`village_spots` index).
     fn shop_door(&self, i: usize) -> (usize, usize) {
         let (x, y, _) = terrain::village_spots(self.seed)[i];
-        (x + 1, y + 1)
+        (x + HOUSE_WIDE / 2, y + 1)
     }
 
     /// The scene waiting or playing, if any.

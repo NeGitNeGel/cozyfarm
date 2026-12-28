@@ -9,7 +9,8 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | Grown-up | picture 16x28, bare head to foot about 26; Pip is a child | `sprites_folk.rs`, `render/villagers.rs` `FOOT` |
 | Doors | a grown-up fits through every door people use (24 px or more), the cow through the barn's | `sprites_bld::door`, test `everyone_fits_through_their_door` |
 | Cow about 19 high, hen 10, dog 10, deer 28 long | | `sprites_animal.rs` |
-| Building ground | house, barn, greenhouse 3x2 tiles; coop, windmill 2x2; stall 2x1; rest 1x1 | `sim::Building::footprint` |
+| Building ground | house and every cottage 5x2 tiles, door in the middle; barn 4x2; greenhouse, windmill, Whistler 3x2; coop 2x2; stall 2x1; rest 1x1 | `sim::HOUSE_WIDE`, `sim::Building::footprint` |
+| Building pictures | house and cottage 80x60, door 10x24, windows 12x10; barn 64x48; greenhouse 48x40; mill 48x56; coop 32x32; well 16x32 | `sprites_bld.rs`, test `a_building_keeps_its_proportions` |
 
 ## Time
 | Fact | Source |
@@ -42,7 +43,7 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | --- | --- |
 | Winter: bare trees, snow on roofs, water frozen in a long frost, nothing sown outside, nothing in bloom outside | `sim/climate.rs`, `render/ground.rs` |
 | Tobias covers his rows for winter; the greenhouse is green all year | `render/windmere.rs`, `sim/climate.rs` |
-| Apples ripen in autumn and are gone by winter; pumpkins ripen from early autumn | `sim/mod.rs` |
+| Apples ripen in autumn and are gone by winter; pumpkins are sown early in summer, the first picked in midsummer | `sim/mod.rs` |
 
 ## Places
 | Fact | Source |

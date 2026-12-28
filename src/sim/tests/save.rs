@@ -239,3 +239,38 @@ fn pumpkins_survive_a_save() {
     assert_eq!((l.agent.pumpkins, l.agent.pumpkin_seeds), (3, 2));
     assert_eq!(l.tile(p.0, p.1), Tile::Crop { growth: 0.5, kind: CropKind::Pumpkin });
 }
+
+/// A farm saved when the house was three tiles wide gets today's footprints: the chest and barn step aside with what
+/// they hold, the walls of yard, village and Windmere are drawn again, nothing else is lost, and loading twice changes nothing.
+#[test]
+fn saves_from_before_the_wide_house_get_todays_footprints() {
+    for (seed, story) in [(7, true), (42, false)] {
+        let mut w = World::new(seed);
+        w.story.on = story;
+        if !story { w.layout = 2; }
+        // as it stood then: three tiles of house, the chest right beside it, a barn of three tiles, a slimmer mill
+        for p in house_tiles().filter(|p| p.0.abs_diff(HOUSE.0) == 2) { w.set(p, Tile::Grass); }
+        w.set((HOUSE.0 + 2, HOUSE.1), Tile::Chest);
+        for i in 0..3 { for j in 0..2 { w.set((HOUSE.0 - 8 + i, HOUSE.1 - 2 - j), Tile::Wall); } }
+        w.set((HOUSE.0 - 8, HOUSE.1 - 2), Tile::Barn);
+        w.set(Building::Windmill.site(), Tile::Windmill);
+        let (tx, ty) = super::super::terrain::TOBIAS;
+        w.set((tx + 4, ty), Tile::Grass);
+        w.set((HOUSE.0 + 3, HOUSE.1 - 1), Tile::Tree);
+        w.set((HOUSE.0 + 6, HOUSE.1 + 5), Tile::Soil);
+        (w.agent.carrots, w.agent.x, w.agent.y) = (17, HOUSE.0 as f32 - 1.5, HOUSE.1 as f32 + 0.5);
+        let l = World::load(&w.save()).expect("loads");
+        for b in [Building::Chest, Building::Barn, Building::Windmill] {
+            assert!(l.has(b), "seed {seed}: {} stands", b.label());
+            assert!(b.tiles().skip(1).all(|(x, y)| l.tile(x, y) == Tile::Wall), "seed {seed}: {} has its walls", b.label());
+        }
+        assert!(house_tiles().all(|(x, y)| l.tile(x, y) == Tile::Wall));
+        assert_eq!(l.map.iter().filter(|t| matches!(t, Tile::Chest | Tile::Barn)).count(), 2, "seed {seed}: one chest, one barn");
+        assert_eq!(l.tile(HOUSE.0 + 3, HOUSE.1 - 1), Tile::Grass);
+        assert_eq!(l.tile(HOUSE.0 + 6, HOUSE.1 + 5), Tile::Soil);
+        assert_eq!(l.tile(tx + 4, ty) == Tile::Wall, story, "only a story farm has Tobias's cottage redrawn");
+        assert_eq!(l.agent.carrots, 17);
+        assert_ne!(l.tile(l.agent.x as usize, l.agent.y as usize), Tile::Wall, "seed {seed}: Wren is not walled in");
+        assert!(World::load(&l.save()).unwrap().map == l.map);
+    }
+}

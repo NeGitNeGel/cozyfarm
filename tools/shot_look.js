@@ -1,5 +1,5 @@
 // The pictures a look review needs: the farm in four seasons and five hours, the named places, weather, phone sizes.
-// usage: node tools/shot_look.js <out-dir> [only]    (`only`: take just the pictures whose name contains it)
+// usage: node tools/shot_look.js <out-dir> [only]    (`only`: take the pictures whose name matches this pattern, like "pond|farm_summer")
 // The web build has to be served first, see .claude/skills/playtest.
 const { execFileSync } = require('child_process');
 const [out = 'logs/shots/look', only = ''] = process.argv.slice(2);
@@ -21,6 +21,6 @@ add('farm_storm', '1200x750', 'day=42&phase=45&weather=2&look=0');
 add('phone_dusk', '390x844', 'day=70&phase=77');
 add('phone_wide', '844x390', 'day=42&phase=45');
 require('fs').mkdirSync(out, { recursive: true });
-const picked = list.filter(l => l.split('|')[0].includes(only));
+const picked = list.filter(l => new RegExp(only).test(l.split('|')[0]));
 execFileSync('node', [`${__dirname}/shot_ui.js`, ...picked], { stdio: 'inherit', env: { WAIT: '6500', ...process.env, SHOT_DIR: out } });
 console.log(`${picked.length} pictures in ${out}`);

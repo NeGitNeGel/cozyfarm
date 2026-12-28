@@ -125,8 +125,8 @@ fn label(v: &MapView, text: &str, x: f32, y: f32) {
 
 /// The names of Windmere's places outside Millbrook.
 pub(crate) fn draw_place_names(v: &MapView, seed: u32) {
-    label(v, "Tobias's farm", TOBIAS.0 as f32 - 1.5, TOBIAS.1 as f32 - 3.4);
-    label(v, "The Whistler", WHISTLER.0 as f32 + 1.0, WHISTLER.1 as f32 - 4.0);
+    label(v, "Tobias's farm", TOBIAS.0 as f32 - 0.5, TOBIAS.1 as f32 - 3.4);
+    label(v, "The Whistler", WHISTLER.0 as f32 + 1.5, WHISTLER.1 as f32 - 4.0);
     label(v, "Stillwater", STILLWATER.0 as f32 + STILLWATER.2 as f32 / 2.0, STILLWATER.1 as f32 + STILLWATER.3 as f32 / 2.0 + 0.3);
     label(v, "Two-Penny Bridge", river_x(TWO_PENNY_Y, seed), TWO_PENNY_Y as f32 - 0.4);
     let ty = THORNE_Y as f32 + 7.0;
@@ -137,7 +137,7 @@ pub(crate) fn draw_place_names(v: &MapView, seed: u32) {
 pub(crate) fn draw_shop_sign(name: &str, left: f32, top: f32, scale: f32) {
     let size = 6.0 * scale;
     let w = measure_text(name, None, size as u16, 1.0).width + 6.0 * scale;
-    let (x, y) = (left + 24.0 * scale - w / 2.0, top + 20.0 * scale);
+    let (x, y) = (left + 40.0 * scale - w / 2.0, top + 20.0 * scale);
     draw_rectangle(x, y - size, w, size + 3.0 * scale, Color::new(0.38, 0.24, 0.14, 1.0));
     draw_rectangle_lines(x, y - size, w, size + 3.0 * scale, scale, Color::new(0.22, 0.13, 0.07, 1.0));
     draw_text(name, x + 3.0 * scale, y - scale * 0.5, size, Color::new(1.0, 0.94, 0.78, 1.0));

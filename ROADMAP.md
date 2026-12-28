@@ -14,7 +14,8 @@ finish it fully (code + tests), then delete it here and add a one-line result un
 - [ ] Weekly map update (recurring, `weekly-cycle` skill): grow the map or add a place/thing each week
 - [ ] Look review (2026-12-28, `game-designer` skill), small things left: Wren tends the greenhouse at its corner, not its
   door (`Building::Greenhouse.site()`, a sim change); the pond mirrors the greenhouse with a hard edge, also in ice; ripe
-  wheat ends in a straight edge; an off-screen bubble can hide under the top chips; Wren may choose fishing on solid ice
+  wheat ends in a straight edge; an off-screen bubble can hide under the top chips; pumpkins are
+  picked in midsummer (a balance choice for autumn ones); the snowman has no outline and melts into the snow around it; Wren may choose fishing on solid ice
 - [ ] Crow-lesson memory so the farmer prioritises the scarecrow after a loss
 
 ## Waiting on Leo

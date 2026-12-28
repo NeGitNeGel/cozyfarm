@@ -27,9 +27,9 @@ impl Villager {
         let (hx, hy, _) = homes[i % homes.len()];
         let ry = sim::terrain::road_y(hx + 1, seed) as f32;
         // out of the door (bottom middle of the cottage), round the side if the cottage stands below the road
-        let mut route = vec![(hx as f32 + 1.5, hy as f32 + 1.2)];
+        let mut route = vec![(hx as f32 + sim::HOUSE_WIDE as f32 / 2.0, hy as f32 + 1.2)];
         if hy as f32 > ry { route.push((hx as f32 - 0.5, hy as f32 + 1.2)); route.push((hx as f32 - 0.5, ry + 0.6)); }
-        else { route.push((hx as f32 + 1.5, ry + 0.6)); }
+        else { route.push((hx as f32 + sim::HOUSE_WIDE as f32 / 2.0, ry + 0.6)); }
         let end = sim::HOME.0 + sim::HOME.2;
         // along the road, west column by column; where the road steps a row it turns within its own column
         // (the road's tiles), so it never cuts a corner over the water beside it
