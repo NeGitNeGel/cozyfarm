@@ -23,6 +23,15 @@ fn cost(t: Tile) -> u32 {
     }
 }
 
+/// The same for the valley's other people: they keep out of the crops and beds and go round trees and rocks.
+fn folk_cost(t: Tile) -> u32 {
+    match t {
+        Tile::Soil | Tile::Crop { .. } | Tile::Garden => 400,
+        Tile::Tree | Tile::Rock | Tile::Fence | Tile::Lantern | Tile::Scarecrow | Tile::Sapling | Tile::Apple { .. } => 200,
+        _ => cost(t),
+    }
+}
+
 /// The 8 steps, with their cost factor in tenths.
 const STEPS: [(i32, i32, u32); 8] = [(1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10), (1, 1, 14), (1, -1, 14), (-1, 1, 14), (-1, -1, 14)];
 
@@ -35,7 +44,11 @@ impl World {
     /// The cheapest route of tiles from `from` to `to` (both included). `to` may be a building site; water and
     /// walls are never crossed and corners are never cut past them. When `to` cannot be reached the route ends
     /// at the reachable tile nearest to it and the second value is false.
-    pub fn find_route(&self, from: (usize, usize), to: (usize, usize)) -> (Vec<(usize, usize)>, bool) {
+    #[cfg(test)]
+    pub fn find_route(&self, from: (usize, usize), to: (usize, usize)) -> (Vec<(usize, usize)>, bool) { self.route_by(from, to, cost) }
+
+    /// `find_route` with the walker's own idea of what a tile costs.
+    fn route_by(&self, from: (usize, usize), to: (usize, usize), cost: fn(Tile) -> u32) -> (Vec<(usize, usize)>, bool) {
         let idx = |(x, y): (usize, usize)| y * MAP_W + x;
         let h = |(x, y): (usize, usize)| {
             let (dx, dy) = (x.abs_diff(to.0) as u32, y.abs_diff(to.1) as u32);
@@ -77,7 +90,7 @@ impl World {
 
     /// Whether a straight walk from a to b (tile coordinates, floats) keeps clear of anything blocked or rough:
     /// a little wide, so the walker never clips a pond's corner.
-    fn clear_line(&self, a: (f32, f32), b: (f32, f32), end: (usize, usize)) -> bool {
+    fn clear_line(&self, a: (f32, f32), b: (f32, f32), end: (usize, usize), cost: fn(Tile) -> u32) -> bool {
         let d = (b.0 - a.0).hypot(b.1 - a.1);
         let steps = (d / 0.2).ceil().max(1.0) as usize;
         for k in 0..=steps {
@@ -98,18 +111,28 @@ impl World {
 
     /// The waypoints (tile centres) for walking from where Wren stands to `to`, straightened where the ground
     /// allows; the last one is `to` itself (or, when it cannot be reached, the nearest reachable tile).
-    pub(crate) fn plan_walk(&self, to: (usize, usize)) -> (Vec<(f32, f32)>, bool) {
-        let a = &self.agent;
-        let from = ((a.x.max(0.0) as usize).min(MAP_W - 1), (a.y.max(0.0) as usize).min(MAP_H - 1));
-        let (tiles, reached) = self.find_route(from, to);
+    pub(crate) fn plan_walk(&self, to: (usize, usize)) -> (Vec<(f32, f32)>, bool) { self.straightened((self.agent.x, self.agent.y), to, cost) }
+
+    /// The way one of the valley's people walks from one spot to another: round crops, trees, water and walls, along the
+    /// road where there is one. None when there is no way by land.
+    pub fn folk_route(&self, from: (f32, f32), to: (f32, f32)) -> Option<Vec<(f32, f32)>> {
+        let (mut way, reached) = self.straightened(from, (to.0.max(0.0) as usize, to.1.max(0.0) as usize), folk_cost);
+        way.pop();
+        way.push(to);
+        reached.then_some(way)
+    }
+
+    fn straightened(&self, start: (f32, f32), to: (usize, usize), cost: fn(Tile) -> u32) -> (Vec<(f32, f32)>, bool) {
+        let from = ((start.0.max(0.0) as usize).min(MAP_W - 1), (start.1.max(0.0) as usize).min(MAP_H - 1));
+        let (tiles, reached) = self.route_by(from, to, cost);
         let c = |p: (usize, usize)| (p.0 as f32 + 0.5, p.1 as f32 + 0.5);
         let mut out = Vec::new();
-        let mut here = (a.x, a.y);
+        let mut here = start;
         let mut i = 0;
         while i + 1 < tiles.len() {
             // walk on to the furthest tile still in a clear straight line from here
             let mut j = i + 1;
-            while j + 1 < tiles.len() && self.clear_line(here, c(tiles[j + 1]), to) { j += 1; }
+            while j + 1 < tiles.len() && self.clear_line(here, c(tiles[j + 1]), to, cost) { j += 1; }
             out.push(c(tiles[j]));
             here = c(tiles[j]);
             i = j;

@@ -148,6 +148,14 @@ pub const FLAG_HERD: u32 = 2048; // Biscuit herds the chickens in before a storm
 /// Rumor-board jobs (bit numbers in `Story::board`).
 pub const JOB_MITTEN: u8 = 0; // Lost: one blue mitten. Probably the goat's fault. - Pip
 
+/// The scene in which Wren meets someone of the valley: from then on they are about on the map.
+pub fn first_scene(who: Who) -> Option<u16> {
+    Some(match who {
+        Who::Ezra => 2, Who::Tobias => 4, Who::Bea => 5, Who::Rosalind | Who::Pip => 6, Who::Hollis => 7, Who::Nell => 8, Who::Marisol => 14,
+        Who::Agnes => ACROSS, Who::June => 97, _ => return None,
+    })
+}
+
 /// Millbrook's people, in the order their bond is packed in `Story::folk` (4 bits each).
 pub const FOLK: [Who; 7] = [Who::Ezra, Who::Bea, Who::Rosalind, Who::Pip, Who::Hollis, Who::Nell, Who::Marisol];
 
@@ -375,17 +383,19 @@ impl World {
     /// The scene waiting or playing, if any.
     pub fn scene_now(&self) -> Option<u16> { self.story.active.map(|a| a.0).or(self.story.waiting.map(|w| w.0)) }
 
-    /// Where one of Millbrook's people stands: at their post by day once Wren has met them, and for any scene of
+    /// Marisol is in the south: from the swallows' leaving until spring of the second year.
+    pub(crate) fn marisol_away(&self) -> bool {
+        self.story.played(52) && !self.story.played(85) && self.scene_now() != Some(85) && !(self.scene_now() == Some(52) && self.story_has(Who::Marisol))
+    }
+
+    /// Where a scene finds one of Millbrook's people (their walks through an ordinary day are in village.rs): at their post by day once Wren has met them, and for any scene of
     /// theirs, wherever it is. Indoors (None) at night and in storms. Each has a home door and a day spot.
     pub fn folk_xy(&self, who: Who) -> Option<(f32, f32)> {
         if !self.story.on { return None; }
-        let (met, first) = match who {
-            Who::Ezra => (2, 2), Who::Bea => (5, 5), Who::Rosalind | Who::Pip => (6, 6), Who::Hollis => (7, 7), Who::Nell => (8, 8),
-            Who::Marisol => (14, 14),
-            _ => return None,
-        };
+        if !FOLK.contains(&who) { return None; }
+        let first = first_scene(who)?;
         // Marisol leaves with the swallows (scene 52) and is back in spring, in the second year
-        if who == Who::Marisol && self.story.played(52) && !self.story.played(85) && self.scene_now() != Some(85) && !(self.scene_now() == Some(52) && self.story_has(who)) { return None; }
+        if who == Who::Marisol && self.marisol_away() { return None; }
         // the others stay on the near bank while Wren is over the river
         // (in Year 2 those who cross with Wren speak beside her)
         if self.scene_now().is_some_and(|s| over_the_river(s) && !(s >= YEAR2_FIRST && self.story_has(who))) { return None; }
@@ -396,7 +406,7 @@ impl World {
             return Some((x as f32 + if who == Who::Bea { -1.2 } else { 1.8 }, y as f32 + 0.8));
         }
         // a later scene of theirs (out at the Whistler, the dock, Wren's field): they stand by Wren, each in their spot
-        if !meeting && self.story_has(who) && self.story.played(met) {
+        if !meeting && self.story_has(who) && self.story.played(first) {
             let (dx, dy) = match who {
                 Who::Ezra => (2.0, 0.4), Who::Bea => (-2.4, 0.6), Who::Rosalind => (2.6, 1.0), Who::Pip => (-0.6, 1.4),
                 Who::Hollis => (2.2, -0.6), Who::Nell => (-2.2, -0.6), _ => (0.8, 1.3),
@@ -405,9 +415,9 @@ impl World {
         }
         // Marisol flies her kite over Wren's field when she first comes
         if meeting && who == Who::Marisol { return Some(self.beside_wren(1.6, 0.2)); }
-        if !meeting && (!self.story.played(met) || !self.daytime() || self.storm_now()) { return None; }
+        if !meeting && (!self.story.played(first) || !self.daytime() || self.storm_now()) { return None; }
         let (x, y) = match who {
-            Who::Pip if self.story.flag(FLAG_APPRENTICE) && self.day_of_year().is_multiple_of(7) => self.place_xy(Place::Whistler),
+            Who::Pip if self.mill_day() => self.place_xy(Place::Whistler),
             Who::Ezra => self.place_xy(Place::PostOffice),
             Who::Bea => self.place_xy(Place::Kettle),
             Who::Rosalind | Who::Pip => self.place_xy(Place::WarmCrust),

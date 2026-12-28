@@ -25,13 +25,16 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | --- | --- |
 | Shadows fall left (west) in the morning, short at noon, right (east) in the evening, always a little up the screen | `Sky::cast` |
 | Rain, storm and snow take the hard shadows away | `Sky::clouded` |
-| House windows glow in the evening, dark once Wren sleeps past midnight; barn, coop and mill keep a dim lamp; cottages are lit from dusk to about 23:00 | `lit_windows` |
+| House windows glow in the evening, dark once Wren sleeps past midnight; barn, coop and mill keep a dim lamp; a cottage is lit while somebody of its household is in, from dusk to about 23:00 and before light in the morning (the bakery from 04:20) | `lit_windows`, `lived_in` |
 
 ## Who is out when
 | Who | Rule | Source |
 | --- | --- | --- |
 | Wren ("they") | works by day, sleeps at dusk, goes in by the lit door | `sim/ai.rs` |
-| Villagers | walk to the farm's stall by day, home and in at their own door at dusk or in a storm | `render/villagers.rs` |
+| Everyone else | each has a home, work and a day by the hour (`World::plan_of`): out from about 06:30, the last in at their own door before dark; a storm sends all home, on a rain day only the postman is out | `sim/village.rs` |
+| Story people | on the map once Wren has met them (`first_scene`); a scene with lines for them calls them to Wren | `World::about`, `called_to` |
+| Festival days | everybody from Millbrook and the lake is on the square from 09:00 to about 17:30, seven dance, the rest look on; Tobias and Agnes stay home | `World::plan_of`, `RING` |
+| Market | one or two villagers at Wren's stall between about 09:30 and 13:00 | `World::plan_of` |
 | Cow | grazes by the barn by day; inside at night, in a storm and all winter | `main.rs` `cow_home` |
 | Hens | peck in front of the coop by day, go in through the pop hole at dusk or in a storm | `main.rs` `chickens` |
 | Bees | fly on mild dry days only (9 C and up) | `sim/mod.rs`, `main.rs` |
@@ -49,5 +52,6 @@ it here when the game changes. Story facts: `src/sim/story/` and `docs/agents/de
 | Fact | Source |
 | --- | --- |
 | Farmyard, relative to the door `HOUSE`: barn and coop west, greenhouse below the barn, well between, stall south, field east, second field south-west, flower beds and orchard north | `Building::site`, `FIELD_ANCHOR`, `FIELD2`, `bed_site`, `orchard_site` |
-| People walk on paths, roads and grass, not through crops, water or walls | `sim/route.rs`; tests `villagers_keep_to_dry_land`, `villagers_walk_round_the_field` |
+| People walk on paths, roads and grass, not through crops, water or walls | `sim/route.rs`; test `everyone_can_walk_their_day_and_is_home_before_dark` |
+| Homes: Ezra over the post office, Bea and Marisol at the Kettle, Rosalind and Pip at the Warm Crust, Hollis at the Workshop, the gardener and the road keeper beside the flower beds, the old neighbour in the last cottage, the woodcutter west of Millbrook, Nell and June in the cabin at Stillwater, Tobias next door, Agnes over the river | `World::home_of`, `terrain::new_homes` |
 | Two-Penny Bridge is broken until the story mends it. Fog lies over the Thorne side until then | `render/windmere.rs` |

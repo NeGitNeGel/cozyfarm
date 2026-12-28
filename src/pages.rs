@@ -3,7 +3,8 @@
 
 use crate::hud::{clock, top_scores};
 use crate::render::look_of;
-use crate::sim::story::{Who, FLAG_APPRENTICE, FLAG_GAUGE, FLAG_MILL_OPEN};
+use crate::sim::story::{Who, FLAG_GAUGE};
+use crate::sim::village::Soul;
 use crate::sim::*;
 use crate::sprites_life as l;
 use crate::ui::*;
@@ -81,15 +82,16 @@ fn log_rows(world: &World, n: usize) -> Vec<Row> {
 
 /// The name on someone's tag and sheet, and what they are to the valley.
 pub fn name_role(world: &World, p: Person) -> (&'static str, String) {
-    let Person::Named(who) = p else { return ("Villager", "From Millbrook".into()) };
+    let who = match p {
+        Person::Named(who) => who,
+        Person::Villager(k) => return (["Gardener", "Woodcutter", "Old neighbour", "Road keeper"][k % village::VILLAGERS], world.job_of(Soul::Villager(k)).into()),
+    };
     let (name, role) = match who {
         Who::Wren => return (if world.story.on { "Wren" } else { "The farmer" }, format!("Farmer: {}", trait_names(world.agent.traits))),
         Who::Biscuit => (if world.story.on { "Biscuit" } else { "The dog" }, if !world.story.on || world.biscuit_follows() { "Goes where the farmer goes" } else { "Waits by the bench" }),
-        Who::Ezra => ("Ezra", "Postman and archivist"), Who::Bea => ("Bea", "Keeps the Kettle"), Who::Rosalind => ("Rosalind", "Baker at the Warm Crust"),
-        Who::Pip => ("Pip", if world.story.flag(FLAG_APPRENTICE) { "Hollis's apprentice" } else { "Often at the bakery" }),
-        Who::Hollis => ("Hollis", if world.story.flag(FLAG_MILL_OPEN) { "The Whistler's miller" } else { "Used to work the mill" }), Who::Nell => ("Nell", "At Stillwater dock"), Who::Marisol => ("Marisol", "Lodges at the Kettle"),
-        Who::Tobias => ("Tobias", "Neighbour, farms next door"), Who::Agnes => ("Agnes Thorne", "From over the river"), Who::June => ("June", "At Stillwater dock"),
         Who::Pell => ("Pell", "Cart driver"), Who::Theo => ("Theo", "Pip's dad"), Who::Card | Who::Act => ("", ""),
+        Who::Agnes => ("Agnes Thorne", world.job_of(Soul::Named(who))),
+        _ => (who.name().and_then(|n| n.split(',').next()).unwrap_or(""), world.job_of(Soul::Named(who))),
     };
     (name, role.into())
 }
@@ -103,6 +105,17 @@ pub fn intent(world: &World, asleep: bool) -> &'static str {
 fn sentence(s: &str) -> String { s.get(..1).map_or(String::new(), |c| c.to_ascii_uppercase() + &s[1..]) }
 
 fn bond_row(n: u8) -> Row { Row::Meter("Bond", n as f32 * 10.0, HEALTH, format!("{n}/10"), false) }
+
+/// Someone's home and day, hour by hour (to five minutes), the entry that holds now in gold.
+fn day_sections(world: &World, soul: Soul) -> Vec<Section> {
+    let now = world.stop_now(soul);
+    let hour = |h: f32| { let m = (h * 12.0).round() as u32 * 5; format!("{:02}:{:02}", m / 60, m % 60) };
+    let mut day: Vec<Row> = world.plan_of(soul).iter().skip(1)
+        .map(|s| Row::Text(format!("{} {}", hour(s.hour), s.what), if now.is_some_and(|n| n.hour == s.hour && n.what == s.what) { GOLD_TEXT } else { MUTED })).collect();
+    // a storm breaks into the day
+    if world.storm_now() { day.insert(0, Row::Text("Indoors until the storm is over".into(), GOLD_TEXT)); }
+    vec![section("Home", vec![text(world.home_name(soul))]), section("Today's plan", day)]
+}
 
 /// The character sheet's text for `p`.
 pub fn person_page(world: &World, p: Person, width: f32) -> Page {
@@ -134,20 +147,13 @@ pub fn person_page(world: &World, p: Person, width: f32) -> Page {
         }
         Person::Named(who) => {
             let bond = if who == Who::Tobias { Some(world.story.tobias) } else { story::FOLK.contains(&who).then(|| world.story.friend(who)) };
-            let mill_day = world.story.flag(FLAG_APPRENTICE) && world.day_of_year().is_multiple_of(7);
-            // the same day spots as `World::folk_xy` and friends
-            let plan = match who {
-                Who::Ezra => "The post office by day, home at dusk.", Who::Bea | Who::Marisol => "The Kettle by day, indoors at dusk.",
-                Who::Pip if mill_day => "Learning the mill at the Whistler today.", Who::Rosalind | Who::Pip => "The Warm Crust by day, home at dusk.",
-                Who::Hollis => "Up at the Whistler by day, home at dusk.", Who::Nell | Who::June => "Stillwater dock by day, home at dusk.",
-                Who::Tobias => "In the field by day, home at dusk.", Who::Agnes => "On the far bank by day, home at dusk.", _ => "On the road.",
-            };
-            let mut v = vec![section("Now", vec![text(said.unwrap_or_else(|| if world.story_has(who) { "Here to see Wren.".into() } else { "Going about the day.".into() }))])];
+            let mut v = Vec::new();
+            if let Some(t) = said { v.push(section("Now", vec![text(t)])); } else if world.story_has(who) { v.push(section("Now", vec![text("Here to see Wren.")])); }
             if let Some(b) = bond { v.push(section("Bond with Wren", vec![bond_row(b)])); }
-            v.push(section("Today's plan", vec![text(plan)]));
+            v.extend(day_sections(world, Soul::Named(who)));
             v
         }
-        Person::Villager(_) => vec![section("Today's plan", vec![text("Down the road to the farm's market stall and back, home before dark.")])],
+        Person::Villager(k) => day_sections(world, Soul::Villager(k)),
     };
     Page::new(sections, width, 1)
 }

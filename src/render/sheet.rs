@@ -67,6 +67,12 @@ pub(crate) const S_ANIMAL: usize = S_FOLK + sprites_folk::COUNT;
 /// The picture of person `look` from this side (`sprites_folk::FRONT`, `BACK` or `SIDEWAYS`), walking frame 0-2.
 pub(crate) fn folk_pic(look: usize, view: usize, frame: usize) -> usize { S_FOLK + look * sprites_folk::VIEWS + view + frame }
 
+/// One of the `WORKERS` at work with their arm like this (`ARM_UP`, `ARM_OUT`, `ARM_DOWN`); others just stand sideways.
+pub(crate) fn work_pic(look: usize, arm: usize) -> usize {
+    use sprites_folk::{ARMS, FOLK_WORK, SIDEWAYS, WORKERS};
+    WORKERS.iter().position(|w| *w == look).map_or(folk_pic(look, SIDEWAYS, 0), |i| S_FOLK + FOLK_WORK + i * ARMS + arm)
+}
+
 /// Someone standing and facing us: now and then their eyes shut for a moment, each in their own time.
 pub(crate) fn standing_pic(look: usize, vt: f64) -> usize {
     folk_pic(look, if (vt + look as f64 * 1.7).rem_euclid(3.9 + look as f64 * 0.13) < 0.14 { sprites_folk::BLINK } else { sprites_folk::FRONT }, 0)
@@ -110,12 +116,15 @@ pub(crate) const S_SAPLING: usize = 31;
 pub(crate) const S_APPLE: usize = 32;
 pub(crate) const S_APPLE_RIPE: usize = 33;
 
-/// The villagers of the story who are drawn from their own look (`sprites_folk::LOOK_*`), in drawing order.
+/// The villagers of the story and their own look (`sprites_folk::LOOK_*`).
 pub(crate) const STORY_FOLK: [(story::Who, usize); 10] = {
     use sprites_folk::*;
     use story::Who::*;
     [(Ezra, LOOK_EZRA), (Bea, LOOK_BEA), (Rosalind, LOOK_ROSALIND), (Pip, LOOK_PIP), (Hollis, LOOK_HOLLIS), (Nell, LOOK_NELL),
      (Marisol, LOOK_MARISOL), (Tobias, LOOK_TOBIAS), (Agnes, LOOK_AGNES), (June, LOOK_JUNE)]
 };
+
+/// How one of the valley's people looks.
+pub(crate) fn soul_look(s: Soul) -> usize { match s { Soul::Villager(i) => i, Soul::Named(w) => look_of(w).unwrap_or(0) } }
 
 pub(crate) fn look_of(who: story::Who) -> Option<usize> { STORY_FOLK.iter().find(|f| f.0 == who).map(|f| f.1) }

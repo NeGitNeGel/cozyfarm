@@ -26,6 +26,7 @@ use pages::Person;
 use render::*;
 use macroquad::prelude::*;
 use sim::*;
+use sim::village::Soul;
 use sprites::*;
 use sprites_gen::{DETAILS, ROCK_VARIANTS};
 use sprites_tree::{TREE_KINDS, TREE_VARIANTS};
@@ -39,7 +40,7 @@ const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
-enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Cart, Place(u8), GreatOak(f32, f32), Building(Building), Reveller(usize), Stall(usize) }
+enum Obj { Tile(usize, usize), Home(usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Cart, Place(u8), GreatOak(f32, f32), Building(Building), Stall(usize) }
 
 /// Vertices and indices one draw batch holds. Every batch owns buffers of this size, full or not, and a busy screen has
 /// hundreds of batches: macroquad's default (10000, 5000) took half a gigabyte on a phone. A single shape must fit in one.
@@ -159,15 +160,14 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
     let mut critters: Vec<Critter> = Vec::new();
     let village = sim::terrain::village_spots(world.seed);
+    let (new_homes, woodyard) = (sim::terrain::new_homes(world.seed), sim::terrain::woodyard(world.seed));
     // how far the farmer has gone in through the door (0 outside .. 1 in bed) and the cow into the barn (render-only)
     let mut farmer_in = if matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && !world.agent.moving { 1.0f32 } else { 0.0 };
     let mut cow_in = if world.season() == Season::Winter || darkness(world.phase()) >= 0.4 { 1.0f32 } else { 0.0 };
-    let mut villagers_out: Vec<Villager> = (0..sprites_folk::VILLAGER_LOOKS).map(|i| Villager::new(world.seed, i)).collect();
-    // a farm opened after dark or in a storm finds them at home already
-    if darkness(world.phase()) > 0.25 || world.storm_now() { for v in villagers_out.iter_mut() { v.stay_in(); } }
+    // the valley's people, each where the clock has them
+    let mut folk: Vec<Walker> = village::SOULS.iter().map(|w| Walker::new(&world, *w)).collect();
+    let mut ring = 0.0f32; // how far the festival's dance has turned
     let mut hens_in = if darkness(world.phase()) >= 0.4 { 1.0f32 } else { 0.0 };
-    // every cottage with someone at home in the evening
-    let cottages: Vec<(usize, usize)> = village.iter().filter(|v| v.2 < 2).map(|v| (v.0, v.1)).chain(world.story.on.then_some(sim::terrain::TOBIAS)).collect();
     let mut last_pos = (world.agent.x, world.agent.y);
     // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
     // position before the last step and after it by how far the clock is towards the next one. Render-only.
@@ -552,7 +552,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let windmere = world.layout >= 3;
         let mv = MapView { ts, scale, cam: (cam_x, cam_y) };
         if windmere { let sections = [32, 37, 40].iter().filter(|&&id| world.story.played(id)).count() as u32;
-            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed); draw_year_two(&mv, &world, vt as f32); draw_gust_pup(&mv, &world, vt as f32); draw_echo_woods(&mv, &world); draw_quilt(&mv, &world); }
+            draw_windmere_ground(&mv, seed, world.season(), world.story.flag(sim::story::FLAG_BRIDGE), sections); draw_gordon(&mv, &world); draw_across(&mv, &world, seed, seen_at(&folk, story::Who::Agnes)); draw_year_two(&mv, &world, vt as f32); draw_gust_pup(&mv, &world, vt as f32, seen_at(&folk, story::Who::Pip)); draw_echo_woods(&mv, &world); draw_quilt(&mv, &world); }
 
         let a = &world.agent;
         // while fishing the farmer steps out on the pier, not on the grass
@@ -637,20 +637,15 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         }
         // the great oak, once the Echo Woods are open
         if let Some((x, y)) = great_oak_xy(&world).filter(|p| windmere && in_view(p.0, p.1 - 1.0)) { objs.push((y + 0.6, Obj::GreatOak(x, y))); }
-        // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
-        let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
-        for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
-        let mut villagers: Vec<_> = villagers_out.iter().filter_map(|v| v.at()).collect();
-        // a story speaker from the village waits at their spot for the scene (Ezra by the post office)
-        // (and Bea and Pip on the square, Tobias in his field or beside Wren): standing, facing Wren
-        // each in their own look
-        let folk_from = villagers.len();
-        let mut folk_looks = Vec::new();
-        for (who, look) in STORY_FOLK {
-            if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, sprites_folk::FRONT, x > rx, None, 1.0)); folk_looks.push(look); }
+        // everyone walks on through their day; story farms have a home for each (the woodcutter's, the last on the road, Nell's cabin)
+        ring += adt * 0.3;
+        for w in folk.iter_mut() { w.advance(&world, adt, ring); }
+        for (i, w) in folk.iter().enumerate() { if w.seen > 0.0 && in_view(w.pos.0, w.pos.1) { objs.push((w.pos.1, Obj::Villager(i))); } }
+        let doors_open: Vec<(f32, f32)> = folk.iter().filter_map(|w| w.at_door(&world)).collect();
+        if world.story.on {
+            for (i, h) in new_homes.iter().enumerate() { if in_view(h.0 as f32, h.1 as f32) { objs.push((h.1 as f32 + 0.6, Obj::Home(i))); } }
+            for (k, (x, y)) in [(5u8, woodyard.0), (6, woodyard.1)] { if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); } }
         }
-        let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
-        for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
         // a building going up: the farmer is on the way to its site or at work there
         if let Some(Task { act: Act::Build, target, work }) = world.agent.task {
             if let Some(b) = sim::ALL_BUILDINGS.iter().copied().find(|b| b.site() == target && !world.has(*b)) {
@@ -659,15 +654,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 objs.push((target.1 as f32 + 0.6, Obj::Building(b)));
             }
         }
-        // festival days: the village square fills with stalls and dancing villagers
-        // (the stalls stay up all the festival day; the dancers drift home as night falls)
+        // festival days: stalls stand on the square until night (everyone's day brings them there to dance)
         let festival = (world.festival_today() || world.fishing_festival_today() || world.flower_festival_today()) && !world.raining_now();
-        let dancers = ((0.35 - darkness(world.phase())) / 0.15).clamp(0.0, 1.0);
         let square = village.iter().find(|v| v.2 == 2).map(|v| (v.0 as f32 + 0.5, v.1 as f32 + 0.5)).unwrap_or((0.0, 0.0));
-        if festival && in_view(square.0, square.1) {
-            for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); }
-            for i in (0..7).filter(|_| dancers > 0.0) { let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3; objs.push((square.1 + 2.0 + a.sin() * 1.1, Obj::Reveller(i))); }
-        }
+        if festival && in_view(square.0, square.1) { for i in 0..2 { objs.push((square.1 + 1.6, Obj::Stall(i))); } }
         // from the sprites' own atlas, so a wood full of trees is still a few batches
         let contact = |x: f32, y: f32, rx: f32, ry: f32, c: Color| draw_texture_ex(atlas, x - rx, y - ry, c,
             DrawTextureParams { source: Some(art.disc), dest_size: Some(vec2(rx, ry) * 2.0), ..Default::default() });
@@ -727,7 +717,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             draw_rectangle(hole.x, hole.y, 2.0 * scale, hole.h, Color::new(0.45, 0.3, 0.17, 1.0));
         };
         // the panes that glow after dark, painted on a building's picture (`left`, `top` on screen) right after it
-        let lit = lit_windows(&world, sleeping_inside, &cottages);
+        let lit = lit_windows(&world, sleeping_inside, &lived_in(&world, &folk));
         let glow = (darkness(world.phase()) * 2.2).min(0.95);
         let panes = |left: f32, top: f32, r: Rect| {
             for &(_, _, (x, y), (w, h), _) in &lit {
@@ -994,9 +984,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let r = rects[idx];
                     draw(idx, px + (wide * ts - r.w * scale) / 2.0, py - r.h * scale, false);
                     if kind < 2 { panes(px, py - r.h * scale, r); }
-                    if kind < 2 && doors_open.iter().any(|d| (d.0 - (vx as f32 + HOUSE_WIDE as f32 / 2.0)).abs() < 0.1 && (d.1 - (vy as f32 + 1.2)).abs() < 0.1) {
-                        open_door(px, py - r.h * scale);
-                    }
+                    if kind < 2 && door_open(&doors_open, (vx, vy)) { open_door(px, py - r.h * scale); }
                     if kind == 3 {
                         let size = 6.0 * scale;
                         let name = if windmere { "Millbrook" } else { "Village" };
@@ -1004,6 +992,17 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         draw_text(name, px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
                     }
                     if let Some(name) = sim::terrain::shop(i).filter(|_| windmere) { draw_shop_sign(name, px, py - r.h * scale, scale); }
+                }
+                Obj::Home(i) => {
+                    let (x, y) = new_homes[i];
+                    let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
+                    // slate for the last cottage on the road, shingles by the woods and at the lake
+                    let idx = S_LIFE + sprites_life::VHOUSE + usize::from(i != 1);
+                    let r = rects[idx];
+                    contact(px + 2.5 * ts, py - ts * 0.12, 2.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    draw(idx, px, py - r.h * scale, false);
+                    panes(px, py - r.h * scale, r);
+                    if door_open(&doors_open, (x, y)) { open_door(px, py - r.h * scale); }
                 }
                 Obj::GreatOak(x, y) => {
                     contact(x * ts - cam_x, (y + 0.6) * ts - cam_y, 1.5 * ts, 0.3 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
@@ -1023,6 +1022,14 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             contact(px + 2.5 * ts, py - ts * 0.12, 2.5 * ts, 0.16 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
                             draw(idx, px, py - rects[idx].h * scale, false);
                             panes(px, py - rects[idx].h * scale, rects[idx]);
+                            if door_open(&doors_open, (x, y)) { open_door(px, py - rects[idx].h * scale); }
+                        }
+                        5 | 6 => {
+                            // the woodcutter's stacked logs and chopping block
+                            let ((x, y), idx, wide) = if k == 5 { (woodyard.0, S_LIFE + sprites_life::LOGS, 2.0) } else { (woodyard.1, S_LIFE + sprites_life::BLOCK, 1.0) };
+                            let (px, py) = (x as f32 * ts - cam_x, (y + 1) as f32 * ts - cam_y);
+                            contact(px + wide * ts * 0.5, py - ts * 0.1, wide * ts * 0.48, 0.12 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                            draw(idx, px, py - rects[idx].h * scale, false);
                         }
                         1 => {
                             let (x, y) = sim::terrain::WHISTLER;
@@ -1108,11 +1115,35 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     }
                 }
                 Obj::Villager(i) => {
-                    let (x, y, view, left, steps, alpha) = villagers[i];
-                    let look = if i >= folk_from { folk_looks[i - folk_from] } else { i % sprites_folk::VILLAGER_LOOKS };
+                    let w = &folk[i];
+                    let ((x, y), alpha, left) = (w.pos, w.seen, w.faces_left(rx));
                     contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
-                    let (pic, rise) = match steps { Some(n) => { let (f, rise) = sprites_folk::gait(n); (folk_pic(look, view, f), rise) } None => (standing_pic(look, vt), 0.0) };
-                    draw_a(pic, (x - 0.5) * ts - cam_x, y * ts - (FOOT + rise) * scale - cam_y, left, alpha);
+                    let (pic, rise, held) = w.pose(vt);
+                    let (bx, by) = ((x - 0.5) * ts - cam_x, y * ts - (FOOT + rise) * scale - cam_y);
+                    let tint = Color::new(1.0, 1.0, 1.0, alpha);
+                    if world.raining_now() && held.is_none() {
+                        // out in the rain under an umbrella, like Wren
+                        let hx = bx + if left != (w.view == sprites_folk::BACK) { 16.0 - sprites_folk::FRONT_HAND.0 } else { sprites_folk::FRONT_HAND.0 } * scale;
+                        let r = rects[S_LIFE + sprites_life::UMBRELLA];
+                        draw_rectangle(hx - scale * 0.5, by + 2.0 * scale, scale, (sprites_folk::FRONT_HAND.1 - 2.0) * scale, Color::new(0.48, 0.29, 0.16, alpha));
+                        draw_texture_ex(atlas, hx - 8.0 * scale, by - 8.0 * scale, tint, DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w, r.h) * scale), ..Default::default() });
+                    }
+                    draw_a(pic, bx, by, left, alpha);
+                    if let Some(Held { tool, swing, hand }) = held {
+                        let hand = vec2(bx, by) + vec2(hand.0, hand.1) * scale;
+                        let r = rects[S_LIFE + sprites_life::TOOL + tool];
+                        let (gx, gy) = sprites_life::GRIP;
+                        draw_texture_ex(atlas, hand.x - gx * scale, hand.y - gy * scale, tint, DrawTextureParams {
+                            source: Some(r), dest_size: Some(vec2(r.w, r.h) * scale), rotation: swing, pivot: Some(hand), ..Default::default()
+                        });
+                        if tool == sprites_life::ROD {
+                            // the line hangs from the rod's tip to a float on the water
+                            let tip = hand + Vec2::from_angle(swing).rotate(vec2(10.5, -12.5) * scale);
+                            let float = vec2((x + 1.9) * ts - cam_x, (y + 0.45 + (vt as f32 * 1.6).sin() * 0.04) * ts - cam_y);
+                            draw_line(tip.x, tip.y, float.x, float.y, scale, Color::new(0.92, 0.92, 0.9, 0.7));
+                            draw_rectangle((float.x - scale).round(), float.y.round(), 2.0 * scale, 2.0 * scale, Color::new(0.75, 0.22, 0.17, 1.0));
+                        }
+                    }
                 }
                 Obj::Building(b) => {
                     // the site: a dug patch with stakes; once work starts the building rises from the ground inside scaffolding
@@ -1139,16 +1170,6 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let (x, y) = (square.0 + if i == 0 { -4.5 } else { 2.5 }, square.1 + 1.6);
                     let r = rects[S_BLD + sprites_bld::MARKET];
                     draw(S_BLD + sprites_bld::MARKET, x * ts - cam_x, y * ts - cam_y - r.h * scale + 0.4 * ts, false);
-                }
-                Obj::Reveller(i) => {
-                    // villagers dance in a ring round the well, hopping to the music
-                    let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3;
-                    let (x, y) = (square.0 + a.cos() * 1.8, square.1 + 2.0 + a.sin() * 1.1);
-                    let hop = ((vt as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
-                    let look = i % sprites_folk::VILLAGER_LOOKS;
-                    contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
-                    let (dx, dy) = (-a.sin() * 1.8, a.cos() * 1.1); // the way the ring turns
-                    draw_a(folk_pic(look, heading(dx, dy), 1 + (vt * 4.0) as usize % 2), (x - 0.5) * ts - cam_x, y * ts - FOOT * scale - cam_y - hop, dx < 0.0, dancers);
                 }
                 Obj::Cart => {
                     let (x, y) = ((HOUSE.0 as f32 - 2.2) * ts - cam_x, (HOUSE.1 + 4) as f32 * ts - cam_y);
@@ -1874,13 +1895,14 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             if !sleeping_inside { add(Person::Named(story::Who::Wren), bx, by + FOOT * s, FOOT); }
             let (dx, dy) = on_hud(dog.0, dog.1 + 0.4);
             add(Person::Named(story::Who::Biscuit), dx, dy, 14.0);
-            for (i, v) in villagers.iter().enumerate() {
-                let (x, y) = on_hud(v.0, v.1);
-                add(if i >= folk_from { Person::Named(STORY_FOLK.iter().find(|f| f.1 == folk_looks[i - folk_from]).map_or(story::Who::Wren, |f| f.0)) } else { Person::Villager(i % sprites_folk::VILLAGER_LOOKS) }, x, y, FOOT);
+            for w in folk.iter().filter(|w| w.seen > 0.5) {
+                let (x, y) = on_hud(w.pos.0, w.pos.1);
+                add(match w.soul { Soul::Villager(k) => Person::Villager(k), Soul::Named(who) => Person::Named(who) }, x, y, FOOT);
             }
+            let mut tags = Vec::new();
             for &(who, r) in &people {
                 let named = matches!(who, Person::Named(w) if world.story.on || w == story::Who::Wren);
-                if named && layout.free().contains(r.center()) { draw_name_tag(pages::name_role(&world, who).0, r.center().x, r.bottom() - 15.0); }
+                if named && layout.free().contains(r.center()) { draw_name_tag(pages::name_role(&world, who).0, r.center().x, r.bottom() - 15.0, &mut tags); }
             }
         }
         // a cream bubble: what Wren is up to or muses about; in a scene its words are in the dialogue box, and
@@ -1890,7 +1912,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         match world.story.active.and_then(|_| world.story.showing()) {
             None => draw_bubble(&layout, world.story.showing().map_or(pages::intent(&world, sleeping_inside), |s| s.1), bx, over),
             Some((story::Who::Wren, _)) => draw_bubble(&layout, "...", bx, over),
-            Some((who, _)) => if let Some((x, y)) = world.speaker_xy(who) {
+            Some((who, _)) => if let Some((x, y)) = seen_at(&folk, who).map(|p| (p.0, p.1)).or_else(|| world.speaker_xy(who)) {
                 let (x, y) = on_hud(x, y);
                 draw_bubble(&layout, "...", x, y - if who == story::Who::Biscuit { 10.0 } else { FOOT } * scale / ui);
             },
@@ -2012,92 +2034,6 @@ mod tests {
         assert_eq!(sheet.len(), S_ANIMAL + sprites_animal::COUNT, "the animals must be the last sprites");
         for i in [S_SOIL, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
-        }
-    }
-
-    /// Villagers walk the road and its bridge to the market: never over the river, a pond or a wall.
-    #[test]
-    fn villagers_keep_to_dry_land() {
-        for seed in [7u32, 1, 42, 13] {
-            let w = World::new(seed);
-            for i in 0..sprites_folk::VILLAGER_LOOKS {
-                let v = Villager::new(seed, i);
-                for k in 0..v.route.len() - 1 {
-                    let (a, b) = (v.route[k], v.route[k + 1]);
-                    for t in 0..=20 {
-                        let f = t as f32 / 20.0;
-                        let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
-                        let tile = w.tile(x as usize, y as usize);
-                        // the first step is out of their own cottage door
-                        if k == 0 && t < 10 { continue; }
-                        assert!(!matches!(tile, Tile::Pond | Tile::Wall), "seed {seed} villager {i} walks over {tile:?} at {x:.1},{y:.1}");
-                    }
-                }
-            }
-        }
-    }
-
-    /// Nobody walks to the stall through Wren's crops, whatever the year has done to the field.
-    #[test]
-    fn villagers_walk_round_the_field() {
-        for seed in [7u32, 1, 42] {
-            let mut w = World::new(seed);
-            w.story.on = false;
-            for day in [42.0, 80.0, 154.0] {
-                while w.time < day * sim::DAY { w.step(0.5); }
-                for i in 0..sprites_folk::VILLAGER_LOOKS {
-                    for p in Villager::new(seed, i).route.windows(2) {
-                        for t in 0..=60 {
-                            let f = t as f32 / 60.0;
-                            let (x, y) = (p[0].0 + (p[1].0 - p[0].0) * f, p[0].1 + (p[1].1 - p[0].1) * f);
-                            assert!(!matches!(w.tile(x as usize, y as usize), Tile::Soil | Tile::Crop { .. }), "seed {seed} day {day} villager {i} treads on the field at {x:.1},{y:.1}");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// A farm opened after dark finds the villagers at home, and they come out again by day.
-    #[test]
-    fn villagers_are_at_home_when_the_game_opens_at_night() {
-        for i in 0..sprites_folk::VILLAGER_LOOKS {
-            let mut v = Villager::new(7, i);
-            v.stay_in();
-            for _ in 0..1000 { v.advance(0.1, true); assert!(v.at().is_none()); }
-            assert!((0..2000).any(|_| { v.advance(0.1, false); v.at().is_some() }));
-        }
-    }
-
-    /// At dusk villagers never blink out on the road: each walks home and fades out through their own cottage door.
-    #[test]
-    fn villagers_walk_home_at_dusk_and_go_in_at_their_door() {
-        for seed in [7u32, 1, 42] {
-            let homes: Vec<_> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
-            for i in 0..sprites_folk::VILLAGER_LOOKS {
-                let mut v = Villager::new(seed, i);
-                let door = (homes[i % homes.len()].0 as f32 + HOUSE_WIDE as f32 / 2.0, homes[i % homes.len()].1 as f32 + 1.2);
-                assert!((v.route[0].0 - door.0).abs() < 0.01 && (v.route[0].1 - door.1).abs() < 0.01);
-                // try dusk falling at every point of the villager's day
-                let cycle = v.cycle();
-                let mut t = 0.0;
-                while t < cycle {
-                    v.s = t;
-                    let mut last = v.at();
-                    for _ in 0..20_000 {
-                        v.advance(0.05, true);
-                        let now = v.at();
-                        if let (Some(a), None) = (last, now) {
-                            // gone only at the door, already faded
-                            assert!((a.0 - door.0).hypot(a.1 - door.1) < 0.2 && a.5 < 0.2, "seed {seed} villager {i} vanished at {:?}", (a.0, a.1));
-                        }
-                        if let (Some(a), Some(b)) = (last, now) { assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.2, "jumped"); }
-                        last = now;
-                    }
-                    assert!(v.at().is_none(), "seed {seed} villager {i} still out at night: s {} walk {} total {} start {t}", v.s, v.walk(), v.total);
-                    t += 3.7;
-                }
-            }
         }
     }
 

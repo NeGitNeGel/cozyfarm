@@ -345,6 +345,36 @@ fn tool_rows(i: usize) -> [&'static str; 16] {
     }
 }
 
+/// Split logs stacked with their cut ends to us: five below, four, then three.
+fn logs() -> Vec<String> {
+    let mut g = Grid::new(32, 24, b'.');
+    for (row, many) in [(0, 5), (1, 4), (2, 3)] {
+        for k in 0..many {
+            let (cx, cy) = (4 + row * 3 + k * 6, 20 - row * 5);
+            for y in -3..=3i32 { for x in -3..=3i32 {
+                let d = x * x + y * y;
+                if d > 10 { continue; }
+                // bark round the rim, darker below; pale wood with a ring or two
+                g.set(cx + x, cy + y, if d > 6 { if y > 0 { b'n' } else { b'4' } } else if d == 0 || (row + k) % 3 == 0 && d == 4 { b'6' } else if x + y < 1 { b'H' } else { b'h' });
+            } }
+        }
+    }
+    g.outline(b'o');
+    g.rows()
+}
+
+/// The chopping block, a wide stump, with a log stood on it.
+fn block() -> Vec<String> {
+    let mut g = Grid::new(16, 20, b'.');
+    for y in 11..19 { for x in 2..14 { g.set(x, y, if x < 5 { b'4' } else if x > 10 || (x + y / 3) % 4 == 0 { b'n' } else { b'5' }); } }
+    for (y, half) in [(10, 5), (11, 6), (12, 5)] { rect(&mut g, 8 - half, y, 2 * half, 1, if y == 12 { b'h' } else { b'H' }); }
+    rect(&mut g, 6, 4, 4, 7, b'4');
+    rect(&mut g, 9, 4, 1, 7, b'n');
+    rect(&mut g, 6, 3, 4, 2, b'H');
+    g.outline(b'o');
+    g.rows()
+}
+
 // ---- sheet ----
 
 /// Offsets of each group in `all()`.
@@ -360,7 +390,10 @@ pub const CART: usize = WINTER_BED + 1;
 pub const BOAT: usize = CART + 1;
 pub const WASHING: usize = BOAT + 1;
 pub const OLD_WELL: usize = WASHING + 1;
-pub const COUNT: usize = OLD_WELL + 1;
+/// The woodcutter's stacked logs (two tiles wide) and the chopping block with a log on it.
+pub const LOGS: usize = OLD_WELL + 1;
+pub const BLOCK: usize = LOGS + 1;
+pub const COUNT: usize = BLOCK + 1;
 
 pub fn all() -> Vec<Vec<String>> {
     let mut v: Vec<Vec<String>> = (0..TOOLS).map(tool).collect();
@@ -369,7 +402,7 @@ pub fn all() -> Vec<Vec<String>> {
     v.push(signpost());
     v.extend((0..ICONS).map(icon));
     v.push(umbrella());
-    v.extend([winter_stalks(false), winter_stalks(true), cart(), boat(), washing(), old_well()]);
+    v.extend([winter_stalks(false), winter_stalks(true), cart(), boat(), washing(), old_well(), logs(), block()]);
     v
 }
 
