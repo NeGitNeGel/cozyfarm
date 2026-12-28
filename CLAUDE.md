@@ -12,7 +12,7 @@ Rust + macroquad pixel-art colony sim. One farmer, fully AI-driven; the player o
   `src/hud.rs` layout, top chips, bottom bar and menu, `src/pages.rs` what the character sheets, farm book and
   diary say, `src/ui.rs` colours, panels and scrolling pages, `src/font.rs` pixel-font text.
 - Sprites: `src/sprites.rs` (palette, 16x16 char grids), `sprites_gen.rs` (code-made rocks/details, sway), `sprites_tree.rs`
-  (trees), `sprites_crop.rs` (crops), `sprites_bld.rs` (buildings), `sprites_life.rs` (farmer, animals, villagers, icons), `src/art.rs` (season atlases).
+  (trees), `sprites_crop.rs` (crops), `sprites_bld.rs` (buildings), `sprites_folk.rs` (people), `sprites_animal.rs` (animals), `sprites_life.rs` (tools, village, icons), `src/art.rs` (season atlases).
 - `src/platform.rs`: desktop vs web vs Android (save, start options `COZY_*` env / `?seed=&day=...`, logging).
   `web/`: web shell. `tools/`: analyzer, web server, screenshots, `tools/android/` test package (`docs/android.md`).
 - `ROADMAP.md`: open work only. Finished items live in `docs/roadmap-archive.md` (read it only when you need history).

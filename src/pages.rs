@@ -201,11 +201,11 @@ pub fn diary_page(world: &World, width: f32) -> Page {
 
 /// The atlas picture of someone, for their sheet and the dialogue box (none for voices never seen on the map).
 pub fn face(p: Person) -> Option<usize> {
-    use crate::render::{S_DOG, S_FARMER, S_LIFE};
+    use crate::render::{folk_pic, S_ANIMAL};
     match p {
-        Person::Named(Who::Biscuit) => Some(S_DOG),
-        Person::Named(Who::Wren) => Some(S_FARMER),
-        Person::Named(who) => look_of(who).map(|k| S_LIFE + l::VILLAGER + k * 6),
-        Person::Villager(k) => Some(S_LIFE + l::VILLAGER + k * 6),
+        Person::Named(Who::Biscuit) => Some(S_ANIMAL + crate::sprites_animal::DOG_SITS),
+        Person::Named(Who::Wren) => Some(folk_pic(crate::sprites_folk::LOOK_WREN, 0, 0)),
+        Person::Named(who) => look_of(who).map(|k| folk_pic(k, 0, 0)),
+        Person::Villager(k) => Some(folk_pic(k, 0, 0)),
     }
 }

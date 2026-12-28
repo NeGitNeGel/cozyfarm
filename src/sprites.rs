@@ -13,8 +13,9 @@ pub const PALETTE: &[(u8, [u8; 4])] = &[
     (b'e', [43, 29, 29, 255]), (b'r', [233, 138, 138, 255]),
     (b'c', [208, 80, 60, 255]), (b'B', [63, 111, 181, 255]), (b'N', [44, 77, 133, 255]),
     (b'y', [240, 208, 80, 255]), (b'n', [107, 66, 38, 255]),
-    // terrain
-    (b'1', [120, 190, 90, 255]), (b'2', [100, 170, 76, 255]), (b'3', [150, 210, 110, 255]),
+    // clothes (sprites_folk.rs): teal, plum and its shade
+    (b'1', [70, 150, 142, 255]), (b'2', [142, 84, 140, 255]), (b'3', [108, 60, 112, 255]),
+    // earth
     (b'4', [139, 94, 60, 255]), (b'5', [112, 72, 45, 255]), (b'6', [160, 112, 74, 255]),
     (b'f', [250, 240, 120, 255]), (b'p', [240, 130, 170, 255]),
     // house
@@ -103,20 +104,6 @@ pub fn color_of(c: u8) -> [u8; 4] {
     PALETTE.iter().find(|(k, _)| *k == c).map(|(_, v)| *v).unwrap_or([0, 0, 0, 0])
 }
 
-pub const GRASS: [&str; 16] = [
-    "1111111111111111", "1111211111111311", "1111111112111111", "1311111111111111",
-    "1111111111111121", "1111112111111111", "1111111111311111", "1121111111111111",
-    "1111111111111111", "1111111311111211", "1111111111111111", "1311211111111111",
-    "1111111111112111", "1111111111111111", "1111311112111111", "1111111111111131",
-];
-
-pub const FLOWER: [&str; 16] = [
-    "1111111111111111", "1111211111111311", "111111111p111111", "131111111pfp1111",
-    "1111111111p11121", "1111112111g11111", "1111f11111g11111", "112fff1111111111",
-    "11111f1111111111", "11111g1311111211", "11111g1111111111", "1311211111111111",
-    "1111111111112111", "1111111111111111", "1111311112111111", "1111111111111131",
-];
-
 pub const SOIL: [&str; 16] = [
     "4444444444444444", "4556455645564556", "4444444444444444", "4644464446444644",
     "4444444444444444", "4556455645564556", "4444444444444444", "4644464446444644",
@@ -146,21 +133,6 @@ pub const CARROT: [&str; 16] = [
     "..oOODOODo......", "..oOODDo........", ".oDDDo..........", ".ooo............",
 ];
 
-const FARMER_TOP: [&str; 20] = [
-    "................", "......oooo......", ".....oHHHHo.....", "....oHHHHHHo....",
-    "...obbbbbbbbo...", ".ooHHHHHHHHHHoo.", "oHHHHHHHHHHHHHHo", ".oohhhhhhhhhhoo.",
-    "...owsssssswo...", "...osesssseso...", "...osrssssrso...", "....oSssssSo....",
-    ".....oooooo.....", "...occcccccco...", "..occBccccBcco..", ".occcBBBBBBccco.",
-    ".occByBBBByBcco.", ".osoBBBBBBBBoso.", "..ooBBBBBBBBoo..", "...oNNNNNNNNo...",
-];
-const LEGS_IDLE: [&str; 4] = ["...oBBBooBBBo...", "...oBBBooBBBo...", "...onnnoonnno...", "...oooo..oooo..."];
-const LEGS_A: [&str; 4] = ["...oBBBooBBBo...", "...oBBBo.onnno..", "...onnno..ooo...", "...oooo........."];
-const LEGS_B: [&str; 4] = ["...oBBBooBBBo...", "..onnno.oBBBo...", "...ooo..onnno...", ".........oooo..."];
-
-pub fn farmer(frame: usize) -> Vec<&'static str> {
-    let legs = match frame { 1 => &LEGS_A, 2 => &LEGS_B, _ => &LEGS_IDLE };
-    FARMER_TOP.iter().chain(legs.iter()).copied().collect()
-}
 
 pub const HOUSE_SPRITE: [&str; 16] = [
     "................", "................", "................", "................",
@@ -209,13 +181,6 @@ pub const COOP: [&str; 16] = [
     "......oooo......", "....ookkkkoo....", "..ookkkkkkkkoo..", ".okkkkkkkkkkkko.",
     ".oKKKKKKKKKKKKo.", "..o4646464646o..", "..o6464ooo646o..", "..o4646ooo464o..",
     "..o6464ooo646o..", "..oooooooooooo..", ".....ff..f......", "................",
-];
-
-pub const CHICKEN: [&str; 16] = [
-    "................", "................", "................", "................",
-    "................", "................", "................", "........oo......",
-    ".......obbo.....", "......oqeqoy....", "..o...oqqqo.....", "..oqooqqqqqo....",
-    "..oqqqqqqqqo....", "...oqqqqqqo.....", "....oooooo......", ".....y..y.......",
 ];
 
 pub const FENCE: [&str; 16] = [
@@ -330,13 +295,6 @@ pub const PATH: [&str; 16] = [
 ];
 
 /// Small brown dog, facing right.
-pub const DOG: [&str; 16] = [
-    "................", "................", "................", "................",
-    "................", "................", ".............oo.", "...........ooHHo",
-    "..o.ooooooooHHHo", ".oHooHHHHHHHeHHo", "..oHHHHHHHHHHooo", "...oHHHHHHHHHo..",
-    "...oHooHHooHHo..", "...ohoohhoohho..", "...oo.oo.oo.oo..", "................",
-];
-
 /// Every sprite in atlas order; the indices are the `S_*` constants in main.rs.
 pub const BENCH: [&str; 16] = [
     "................",
@@ -431,25 +389,6 @@ pub const BARN: [&str; 16] = [
     ".obbbbowwobbbbo.",
     ".oooooooooooooo.",
     "................",
-];
-
-pub const COW: [&str; 16] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..oo............",
-    ".oqqo.oooooooo..",
-    ".oqeqoqqqqeeqqo.",
-    "oqqqqoqeeqqqqqqo",
-    "orrqoqqqqqqeeqqo",
-    ".oooqqqqqqqqqqqo",
-    "....oqeeqqqqqqo.",
-    "....oqoooooooqo.",
-    "....oqo.....oqo.",
-    "....oeo.....oeo.",
-    "....ooo.....ooo.",
 ];
 
 /// Pixel font: 5 wide, 11 rows per glyph ('/' between rows). Rows 0-1 hold accents over capitals,
@@ -572,13 +511,14 @@ pub const FONT: &[(char, &str)] = &[
 /// (trees, rocks, ground details, flowers; see render/sheet.rs, S_TREES and on).
 pub fn sheet() -> Vec<Vec<String>> {
     use crate::{sprites_gen as g, sprites_tree as t};
-    let f = [farmer(0), farmer(1), farmer(2)];
+    // places of pictures that are drawn elsewhere now, kept so the others keep their indices
+    const NONE: [&str; 16] = ["................"; 16];
     // slices, not one Vec per picture: each array size used to get its own copy of the conversion code
     let hand: &[&[&str]] = &[
-        &GRASS, &FLOWER, &SOIL,
-        &SPROUT, &LEAFY, &CARROT, &HOUSE_SPRITE, &TREE, &ROCK, &CHEST, &GREENHOUSE, &POTATO, &COOP, &CHICKEN, &FENCE,
-        &f[0], &f[1], &f[2], &WELL, &WINDMILL, &LANTERN, &WINDMILL_B, &WATER, &WATER_B, &MARKET, &HOUSE_UP1, &HOUSE_UP2, &HOUSE_UP3, &BEEHIVE, &GARDEN, &SCARECROW, &[], &[], &[], &PATH, &DOG,
-        &BENCH, &BIRDHOUSE, &FOUNTAIN, &STATUE, &BARN, &COW,
+        &NONE, &NONE, &SOIL,
+        &SPROUT, &LEAFY, &CARROT, &HOUSE_SPRITE, &TREE, &ROCK, &CHEST, &GREENHOUSE, &POTATO, &COOP, &NONE, &FENCE,
+        &NONE, &NONE, &NONE, &WELL, &WINDMILL, &LANTERN, &WINDMILL_B, &WATER, &WATER_B, &MARKET, &HOUSE_UP1, &HOUSE_UP2, &HOUSE_UP3, &BEEHIVE, &GARDEN, &SCARECROW, &[], &[], &[], &PATH, &NONE,
+        &BENCH, &BIRDHOUSE, &FOUNTAIN, &STATUE, &BARN, &NONE,
     ];
     let mut all: Vec<Vec<String>> = hand.iter().map(|s| s.iter().map(|r| r.to_string()).collect()).collect();
     // the orchard's trees, in the places of the first hand-drawn ones
@@ -598,6 +538,8 @@ pub fn sheet() -> Vec<Vec<String>> {
     for k in 0..t::TREE_KINDS { for v in 0..t::TREE_VARIANTS { all.push(t::bare_tree(k, v as u32)); } }
     all.extend(crate::sprites_crop::all());
     all.extend([t::bare_apple(), t::great_oak(false), t::great_oak(true)]);
+    all.extend(crate::sprites_folk::all());
+    all.extend(crate::sprites_animal::all());
     all
 }
 

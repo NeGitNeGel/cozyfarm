@@ -14,7 +14,7 @@ paths:
 
 # Render notes
 - The farmer is drawn between his last two sim positions (`prev_pos`, `acc / SIM_STEP`); legs step on real time
-  (`walk_clock`); `Fishing` (render/fishing.rs) times cast / wait / reel-in / catch in real seconds (`sprites_life::fishing_pose`).
+  (`walk_clock`); `Fishing` (render/fishing.rs) times cast / wait / reel-in / catch in real seconds (an arm pose of `sprites_folk`).
 - `terrain.rs`: regions, river, road; looks-only helpers `ground()` / `tree_kind()` for the renderer.
 - The map grows with updates: bump `MAP_W`/`MAP_H`; everything is placed relative to `HOUSE` (map centre) and the
   generator works in house-relative coordinates, so a seed keeps its land. `save.rs` stores map size + house and
@@ -30,8 +30,13 @@ paths:
 - `sprites_bld.rs`: buildings at full size (house per level, barn, greenhouse, coop, windmill, market, well, lantern).
   A building stands on `Building::footprint()` tiles with its site bottom-left (house: 3x2 round `HOUSE`, the door);
   other footprint tiles are `Tile::Wall` (blocks fields and spawns, draws nothing).
-- `sprites_life.rs`: farmer from behind, tools, extra crop stages, wild animals, villagers, village houses, signpost,
-  HUD icons. Animals (`Critter`) and villagers are render-only state (render/critters.rs, villagers.rs), never in the sim.
+- `sprites_folk.rs`: everyone, tall and slim, 16x28 px (`FOOT` rows above the spot they stand on). A `Look` is a head from the
+  front and side, a front, and colours; back, side body, legs, walk and blink are shared. Ask `folk_pic(look, view, frame)` or
+  `standing_pic` (render/sheet.rs); `gait` turns steps into frames; Wren at work is `WREN_WORK` + an arm pose, `HAND` says where
+  she holds the tool. Clothes may not use season colours (tested). `sprites_animal.rs`: animals, all facing right.
+  `cargo test --release -q dump_folk -- --ignored` draws them all to /tmp/folk.ppm.
+- `sprites_life.rs`: tools, umbrella, village houses, signpost, HUD icons. Animals (`Critter`) and villagers are render-only
+  state (render/critters.rs, villagers.rs), never in the sim.
 - `art.rs`: one shelf-packed atlas per season (sprites any whole number of tiles wide).
 - Lighting (render/light.rs): the world is drawn into a small picture, one pixel per sprite pixel (`Lighting::begin`; the
   code still draws in screen coordinates, so keep lines at least `scale` wide or they vanish). What stands up is noted as
