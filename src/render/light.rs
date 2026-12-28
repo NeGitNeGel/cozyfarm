@@ -480,16 +480,16 @@ impl Lighting {
         let (cast, size) = (s.sky.cast, vec2(art.relief.width(), art.relief.height()));
         // a picture's place on screen, down to its lowest drawn row
         let place = |i: usize, x: f32, y: f32| { let r = art.rects[i]; Rect::new(x, y, r.w * s.scale, art.foot[i] * s.scale) };
-        let small = |i: usize| art.rects[i].w <= TILE as f32 && !(S_TREES..S_ROCKS).contains(&i) && !(S_SWAY..).contains(&i) && !(S_BLD..S_LIFE).contains(&i);
+        let small = |i: usize| art.rects[i].w <= TILE as f32 && !(S_TREES..S_ROCKS).contains(&i) && !(S_SWAY..S_FOLK).contains(&i) && !(S_BLD..S_LIFE).contains(&i);
         // shadows are all one flat colour, so their order does not matter: gathered into a few large meshes
         let mut shadows = Quads::new(&art.relief);
         // (the sails cast whole quads: they borrow the middle of a drawn pixel)
-        let solid = { let r = art.rects[S_GRASS]; Rect::new((r.x + 8.5) / size.x, (r.y + 8.5) / size.y, 0.0, 0.0) };
+        let solid = { let r = art.rects[S_SOIL]; Rect::new((r.x + 8.5) / size.x, (r.y + 8.5) / size.y, 0.0, 0.0) };
         for m in s.marks {
             match *m {
                 Mark::Stand(i, x, y, flip) => {
                     // ducks lie on the water, and the cheap light leaves small things to their contact shadow
-                    if (S_LIFE + sprites_life::DUCK..S_LIFE + sprites_life::FOX).contains(&i) || s.cheap && small(i) { continue; }
+                    if (S_ANIMAL + sprites_animal::DUCKS..S_ANIMAL + sprites_animal::FOXES).contains(&i) || s.cheap && small(i) { continue; }
                     let (r, a) = (place(i, x, y), art.rects[i]);
                     let mut uv = Rect::new(a.x / size.x, a.y / size.y, a.w / size.x, art.foot[i] / size.y);
                     if flip { uv = Rect::new(uv.right(), uv.y, -uv.w, uv.h); }
@@ -509,7 +509,7 @@ impl Lighting {
         gl_use_material(&self.plan_mat);
         // (whoever walks under a tree or behind a house is shaded as a whole)
         let casters: Vec<Rect> = if s.cheap { Vec::new() } else {
-            s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()
+            s.marks.iter().filter_map(|m| match *m { Mark::Stand(i, x, y, _) if i < S_FOLK && !small(i) && !(S_BLD..S_LIFE).contains(&i) | (art.rects[i].w > TILE as f32) => Some(place(i, x, y)), _ => None }).collect()
         };
         for m in s.marks {
             match *m {

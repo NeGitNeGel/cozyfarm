@@ -5,6 +5,9 @@ Release notes. When a `vX.Y.Z` tag is pushed, that version's section becomes the
 ## [Unreleased] - Big map
 
 ### Added
+- People and animals are drawn anew: everyone is taller and slimmer with a look of their own, turns to the side when they
+  walk across, steps with both feet and blinks. Wren stands to her work with her arm on the tool. Biscuit runs, sits and
+  wags, hens come in two colours and peck, the cow grazes at her full size, and deer, rabbits, ducks and the fox run properly.
 - Light and shadow: trees, buildings, people and animals cast shadows that turn and lengthen with the hour, mornings and
   evenings are warm, nights are blue, clouds pass over the land, and lamps and windows give a soft glow instead of a flat
   yellow one. A slow phone gets a simpler light by itself (`?light=1` or `2` picks one, `?fps=1` shows the speed).

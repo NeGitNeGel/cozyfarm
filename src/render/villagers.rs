@@ -1,6 +1,16 @@
 //! Villagers (render-only) walking between their cottages and the market.
 
 use crate::*;
+use sprites_folk::{BACK, FRONT, SIDEWAYS};
+
+/// How far one step goes, tiles.
+pub(crate) const STEP: f32 = 0.45;
+
+/// Rows from the top of a person's picture to the spot they stand on (their feet reach a little past it).
+pub(crate) const FOOT: f32 = 24.0;
+
+/// Which side of someone we see when they walk along (dx, dy).
+pub(crate) fn heading(dx: f32, dy: f32) -> usize { if dx.abs() >= dy.abs() { SIDEWAYS } else if dy < 0.0 { BACK } else { FRONT } }
 
 /// Speed of a walking villager (tiles per second of animation time, real time x game speed) and how long they stay at the market stall.
 pub(crate) const VILLAGER_SPEED: f32 = 1.1;
@@ -49,9 +59,9 @@ impl Villager {
         if self.s < back + walk { self.s += dt; }
     }
 
-    /// Where the villager is (tiles), whether they face away (walking up) or left, their walking frame and how
-    /// visible they are (they fade going in and out through their door); None while indoors.
-    pub(crate) fn at(&self) -> Option<(f32, f32, bool, bool, usize, f32)> {
+    /// Where the villager is (tiles), which side of them we see (a view of `sprites_folk`), whether they face left, the
+    /// steps they have walked (None while standing) and how visible they are (they fade going in and out through their door); None while indoors.
+    pub(crate) fn at(&self) -> Option<(f32, f32, usize, bool, Option<f32>, f32)> {
         let (walk, s) = (self.walk(), self.s);
         let (dist, back) = if s < walk { (s * VILLAGER_SPEED, false) } else if s < walk + VILLAGER_AT_MARKET { (self.total, false) }
             else if s < 2.0 * walk + VILLAGER_AT_MARKET { (self.total - (s - walk - VILLAGER_AT_MARKET) * VILLAGER_SPEED, true) } else { return None };
@@ -65,8 +75,8 @@ impl Villager {
                 let (a, b) = (self.route[k], self.route[k + 1]);
                 let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
                 let (dx, dy) = if back { (a.0 - b.0, a.1 - b.1) } else { (b.0 - a.0, b.1 - a.1) };
-                let frame = if moving { 1 + (dist / 0.45) as usize % 2 } else { 0 }; // a step every half tile
-                return Some((x, y, dy < 0.0 && dy.abs() > dx.abs(), dx < 0.0, frame, alpha));
+                let view = if !moving { FRONT } else { heading(dx, dy) };
+                return Some((x, y, view, dx < 0.0, moving.then_some(dist / STEP), alpha));
             }
             left -= l;
         }

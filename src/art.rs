@@ -18,6 +18,8 @@ pub struct Art {
     pub relief: Texture2D,
     /// Each sprite's height down to its lowest drawn row: where it touches the ground.
     pub foot: Vec<f32>,
+    /// Each sprite's empty rows above its highest drawn one (faces in the panels start there).
+    pub top: Vec<f32>,
     /// A white disc in every atlas, for the contact shadows: drawn from the same texture as the sprites, they share a batch.
     pub disc: Rect,
 }
@@ -74,7 +76,7 @@ impl Art {
         }
         let relief = Texture2D::from_image(&img);
         relief.set_filter(FilterMode::Nearest);
-        Art { atlas, disc, rects, relief, foot: sheet.iter().map(|s| foot(s)).collect() }
+        Art { atlas, disc, rects, relief, foot: sheet.iter().map(|s| foot(s)).collect(), top: sheet.iter().map(|s| top(s)).collect() }
     }
 }
 
@@ -82,6 +84,8 @@ impl Art {
 fn foot(s: &[String]) -> f32 {
     s.iter().rposition(|row| row.bytes().any(|c| color_of(c)[3] > 0)).map_or(s.len(), |y| y + 1) as f32
 }
+
+fn top(s: &[String]) -> f32 { s.iter().position(|row| row.bytes().any(|c| color_of(c)[3] > 0)).unwrap_or(0) as f32 }
 
 /// Which way each drawn pixel of a sprite faces, guessed from the flat picture: rounded across each row and towards
 /// the top like a crown or a body, roughened by the picture's own light and dark. Wide pictures (houses) are
@@ -118,8 +122,8 @@ mod tests {
 
     #[test]
     fn relief_is_round_and_the_foot_is_the_lowest_row() {
-        let s: Vec<String> = ["................", "....11111111....", "....11111111....", "................"].map(String::from).to_vec();
-        assert_eq!(foot(&s), 3.0);
+        let s: Vec<String> = ["................", "....qqqqqqqq....", "....qqqqqqqq....", "................"].map(String::from).to_vec();
+        assert_eq!((top(&s), foot(&s)), (1.0, 3.0));
         let r = relief(&s);
         assert!(r[0].iter().all(Option::is_none) && r[1][3].is_none());
         let (left, right) = (r[1][4].expect("drawn"), r[1][11].expect("drawn"));

@@ -12,8 +12,10 @@ mod platform;
 mod render;
 mod sim;
 mod sprites;
+mod sprites_animal;
 mod sprites_bld;
 mod sprites_crop;
+mod sprites_folk;
 mod sprites_gen;
 mod sprites_life;
 mod sprites_tree;
@@ -151,6 +153,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     let mut cam = (world.agent.x, world.agent.y); // where the camera looks, in tiles; glides after the farmer
     let mut zoom = 0i32; // whole-number steps away from the automatic pixel scale
     let mut dog_flip = false;
+    let mut dog_still = 0.0f32; // seconds since the dog last trotted: he sits down
     // where the farmer has walked: the dog follows that way (round ponds, over the bridge), never straight across water
     let mut dog_trail: std::collections::VecDeque<(f32, f32)> = std::collections::VecDeque::new();
     let mut prints: Vec<(f32, f32, f64)> = Vec::new(); // (x, y, time) footprints in the snow, render-only
@@ -159,7 +162,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     // how far the farmer has gone in through the door (0 outside .. 1 in bed) and the cow into the barn (render-only)
     let mut farmer_in = if matches!(world.agent.task, Some(Task { act: Act::Sleep, .. })) && !world.agent.moving { 1.0f32 } else { 0.0 };
     let mut cow_in = if world.season() == Season::Winter || darkness(world.phase()) >= 0.4 { 1.0f32 } else { 0.0 };
-    let mut villagers_out: Vec<Villager> = (0..sprites_life::VILLAGER_LOOKS).map(|i| Villager::new(world.seed, i)).collect();
+    let mut villagers_out: Vec<Villager> = (0..sprites_folk::VILLAGER_LOOKS).map(|i| Villager::new(world.seed, i)).collect();
     let mut last_pos = (world.agent.x, world.agent.y);
     // Smooth walking: the sim moves the farmer in steps (5 a second at 1x), so the picture slides between the
     // position before the last step and after it by how far the clock is towards the next one. Render-only.
@@ -167,7 +170,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
     let mut walk_clock = 0.0f32; // steps walked (half tiles), drives the leg frames
     let mut pier = 0.0f32; // how far the farmer has stepped out on the pier (0 grass .. 1.5 tiles)
     let mut fishing = Fishing::default();
-    let mut facing_up = false; // the farmer walks away from the camera (drawn from behind)
+    let mut facing = sprites_folk::FRONT; // which side of the farmer we see
     // story: the edge marker's rect from the last frame (for taps) and whether Wren was in view
     let mut story_marker: Option<Rect> = None;
     let mut wren_in_view = true;
@@ -366,7 +369,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // animation time this frame: real time x game speed, so people, animals and machines keep pace with the sim
         let adt = if paused { 0.0 } else { get_frame_time().min(0.1) * run };
         // the walk cycle follows the ground covered (one step per half tile), so the legs match the speed
-        if walking && !paused { walk_clock += (rx - last_pos.0).hypot(ry - last_pos.1) / 0.45; }
+        if walking && !paused { walk_clock += (rx - last_pos.0).hypot(ry - last_pos.1) / STEP; }
         // Autosave once per in-game day, and on demand with S.
         if !guest && (world.day() != saved_day || (!pan_mode && is_key_pressed(KeyCode::S))) {
             saved_day = world.day();
@@ -555,7 +558,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let fdt = adt * 4.0;
         farmer_in = if indoors { (farmer_in + fdt).min(1.0) } else { (farmer_in - fdt).max(0.0) };
         let farmer_door = farmer_in > 0.0 && farmer_in < 1.0;
-        let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - 20.0 * scale - cam_y).round());
+        let (fx, fy) = ((ax * ts - ts * 0.5 - cam_x).round(), (ry * ts - FOOT * scale - cam_y).round());
         // the fishing animation: cast, wait, reel in, and a fish swung up on a catch
         let catches = a.fish + a.golden;
         let fish_left = match a.task { Some(Task { act: Act::Fish, work, .. }) if at_pier => Some(work - acc), _ => None };
@@ -577,6 +580,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let (ddx, ddy) = (gx - dog.0, gy - dog.1);
         let dd = (ddx * ddx + ddy * ddy).sqrt();
         let dog_running = dd > 0.35;
+        dog_still = if dog_running { 0.0 } else { dog_still + adt };
         if dd > 20.0 { dog = (gx, gy); } else if dog_running {
             let step = (4.2 * adt).min(dd);
             dog.0 += ddx / dd * step; dog.1 += ddy / dd * step;
@@ -586,7 +590,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         // which way the farmer faces: from behind while walking mostly up the screen
         {
             let (dx, dy) = (rx - last_pos.0, ry - last_pos.1);
-            if walking && dx.hypot(dy) > 1e-4 { facing_up = dy < 0.0 && dy.abs() > dx.abs() * 1.2; }
+            if walking && dx.hypot(dy) > 1e-4 { facing = heading(dx, dy); }
             last_pos = (rx, ry);
         }
         let mut rod_tip: Option<Vec2> = None;
@@ -634,7 +638,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let folk_from = villagers.len();
         let mut folk_looks = Vec::new();
         for (who, look) in STORY_FOLK {
-            if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, false, x > rx, 0, 1.0)); folk_looks.push(look); }
+            if let Some((x, y)) = world.speaker_xy(who) { villagers.push((x, y, sprites_folk::FRONT, x > rx, None, 1.0)); folk_looks.push(look); }
         }
         let doors_open: Vec<(f32, f32)> = villagers_out.iter().filter_map(|v| v.at_door()).collect();
         for (i, v) in villagers.iter().enumerate() { if in_view(v.0, v.1) { objs.push((v.1, Obj::Villager(i))); } }
@@ -668,10 +672,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         let cow = if world.has(Building::Barn) && cow_in < 1.0 {
             let (bx, by) = Building::Barn.site();
             let t = vt as f32 * 0.15;
-            let graze = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.9);
+            let graze = (bx as f32 + t.sin() * 1.1 + 1.0, by as f32 + 0.55); // between the barn and the greenhouse's roof
             let k = (cow_in / 0.8).min(1.0);
             let k = k * k * (3.0 - 2.0 * k);
-            let (door_x, door_y) = (bx as f32 + 1.0, by as f32 + 0.35);
+            let (door_x, door_y) = (bx as f32 + 1.0, by as f32 + 0.25);
             let p = (graze.0 + (door_x - graze.0) * k, graze.1 + (door_y - graze.1) * k);
             let walking_in = cow_in > 0.0 && (door_x - graze.0).abs() > 0.05;
             let flip = if walking_in { (door_x - graze.0 < 0.0) == cow_home } else { t.cos() < 0.0 };
@@ -837,19 +841,23 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     }
                 }
                 Obj::Cow => if let Some((cx, cy, flip, alpha)) = cow {
-                    contact(cx * ts - cam_x + ts * 0.5, cy * ts - cam_y + ts * 0.9, 0.4 * ts, 0.1 * ts, Color::new(0.05, 0.08, 0.1, 0.22 * shade * alpha));
-                    draw_a(S_COW, cx * ts - cam_x, cy * ts - cam_y, flip, alpha);
+                    contact(cx * ts - cam_x + ts * 0.5, cy * ts - cam_y + ts * 0.9, 0.75 * ts, 0.14 * ts, Color::new(0.05, 0.08, 0.1, 0.22 * shade * alpha));
+                    // head up now and then between mouthfuls; walking in and out she looks where she goes
+                    let up = cow_in > 0.0 || (vt * 0.11).fract() < 0.35;
+                    draw_a(S_ANIMAL + sprites_animal::COWS + usize::from(!up), (cx - 0.5) * ts - cam_x, (cy - 0.45) * ts - cam_y, flip, alpha);
                 }
                 Obj::Chicken(i) => {
                     let (cx, cy, flip) = chickens[i];
-                    draw(S_CHICKEN, cx * ts - cam_x, cy * ts - cam_y, flip);
+                    // every other hen is tan; they stop to peck in turn
+                    let peck = (vt * 0.7 + i as f64 * 0.37).fract() < 0.4 && !((vt * 5.0) as usize).is_multiple_of(3);
+                    draw(S_ANIMAL + sprites_animal::HENS + i % sprites_animal::HEN_COATS * 2 + usize::from(peck), cx * ts - cam_x, cy * ts - cam_y, flip);
                 }
                 Obj::Farmer => {
                     // soft shadow under the farmer, fainter at night
                     let fa = 1.0 - farmer_in;
                     contact(ax * ts - cam_x, a.y * ts - cam_y + 0.3 * ts, 0.3 * ts, 0.1 * ts, Color::new(0.0, 0.0, 0.0, 0.25 * shade * fa));
                     // legs step in real time (a little quicker when the clock runs fast), not on sim steps
-                    let frame = if walking { 1 + (walk_clock as usize % 2) } else { 0 };
+                    let (frame, rise) = if walking { sprites_folk::gait(walk_clock) } else { (0, 0.0) };
                     // working (digging, chopping, casting) is a quick up-and-down bob
                     let busy = !a.moving && !walking && matches!(a.task, Some(Task { act: Act::Till | Act::Plant | Act::Harvest | Act::Chop | Act::Mine | Act::Fish | Act::Garden | Act::Build, .. }));
                     // work debris at the target tile: dirt, wood chips, stone dust or water drops
@@ -863,48 +871,73 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             draw_rectangle(bx + dir * f * 0.6 * ts, by - (f * (1.0 - f)) * 1.6 * ts, scale, scale, Color { a: 1.0 - f, ..col });
                         }
                     }
-                    let bob = if busy && !at_pier { (vt as f32 * 12.0).sin().abs() * 1.5 * scale } else { 0.0 };
-                    let pose = if busy && at_pier { fv.pose } else { None };
-                    let body = match pose {
-                        Some(p) => S_LIFE + sprites_life::FISHING + p,
-                        None if facing_up && !busy => S_LIFE + sprites_life::BACK + frame,
-                        None => S_FARMER + frame,
-                    };
-                    draw_a(body, fx, fy - bob - farmer_in * 0.3 * ts, a.flip, fa);
+                    use sprites_folk::{ARM_DOWN, ARM_OUT, ARM_UP, BACK, CARRY, HAND, LOOK_WREN, SIDEWAYS, WREN_WORK};
                     // the tool for the job in hand: swung while working, held while walking to it
-                    if let Some(k) = a.task.and_then(|t| tool_for(t.act)) {
-                        let t = vt as f32;
-                        let swing = if !busy { 0.35 } else {
-                            match k {
-                                sprites_life::HOE | sprites_life::AXE | sprites_life::PICK | sprites_life::HAMMER => -0.9 + 1.5 * (1.0 - (t * 1.9).fract()).powi(2),
-                                sprites_life::CAN => 0.7 + (t * 3.0).sin() * 0.1,
-                                sprites_life::ROD => fv.swing,
-                                _ => (t * 4.0).sin() * 0.2,
-                            }
-                        };
-                        let (hx, hy) = pose.map_or((13.0, 17.0), |p| sprites_life::FISH_HAND[p]);
-                        let hx = if a.flip { 16.0 - hx } else { hx };
-                        let (hand, rot) = (vec2(fx + hx * scale, fy - bob + hy * scale), if a.flip { -swing } else { swing });
+                    let tool = a.task.and_then(|t| tool_for(t.act));
+                    let t = vt as f32;
+                    let swing = match tool {
+                        _ if !busy => 0.35,
+                        Some(sprites_life::HOE | sprites_life::AXE | sprites_life::PICK | sprites_life::HAMMER) => -0.9 + 1.5 * (1.0 - (t * 1.9).fract()).powi(2),
+                        Some(sprites_life::CAN) => 0.7 + (t * 3.0).sin() * 0.1,
+                        Some(sprites_life::ROD) => fv.swing,
+                        _ => (t * 4.0).sin() * 0.2,
+                    };
+                    // at work she stands sideways and her arm goes with the tool; walking sideways she holds it out
+                    let rain = world.raining_now() && !busy;
+                    let holding = tool.is_some() || rain;
+                    let arm = if busy {
+                        Some(match tool {
+                            Some(sprites_life::ROD) => fv.pose,
+                            Some(sprites_life::SEEDS) => ARM_DOWN,
+                            Some(sprites_life::HOE | sprites_life::AXE | sprites_life::PICK | sprites_life::HAMMER) => if swing < -0.35 { ARM_UP } else if swing < 0.25 { ARM_OUT } else { ARM_DOWN },
+                            _ => ARM_OUT,
+                        })
+                    } else if walking && facing == SIDEWAYS && holding { Some(if frame == 0 { ARM_OUT } else { CARRY + frame - 1 }) } else { None };
+                    let body = match arm {
+                        Some(k) => S_FOLK + WREN_WORK + k,
+                        None if walking => folk_pic(LOOK_WREN, facing, frame),
+                        None => standing_pic(LOOK_WREN, vt),
+                    };
+                    let behind = arm.is_none() && walking && facing == BACK;
+                    let (bx, by) = (fx, fy - rise * scale - farmer_in * 0.3 * ts);
+                    // where the hand is, on the side she faces
+                    let (hx, hy) = arm.map_or(sprites_folk::FRONT_HAND, |k| HAND[k]);
+                    let hx = if a.flip != behind { 16.0 - hx } else { hx };
+                    let hand = vec2(bx + hx * scale, by + hy * scale);
+                    if rain {
+                        // out in the rain she holds up a little red umbrella: the stick behind her, the top over her hat
+                        let r = rects[S_LIFE + sprites_life::UMBRELLA];
+                        draw_rectangle(hand.x - scale * 0.5, by + 2.0 * scale, scale, hand.y - by - 2.0 * scale, Color::new(0.48, 0.29, 0.16, fa));
+                        draw_texture_ex(atlas, hand.x - 8.0 * scale, by - 8.0 * scale, Color::new(1.0, 1.0, 1.0, fa), DrawTextureParams {
+                            source: Some(r), dest_size: Some(vec2(r.w, r.h) * scale), flip_x: a.flip, ..Default::default()
+                        });
+                    }
+                    let draw_tool = |k: usize| {
+                        let rot = if a.flip { -swing } else { swing };
                         let r = rects[S_LIFE + sprites_life::TOOL + k];
                         let (gx, gy) = sprites_life::GRIP;
                         let gx = if a.flip { 16.0 - gx } else { gx };
-                        draw_texture_ex(atlas, hand.x - gx * scale, hand.y - gy * scale, WHITE, DrawTextureParams {
+                        draw_texture_ex(atlas, hand.x - gx * scale, hand.y - gy * scale, Color::new(1.0, 1.0, 1.0, fa), DrawTextureParams {
                             source: Some(r), dest_size: Some(vec2(r.w * scale, r.h * scale)), flip_x: a.flip, rotation: rot, pivot: Some(hand), ..Default::default()
                         });
+                        rot
+                    };
+                    // seen from behind, the tool is in front of her
+                    if let Some(k) = tool.filter(|_| behind) { draw_tool(k); }
+                    draw_a(body, bx, by, a.flip, fa);
+                    if let Some(k) = tool.filter(|_| !behind) {
+                        let rot = draw_tool(k);
                         if k == sprites_life::ROD { rod_tip = Some(hand + Vec2::from_angle(rot).rotate(vec2(if a.flip { -10.5 } else { 10.5 }, -12.5) * scale)); }
-                    }
-                    // out in the rain the farmer holds up a little red umbrella
-                    if world.raining_now() && !busy {
-                        let (ux, uy) = (fx + (if a.flip { 5.0 } else { 11.0 }) * scale, fy - bob);
-                        draw_line(ux, uy + 4.0 * scale, ux, uy + 10.0 * scale, scale * 0.8, Color::new(0.3, 0.2, 0.15, 1.0));
-                        draw_triangle(vec2(ux - 6.0 * scale, uy + 4.0 * scale), vec2(ux + 6.0 * scale, uy + 4.0 * scale), vec2(ux, uy - 1.0 * scale), Color::new(0.85, 0.2, 0.2, 1.0));
-                        draw_line(ux - 6.0 * scale, uy + 4.0 * scale, ux + 6.0 * scale, uy + 4.0 * scale, scale * 0.8, Color::new(0.95, 0.85, 0.85, 1.0));
                     }
                 }
                 Obj::Dog => {
-                    let bob = if dog_running { (vt as f32 * 14.0).sin().abs() * 1.5 * scale } else { 0.0 };
+                    use sprites_animal::{DOG_RUNS, DOG_SITS, DOG_STAND};
+                    let (stride, bob) = ((vt * 7.0) as usize % 2, if dog_running { (vt as f32 * 22.0).sin().abs() * scale } else { 0.0 });
+                    // standing still a moment he sits, and his tail goes when Wren is near
+                    let near = (dog.0 - rx).hypot(dog.1 - ry) < 2.5 && !indoors;
+                    let pic = if dog_running { DOG_RUNS + stride } else if dog_still < 1.2 { DOG_STAND } else { DOG_SITS + usize::from(near && ((vt * 5.0) as usize).is_multiple_of(2)) };
                     contact(dog.0 * ts - cam_x, dog.1 * ts - cam_y + 0.3 * ts, 0.25 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade));
-                    draw(S_DOG, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.6 * ts - cam_y - bob, dog_flip);
+                    draw(S_ANIMAL + pic, dog.0 * ts - ts * 0.5 - cam_x, dog.1 * ts - 0.68 * ts - cam_y - bob, dog_flip);
                     // a little heart floats up when the dog has caught up with the farmer and they both stand still
                     if !dog_running && !a.moving && !sleeping_inside {
                         let age = (vt as f32 * 0.5).fract();
@@ -919,15 +952,17 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let c = &critters[i];
                     let moving = (c.tx - c.x).hypot(c.ty - c.y) > 0.05;
                     let tick = (vt * if c.running { 10.0 } else { 5.0 }) as usize % 2;
+                    let grazing = !moving && c.rest > 0.0 && (vt * 0.3 + c.x as f64).fract() < 0.7;
+                    use sprites_animal::{DEER, DUCKS, FOXES, RABBITS};
                     let (idx, w, h) = match c.kind {
-                        Kind::Rabbit => (sprites_life::RABBIT + if moving { tick } else { 0 }, 1.0, 1.0),
-                        Kind::Deer => (sprites_life::DEER + usize::from(!moving && c.rest > 0.0 && (vt * 0.3 + c.x as f64).fract() < 0.7), 2.0, 2.0),
-                        Kind::Duck => (sprites_life::DUCK + (vt * 1.5) as usize % 2, 1.0, 1.0),
-                        Kind::Fox => (sprites_life::FOX + if moving { tick } else { 0 }, 1.0, 1.0),
+                        Kind::Rabbit => (RABBITS + if moving { tick } else { 0 }, 1.0, 1.0),
+                        Kind::Deer => (DEER + if moving { 2 + tick } else { usize::from(grazing) }, 2.0, 2.0),
+                        Kind::Duck => (DUCKS + (vt * 1.5) as usize % 2, 1.0, 1.0),
+                        Kind::Fox => (FOXES + if moving { tick } else { 0 }, 1.0, 1.0),
                     };
                     let (px, py) = ((c.x - w / 2.0) * ts - cam_x, (c.y - h + 0.15) * ts - cam_y);
                     if c.kind != Kind::Duck { contact(c.x * ts - cam_x, c.y * ts - cam_y, 0.28 * w * ts, 0.07 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade)); }
-                    draw(S_LIFE + idx, px, py, c.flip);
+                    draw(S_ANIMAL + idx, px, py, c.flip);
                 }
                 Obj::Village(i) => {
                     let (vx, vy, kind) = village[i];
@@ -1088,10 +1123,11 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     }
                 }
                 Obj::Villager(i) => {
-                    let (x, y, back, left, frame, alpha) = villagers[i];
-                    let look = if i >= folk_from { folk_looks[i - folk_from] } else { i % sprites_life::VILLAGER_LOOKS };
+                    let (x, y, view, left, steps, alpha) = villagers[i];
+                    let look = if i >= folk_from { folk_looks[i - folk_from] } else { i % sprites_folk::VILLAGER_LOOKS };
                     contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.22 * shade * alpha));
-                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(back) * 3 + frame, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale - cam_y, left, alpha);
+                    let (pic, rise) = match steps { Some(n) => { let (f, rise) = sprites_folk::gait(n); (folk_pic(look, view, f), rise) } None => (standing_pic(look, vt), 0.0) };
+                    draw_a(pic, (x - 0.5) * ts - cam_x, y * ts - (FOOT + rise) * scale - cam_y, left, alpha);
                 }
                 Obj::Building(b) => {
                     // the site: a dug patch with stakes; once work starts the building rises from the ground inside scaffolding
@@ -1124,9 +1160,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     let a = i as f32 / 7.0 * std::f32::consts::TAU + vt as f32 * 0.3;
                     let (x, y) = (square.0 + a.cos() * 1.8, square.1 + 2.0 + a.sin() * 1.1);
                     let hop = ((vt as f32 * 6.0 + i as f32).sin().abs() * 2.0).round() * scale;
-                    let look = i % sprites_life::VILLAGER_LOOKS;
+                    let look = i % sprites_folk::VILLAGER_LOOKS;
                     contact(x * ts - cam_x, y * ts - cam_y, 0.28 * ts, 0.08 * ts, Color::new(0.0, 0.0, 0.0, 0.2 * shade * dancers));
-                    draw_a(S_LIFE + sprites_life::VILLAGER + look * 6 + usize::from(a.sin() < 0.0) * 3 + 1 + (vt * 4.0) as usize % 2, (x - 0.5) * ts - cam_x, y * ts - 20.0 * scale - cam_y - hop, a.cos() > 0.0, dancers);
+                    let (dx, dy) = (-a.sin() * 1.8, a.cos() * 1.1); // the way the ring turns
+                    draw_a(folk_pic(look, heading(dx, dy), 1 + (vt * 4.0) as usize % 2), (x - 0.5) * ts - cam_x, y * ts - FOOT * scale - cam_y - hop, dx < 0.0, dancers);
                 }
                 Obj::Snowman => {
                     // a snowman stands by the house all winter
@@ -1853,12 +1890,12 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 let (w, h) = ((16.0 * s).max(ui::TOUCH), (h * s).max(ui::TOUCH));
                 people.push((who, Rect::new(x - w / 2.0, feet - h, w, h + 18.0))); // the tag counts too
             };
-            if !sleeping_inside { add(Person::Named(story::Who::Wren), bx, by + 20.0 * s, 20.0); }
+            if !sleeping_inside { add(Person::Named(story::Who::Wren), bx, by + FOOT * s, FOOT); }
             let (dx, dy) = on_hud(dog.0, dog.1 + 0.4);
             add(Person::Named(story::Who::Biscuit), dx, dy, 14.0);
             for (i, v) in villagers.iter().enumerate() {
                 let (x, y) = on_hud(v.0, v.1);
-                add(if i >= folk_from { Person::Named(STORY_FOLK.iter().find(|f| f.1 == folk_looks[i - folk_from]).map_or(story::Who::Wren, |f| f.0)) } else { Person::Villager(i % sprites_life::VILLAGER_LOOKS) }, x, y, 20.0);
+                add(if i >= folk_from { Person::Named(STORY_FOLK.iter().find(|f| f.1 == folk_looks[i - folk_from]).map_or(story::Who::Wren, |f| f.0)) } else { Person::Villager(i % sprites_folk::VILLAGER_LOOKS) }, x, y, FOOT);
             }
             for &(who, r) in &people {
                 let named = matches!(who, Person::Named(w) if world.story.on || w == story::Who::Wren);
@@ -1867,12 +1904,14 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
         }
         // a cream bubble: what Wren is up to or muses about; in a scene its words are in the dialogue box, and
         // three dots over the speaker show who is talking
+        // (above the umbrella in the rain)
+        let over = by - if world.raining_now() && !sleeping_inside { 7.0 * scale / ui } else { 0.0 };
         match world.story.active.and_then(|_| world.story.showing()) {
-            None => draw_bubble(&layout, world.story.showing().map_or(pages::intent(&world, sleeping_inside), |s| s.1), bx, by),
-            Some((story::Who::Wren, _)) => draw_bubble(&layout, "...", bx, by),
+            None => draw_bubble(&layout, world.story.showing().map_or(pages::intent(&world, sleeping_inside), |s| s.1), bx, over),
+            Some((story::Who::Wren, _)) => draw_bubble(&layout, "...", bx, over),
             Some((who, _)) => if let Some((x, y)) = world.speaker_xy(who) {
                 let (x, y) = on_hud(x, y);
-                draw_bubble(&layout, "...", x, y - if who == story::Who::Biscuit { 10.0 } else { 20.0 } * scale / ui);
+                draw_bubble(&layout, "...", x, y - if who == story::Who::Biscuit { 10.0 } else { FOOT } * scale / ui);
             },
         }
         if let Some((gx, gy, t0, note)) = gust_fx {
@@ -1908,15 +1947,15 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
             }
         }
 
-        let picture = |i: usize, src: Rect, x: f32, y: f32, w: f32, h: f32| {
-            draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(src), dest_size: Some(vec2(w, h)), flip_x: i == S_DOG, ..Default::default() });
+        let picture = |src: Rect, x: f32, y: f32, w: f32, h: f32| {
+            draw_texture_ex(&art.atlas[1], x, y, WHITE, DrawTextureParams { source: Some(src), dest_size: Some(vec2(w, h)), ..Default::default() });
         };
-        let icon = |i: usize, x: f32, y: f32, size: f32| { let k = S_LIFE + sprites_life::ICON + i; picture(k, art.rects[k], x, y, size, size); };
+        let icon = |i: usize, x: f32, y: f32, size: f32| { let k = S_LIFE + sprites_life::ICON + i; picture(art.rects[k], x, y, size, size); };
         // someone's head and shoulders (all of Biscuit) in a square
         let face = |who: Person, r: Rect| {
             let Some(k) = pages::face(who) else { return };
             let a = art.rects[k];
-            picture(k, Rect { h: a.h.min(16.0), ..a }, r.x, r.y, r.w, r.h);
+            picture(Rect { y: a.y + art.top[k].min(a.h - 16.0), h: 16.0, ..a }, r.x, r.y, r.w, r.h);
         };
         let lights = Lights { speed, paused, gusts: world.gusts_left(), armed: gust_armed, free_cam: camctl.free, tour, fullscreen };
         if let Some((who, page, r)) = &sheet {
@@ -1989,8 +2028,8 @@ mod tests {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
         assert_eq!(S_BARE, S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len());
-        assert_eq!(sheet.len(), S_GREAT_OAK + 2, "the great oaks must be the last sprites");
-        for i in [S_GRASS, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
+        assert_eq!(sheet.len(), S_ANIMAL + sprites_animal::COUNT, "the animals must be the last sprites");
+        for i in [S_SOIL, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }
     }
@@ -2000,7 +2039,7 @@ mod tests {
     fn villagers_keep_to_dry_land() {
         for seed in [7u32, 1, 42, 13] {
             let w = World::new(seed);
-            for i in 0..sprites_life::VILLAGER_LOOKS {
+            for i in 0..sprites_folk::VILLAGER_LOOKS {
                 let v = Villager::new(seed, i);
                 for k in 0..v.route.len() - 1 {
                     let (a, b) = (v.route[k], v.route[k + 1]);
@@ -2022,7 +2061,7 @@ mod tests {
     fn villagers_walk_home_at_dusk_and_go_in_at_their_door() {
         for seed in [7u32, 1, 42] {
             let homes: Vec<_> = sim::terrain::village_spots(seed).into_iter().filter(|v| v.2 < 2).collect();
-            for i in 0..sprites_life::VILLAGER_LOOKS {
+            for i in 0..sprites_folk::VILLAGER_LOOKS {
                 let mut v = Villager::new(seed, i);
                 let door = (homes[i % homes.len()].0 as f32 + 1.5, homes[i % homes.len()].1 as f32 + 1.2);
                 assert!((v.route[0].0 - door.0).abs() < 0.01 && (v.route[0].1 - door.1).abs() < 0.01);
@@ -2134,8 +2173,8 @@ mod tests {
     /// A fishing job reads as cast, wait, reel in at any speed; a catch holds the next cast back while it shows.
     #[test]
     fn fishing_animation_casts_waits_and_reels_in() {
-        use sprites_life::{CAST_BACK, CAST_OUT, REEL};
-        for speed in [1.0f32, 4.0, 16.0, 64.0] {
+        use sprites_folk::{ARM_UP, REEL};
+            for speed in [1.0f32, 4.0, 16.0, 64.0] {
             let pace = speed * sim::TIME_SCALE;
             let work = 8.0f32; // sim seconds of one fishing job
             let mut f = Fishing::default();
@@ -2145,7 +2184,7 @@ mod tests {
             while left > 0.0 {
                 f.update(Some(left), 0, pace, now);
                 let v = f.view(now, pace);
-                let tag = match v.pose { Some(CAST_BACK) => 'b', Some(CAST_OUT) => 'o', Some(p) if p >= REEL => 'r', _ => 'w' };
+                let tag = match (v.pose, v.bobber) { (ARM_UP, _) => 'b', (REEL, _) => 'r', (_, Bobber::Water { pull }) => if pull > 0.0 { 'r' } else { 'w' }, _ => 'o' };
                 if poses.last() != Some(&tag) { poses.push(tag); }
                 now += dt; left -= dt as f32 * pace;
             }
@@ -2158,7 +2197,7 @@ mod tests {
         assert!(f.catch_age(5.3).is_some());
         f.update(Some(8.0), 1, 0.25, 5.2);
         assert_eq!(f.view(5.3, 0.25).bobber, Bobber::Tip);
-        assert_eq!(f.view(5.3, 0.25).pose, None);
-        assert_eq!(f.view(5.1 + CATCH_SHOW + 0.05, 0.25).pose, Some(CAST_BACK));
+        assert_eq!(f.view(5.3, 0.25).swing, 0.05);
+        assert_eq!(f.view(5.1 + CATCH_SHOW + 0.05, 0.25).pose, ARM_UP);
     }
 }
