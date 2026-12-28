@@ -13,8 +13,10 @@ mod render;
 mod sim;
 mod sprites;
 mod sprites_bld;
+mod sprites_crop;
 mod sprites_gen;
 mod sprites_life;
+mod sprites_tree;
 mod ui;
 use font::{draw_text, measure_text};
 use hud::*;
@@ -23,7 +25,8 @@ use render::*;
 use macroquad::prelude::*;
 use sim::*;
 use sprites::*;
-use sprites_gen::{DETAILS, ROCK_VARIANTS, TREE_KINDS, TREE_VARIANTS};
+use sprites_gen::{DETAILS, ROCK_VARIANTS};
+use sprites_tree::{TREE_KINDS, TREE_VARIANTS};
 
 const SIM_STEP: f32 = 0.05; // fixed simulation step in seconds
 /// Height of the name, role and picture at the top of a character sheet.
@@ -34,7 +37,7 @@ const LOG_DIR: &str = "logs";
 const KEEP_SHOTS: u32 = 14; // keep the last two weeks of daily screenshots
 
 /// Things drawn in the standing-up pass, sorted by where they touch the ground.
-enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Place(u8), Building(Building), Reveller(usize), Stall(usize) }
+enum Obj { Tile(usize, usize), Decor(usize), Cow, Chicken(usize), Farmer, Dog, Snowman, Critter(usize), Village(usize), Villager(usize), Place(u8), GreatOak(f32, f32), Building(Building), Reveller(usize), Stall(usize) }
 
 /// Vertices and indices one draw batch holds. Every batch owns buffers of this size, full or not, and a busy screen has
 /// hundreds of batches: macroquad's default (10000, 5000) took half a gigabyte on a phone. A single shape must fit in one.
@@ -507,11 +510,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     _ => {}
                 }
                 if let Tile::Crop { growth, kind } = t {
-                    let ripe = match kind { CropKind::Potato => S_POTATO, CropKind::Carrot => S_CARROT, CropKind::Wheat => S_LIFE + sprites_life::WHEAT, CropKind::Pumpkin => S_LIFE + sprites_life::PUMPKIN };
-                    let stage = if growth < 0.35 { S_LIFE + sprites_life::CROP_SEEDS } else if growth < 0.8 { S_SPROUT }
-                        else if growth < 1.3 { S_LIFE + sprites_life::CROP_SMALL } else if growth < RIPE { S_LEAFY }
-                        else if growth > RIPE + WITHER * 0.6 { S_LIFE + sprites_life::WILT + sprites_life::wilt_index(kind) } else { ripe };
-                    draw(stage, px, py, false);
+                    let pic = crop_pic(kind, growth, gust(x, y));
+                    draw(pic, px, py + ts - rects[pic].h * scale, false);
                     // ripe crops glint now and then so they catch the eye
                     if growth >= RIPE {
                         let t = get_time() as f32 * 1.2 + (hash(x, y) % 100) as f32;
@@ -622,6 +622,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                 if in_view(x as f32, y as f32) { objs.push((y as f32 + 0.6, Obj::Place(k))); }
             }
         }
+        // the great oak, once the Echo Woods are open
+        if let Some((x, y)) = great_oak_xy(&world).filter(|p| windmere && in_view(p.0, p.1 - 1.0)) { objs.push((y + 0.6, Obj::GreatOak(x, y))); }
         // villagers head home at dusk (or when a storm comes) and go in through their own door; out again by day
         let home_time = darkness(world.phase()) > 0.25 || world.storm_now();
         for v in villagers_out.iter_mut() { v.advance(adt, home_time); }
@@ -726,8 +728,19 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                     // a soft shadow where it meets the ground; buildings get one as wide as their footprint
                     let wide = sim::ALL_BUILDINGS.iter().find(|b| b.tile() == t && b.site() == (x, y)).map(|b| b.footprint().0 as f32);
                     let (wx, ww) = if t == Tile::House { (px - ts, 3.0) } else { (px, wide.unwrap_or(1.0)) };
-                    let (rx, ry) = match t { Tile::Tree => (0.42, 0.13), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5 * ww, 0.16) };
+                    let (rx, ry) = match t { Tile::Tree | Tile::Apple { .. } => (0.7, 0.2), Tile::Rock | Tile::Sapling | Tile::Lantern | Tile::Scarecrow => (0.3, 0.09), _ => (0.5 * ww, 0.16) };
                     contact(wx + ts * 0.5 * ww, py + ts * 0.88, rx * ts, ry * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    // a tree stands in the middle of its tile, its crown wider than that; it thins out while the farmer is behind it
+                    let stand = |i: usize, px: f32, py: f32, flip: bool| {
+                        let r = rects[i];
+                        let (left, top) = (px + (ts - r.w * scale) / 2.0, py + ts - r.h * scale);
+                        let chest = vec2(ax * ts - cam_x, ry * ts - 8.0 * scale - cam_y);
+                        let behind = if ry < y as f32 + 0.35 && farmer_in < 1.0 {
+                            let deep = (chest.x - left).min(left + r.w * scale - chest.x).min(chest.y - top).min(py + ts - chest.y) / scale;
+                            (deep / 5.0).clamp(0.0, 1.0)
+                        } else { 0.0 };
+                        draw_a(i, left, top, flip, 1.0 - 0.45 * behind);
+                    };
                     // a building picture stands on the bottom-left tile of its footprint
                     let bld = |i: usize, left: f32| { let r = rects[S_BLD + i]; let top = py + ts - r.h * scale; draw(S_BLD + i, left, top, false); panes(left, top, r); top };
                     match t {
@@ -760,7 +773,8 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             let lean = if flip { -gust(x, y) } else { gust(x, y) };
                             // bare branches stand still in winter
                             let idx = if winter_trees { S_BARE + slot } else { swayed(S_TREES + slot, slot, lean) };
-                            draw(idx, px, py + ts - rects[idx].h * scale, flip);
+                            // off the middle of its tile by a few px, so a wood does not stand in columns
+                            stand(idx, px + ((th >> 7) % 7) as f32 * scale - 3.0 * scale, py, flip);
                         }
                         Tile::Rock => draw(S_ROCKS + (th >> 3) as usize % ROCK_VARIANTS, px, py, (th >> 6).is_multiple_of(2)),
                         Tile::Chest => draw(S_CHEST, px, py, false),
@@ -769,7 +783,7 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                             // its beds, seen through the front glass: half-size plants in a row along the bottom
                             for (i, b) in world.greenhouse.iter().enumerate() {
                                 let Tile::Crop { growth, kind } = *b else { continue };
-                                let idx = if growth < 0.8 { S_SPROUT } else if growth < RIPE { S_LEAFY } else { match kind { CropKind::Potato => S_POTATO, _ => S_CARROT } };
+                                let idx = crop_pic(kind, growth, 0);
                                 let r = rects[idx];
                                 draw_texture_ex(atlas, px + i as f32 * ts * 0.5, py + ts - r.h * scale * 0.5 - 2.0 * scale, Color::new(0.9, 1.0, 0.92, 0.9),
                                     DrawTextureParams { source: Some(r), dest_size: Some(vec2(r.w * scale * 0.5, r.h * scale * 0.5)), ..Default::default() });
@@ -784,9 +798,9 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         Tile::Beehive => draw(S_BEEHIVE, px, py, false),
                         Tile::Barn => { bld(sprites_bld::BARN, px); }
                         Tile::Scarecrow => draw(S_SCARECROW, px, py, false),
-                        Tile::Sapling => draw(S_SAPLING, px, py, false),
-                        Tile::Apple { ripe: false } if winter_trees => draw(S_BARE_SMALL, px, py, false),
-                        Tile::Apple { ripe } => draw(swayed(if ripe { S_APPLE_RIPE } else { S_APPLE }, SWAY_APPLE + usize::from(ripe), gust(x, y)), px, py, false),
+                        Tile::Sapling => stand(S_SAPLING, px, py, false),
+                        Tile::Apple { ripe: false } if winter_trees => stand(S_BARE_APPLE, px, py, false),
+                        Tile::Apple { ripe } => stand(swayed(if ripe { S_APPLE_RIPE } else { S_APPLE }, SWAY_APPLE + usize::from(ripe), gust(x, y)), px, py, false),
                         Tile::Market => { bld(sprites_bld::MARKET, px); }
                         Tile::Well => { bld(sprites_bld::WELL, px); }
                         Tile::Windmill => {
@@ -933,6 +947,10 @@ async fn play(art: &art::Art, fresh: bool, mut fullscreen: bool) -> Option<bool>
                         draw_text(name, px + 8.0 * scale - tw / 2.0, py - r.h * scale + 10.0 * scale, size, Color::new(0.25, 0.15, 0.08, 1.0));
                     }
                     if let Some(name) = sim::terrain::shop(i).filter(|_| windmere) { draw_shop_sign(name, px, py - r.h * scale, scale); }
+                }
+                Obj::GreatOak(x, y) => {
+                    contact(x * ts - cam_x, (y + 0.6) * ts - cam_y, 1.5 * ts, 0.3 * ts, Color::new(0.05, 0.08, 0.1, 0.28 * shade));
+                    draw(S_GREAT_OAK + usize::from(winter_trees), (x - 2.5) * ts - cam_x, (y - 4.3) * ts - cam_y, false);
                 }
                 Obj::Place(k) => {
                     // tinted like an old picture: the Whistler weathered grey, the greenhouse ruin faded
@@ -1971,8 +1989,8 @@ mod tests {
         let sheet = sprites::sheet();
         assert_eq!(S_BARN, S_DECOR + DECOR.len());
         assert_eq!(S_BARE, S_SWAY + (SWAY_APPLE + 2) * sprites_gen::SWAYS.len());
-        assert_eq!(sheet.len(), S_BARE + sprites_gen::TREE_KINDS * sprites_gen::TREE_VARIANTS, "the bare trees must be the last sprites");
-        for i in [S_GRASS, S_POTATO, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
+        assert_eq!(sheet.len(), S_GREAT_OAK + 2, "the great oaks must be the last sprites");
+        for i in [S_GRASS, S_WATER + 1, S_HOUSE_UP + 2, S_PATH, S_DOG, S_APPLE_RIPE, S_WINDMILL_B] {
             assert!(i < sheet.len());
         }
     }

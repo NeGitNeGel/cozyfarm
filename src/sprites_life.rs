@@ -1,7 +1,7 @@
-//! Phase C pictures: the farmer seen from behind, tools in hand, more crop stages, wild animals, villagers,
+//! Phase C pictures: the farmer seen from behind, tools in hand, wild animals, villagers,
 //! village houses and gate, and the small HUD icons. Same char grids and palette as the rest; render-only.
 
-use crate::sprites::{farmer, CARROT, POTATO};
+use crate::sprites::farmer;
 use crate::sprites_gen::Grid;
 
 fn grid(rows: &[&str]) -> Vec<String> { rows.iter().map(|r| r.to_string()).collect() }
@@ -124,67 +124,6 @@ pub fn tool(i: usize) -> Vec<String> {
     };
     grid(&rows)
 }
-
-// ---- crops: two early stages, and wilted ripe crops ----
-
-/// Seeds just sown: a little mound with seeds in it.
-pub fn crop_seeds() -> Vec<String> {
-    grid(&[
-        "................", "................", "................", "................",
-        "................", "................", "................", "................",
-        "................", ".....oooooo.....", "....o566656o....", "...o56H655H65o..",
-        "...o5555H5555o..", "....oooooooo....", "................", "................",
-    ])
-}
-
-/// A young plant between the sprout and the leafy stage.
-pub fn crop_small() -> Vec<String> {
-    grid(&[
-        "................", "................", "................", "................",
-        "................", "................", "........oo......", ".......olgo.....",
-        "....oo..ogo.....", "...olgoogGo.oo..", "....ogGogGoolgo.", ".....ooGGGgGgo..",
-        ".......oGGGoo...", "........oo......", "................", "................",
-    ])
-}
-
-/// A ripe crop left too long: the leaves yellow and droop.
-pub fn crop_wilted(potato: bool) -> Vec<String> {
-    let src: Vec<String> = if potato { grid(&POTATO) } else { grid(&CARROT) };
-    recolor(&src, b"glG", b"TYR")
-}
-
-/// Wheat left standing too long: grey-brown and flattened by its own weight.
-pub fn wheat_wilted() -> Vec<String> {
-    recolor(&wheat(), b"yHh", b"YTR")
-}
-
-/// A pumpkin left too long: pale, mottled, the vine dried.
-pub fn pumpkin_wilted() -> Vec<String> {
-    recolor(&pumpkin(), b"LODglG", b"YTRTYR")
-}
-
-/// Ripe wheat: golden ears nodding on straw stalks.
-pub fn wheat() -> Vec<String> {
-    grid(&[
-        "................", "................", "...o.....o......", "..oyo...oyo..o..",
-        "..oHyo.oyHo.oyo.", "..oHHo.oHHooHyo.", "...oHo.oHo.oHHo.", "...oho..ho.oHo..",
-        "..o.ho.oh..oho..", ".oyo.h.oh.o.h...", ".oHHoh..hoyo.h..", "..oHhh..hoHHoh..",
-        "...ohh.hh.ohhh..", "....ohhhhhhho...", ".....ohhhhho....", "................",
-    ])
-}
-
-/// A ripe pumpkin on its vine.
-pub fn pumpkin() -> Vec<String> {
-    grid(&[
-        "................", "................", "................", "................",
-        "......oo........", ".....oGo..oo....", "...oo.oGooglo...", "..oglooooGgoo...",
-        "..ooooLOOoOLoo..", ".oOLOOOLOOOOLOo.", ".oOLOODOLOODOOo.", "oOLOODOLOODOOOOo",
-        "oOOOODOOOODOODDo", ".oDOODDOODDODDo.", "..ooDDDDDDDDoo..", "....oooooooo....",
-    ])
-}
-
-/// A ripe crop by kind: carrot, potato, wheat, pumpkin; the renderer's index into `WILT`.
-pub fn wilt_index(kind: crate::sim::CropKind) -> usize { kind as usize }
 
 // ---- wild animals (two frames each) ----
 
@@ -963,8 +902,8 @@ pub fn villager(look: usize, back: bool, frame: usize) -> Vec<String> {
 pub fn village_house(v: usize) -> Vec<String> {
     let base = crate::sprites_bld::house(if v == 0 { 0 } else { 1 });
     match v {
-        0 => recolor(&base, b"ijK{W", b"[]zuv"),
-        _ => recolor(&base, b"ijKB{", b"()nGH"),
+        0 => recolor(&base, b"_ijK{W", b"x[]zuv"),
+        _ => recolor(&base, b"_ijK{", b"}()n{"),
     }
 }
 
@@ -1045,11 +984,12 @@ pub fn icon(i: usize) -> Vec<String> {
             "..oWWWWWnnWWWo..", "..oooooooooooo..", "................", "................",
         ],
         ICON_BASKET => tool_rows(BASKET),
-        ICON_PUMPKIN => {
-            let mut p = pumpkin();
-            p.rotate_left(3);
-            return p;
-        }
+        ICON_PUMPKIN => [
+            "................", "......oo........", ".....oGo..oo....", "...oo.oGooglo...", "..oglooooGgoo...",
+            "..ooooLOOoOLoo..", ".oOLOOOLOOOOLOo.", ".oOLOODOLOODOOo.", "oOLOODOLOODOOOOo",
+            "oOOOODOOOODOODDo", ".oDOODDOODDODDo.", "..ooDDDDDDDDoo..", "....oooooooo....",
+            "................", "................", "................",
+        ],
         ICON_CRAFT => [
             "................", "................", "...........oo...", "..........o6o...",
             ".........o6o....", "........o6o.....", ".......o6o......", "..oooooo4oooooo.",
@@ -1112,12 +1052,7 @@ fn tool_rows(i: usize) -> [&'static str; 16] {
 /// Offsets of each group in `all()`.
 pub const BACK: usize = 0; // 3 frames
 pub const TOOL: usize = BACK + 3;
-pub const CROP_SEEDS: usize = TOOL + TOOLS;
-pub const CROP_SMALL: usize = CROP_SEEDS + 1;
-pub const WILT: usize = CROP_SMALL + 1; // carrot, potato, wheat, pumpkin
-pub const WHEAT: usize = WILT + 4;
-pub const PUMPKIN: usize = WHEAT + 1;
-pub const RABBIT: usize = PUMPKIN + 1;
+pub const RABBIT: usize = TOOL + TOOLS;
 pub const DEER: usize = RABBIT + 2;
 pub const DUCK: usize = DEER + 2;
 pub const FOX: usize = DUCK + 2;
@@ -1133,14 +1068,6 @@ pub const COUNT: usize = FISHING + FISH_POSES;
 pub fn all() -> Vec<Vec<String>> {
     let mut v: Vec<Vec<String>> = (0..3).map(farmer_back).collect();
     v.extend((0..TOOLS).map(tool));
-    v.push(crop_seeds());
-    v.push(crop_small());
-    v.push(crop_wilted(false));
-    v.push(crop_wilted(true));
-    v.push(wheat_wilted());
-    v.push(pumpkin_wilted());
-    v.push(wheat());
-    v.push(pumpkin());
     for f in 0..2 { v.push(rabbit(f)); }
     for f in 0..2 { v.push(deer(f)); }
     for f in 0..2 { v.push(duck(f)); }

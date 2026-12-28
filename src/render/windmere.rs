@@ -313,37 +313,22 @@ pub(crate) fn draw_year_two(v: &MapView, world: &World, vt: f32) {
     }
 }
 
-/// The great oak past the old well, and Mira's notched stones leading to it (from the Echo Woods on).
-pub(crate) fn draw_echo_woods(v: &MapView, world: &World) {
-    if !world.story.on || !(world.story.played(93) || world.scene_now() == Some(93)) { return; }
+/// Where the great oak past the old well stands (tiles), once the Echo Woods are open.
+pub(crate) fn great_oak_xy(world: &World) -> Option<(f32, f32)> {
+    if !world.story.on || !(world.story.played(93) || world.scene_now() == Some(93)) { return None; }
     let (wx, wy) = world.place_xy(Place::OldWell);
-    let (ts, s) = (v.ts, v.scale);
-    let (ox, oy) = (wx as f32 - 4.0, wy as f32 + 3.5);
+    Some((wx as f32 - 4.0, wy as f32 + 3.5))
+}
+
+/// Mira's notched stones leading to the great oak (main.rs draws the tree among the things that stand up).
+pub(crate) fn draw_echo_woods(v: &MapView, world: &World) {
+    let Some((ox, oy)) = great_oak_xy(world) else { return };
+    let ts = v.ts;
     if !v.visible(ox, oy, 6.0) { return; }
     for (dx, dy) in [(3.4, -2.2), (2.4, -1.2), (1.4, -0.3)] {
         let (x, y) = v.at(ox + dx, oy + dy);
         draw_ellipse(x, y, 0.28 * ts, 0.18 * ts, 0.0, Color::new(0.62, 0.62, 0.64, 1.0));
         draw_rectangle(x - 0.04 * ts, y - 0.16 * ts, 0.08 * ts, 0.14 * ts, Color::new(0.3, 0.3, 0.34, 1.0));
-    }
-    let (x, y) = v.at(ox, oy);
-    let bark = Color::new(0.38, 0.25, 0.15, 1.0);
-    draw_ellipse(x, y + 0.6 * ts, 1.5 * ts, 0.3 * ts, 0.0, Color::new(0.0, 0.0, 0.0, 0.22));
-    draw_rectangle(x - 0.45 * ts, y - 0.9 * ts, 0.9 * ts, 1.5 * ts, bark);
-    for dx in [-0.8, 0.5] { draw_line(x, y + 0.2 * ts, x + dx * ts, y + 0.65 * ts, 3.0 * s, bark); }
-    if world.season() == sim::Season::Winter {
-        for (dx, dy) in [(-1.7, -1.5), (-1.0, -2.3), (0.0, -2.8), (1.0, -2.4), (1.8, -1.4)] {
-            draw_line(x, y - 0.7 * ts, x + dx * ts, y + dy * ts, 3.0 * s, bark);
-            draw_line(x + 0.55 * dx * ts, y + (0.55 * dy - 0.3) * ts, x + 0.6 * dx * ts, y + (dy - 0.2) * ts, 1.5 * s, bark);
-            if world.snow > 0.2 { draw_circle(x + dx * ts, y + dy * ts, 0.16 * ts, Color::new(0.93, 0.95, 0.95, 1.0)); }
-        }
-        return;
-    }
-    let (dark, mid, light) = (Color::new(0.17, 0.37, 0.18, 1.0), Color::new(0.27, 0.52, 0.22, 1.0), Color::new(0.44, 0.68, 0.3, 1.0));
-    for (dx, dy, r) in [(-1.1, -1.3, 0.85), (1.1, -1.3, 0.85), (0.0, -2.1, 1.1), (0.0, -1.3, 1.0)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, dark); }
-    for (dx, dy, r) in [(-0.9, -1.45, 0.62), (0.9, -1.45, 0.62), (-0.1, -2.25, 0.85)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, mid); }
-    for (dx, dy, r) in [(-1.0, -1.65, 0.25), (-0.35, -2.55, 0.35), (0.75, -1.7, 0.22)] { draw_circle(x + dx * ts, y + dy * ts, r * ts, light); }
-    if world.snow > 0.2 {
-        for (dx, dy, r) in [(-1.1, -1.9, 0.45), (1.1, -1.9, 0.45), (0.0, -2.75, 0.65)] { draw_ellipse(x + dx * ts, y + dy * ts, r * ts, r * 0.55 * ts, 0.0, Color::new(0.93, 0.95, 0.95, 1.0)); }
     }
 }
 
